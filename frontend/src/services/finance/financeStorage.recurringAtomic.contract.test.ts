@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
-const root = path.resolve(__dirname, "../../../../../");
+const root = path.resolve(__dirname, "../../../../");
 const read = (file: string) => readFileSync(path.join(root, file), "utf8").replace(/\r\n/g, "\n");
 const migration = read("frontend/supabase/recurring-atomic-idempotency-p03.sql");
 const rollback = read("frontend/supabase/recurring-atomic-idempotency-p03-rollback.sql");
