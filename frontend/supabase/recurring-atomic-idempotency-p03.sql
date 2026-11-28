@@ -113,14 +113,14 @@ BEGIN
     RAISE EXCEPTION 'Actual date is outside occurrence' USING ERRCODE = 'MFR02';
   END IF;
 
-  v_key := encode(sha256(convert_to(jsonb_build_array(
+  v_key := encode(digest(convert_to(jsonb_build_array(
     'myfinance-recurring-v1', v_owner, p_category_id, p_expected_type, v_start, v_end
-  )::text, 'UTF8')), 'hex');
+  )::text, 'UTF8'), 'sha256'), 'hex');
   v_tx_id := 'recurring-v1:' || v_key;
-  v_fingerprint := encode(sha256(convert_to(jsonb_build_array(
+  v_fingerprint := encode(digest(convert_to(jsonb_build_array(
     p_source, p_source_id, p_expected_recurrence, p_expected_anchor, p_due_date,
     p_amount::bigint, p_wallet_id, p_actual_date, p_note
-  )::text, 'UTF8')), 'hex');
+  )::text, 'UTF8'), 'sha256'), 'hex');
 
   -- All recurring writers in this RPC serialize at category/type scope,
   -- including aliases and changed frequency/anchor windows. Hash collisions

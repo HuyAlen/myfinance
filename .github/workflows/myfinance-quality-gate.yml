@@ -22,6 +22,20 @@ jobs:
     name: Quality Gate
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: myfinance_test
+          POSTGRES_PASSWORD: myfinance_test
+          POSTGRES_DB: myfinance_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U myfinance_test -d myfinance_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
     defaults:
       run:
         working-directory: frontend
@@ -32,6 +46,11 @@ jobs:
       # Used only to compile the app. Never connect to a production database.
       NEXT_PUBLIC_SUPABASE_URL: "https://ci-placeholder.supabase.co"
       NEXT_PUBLIC_SUPABASE_ANON_KEY: "ci-placeholder-not-a-real-api-key"
+      PGHOST: 127.0.0.1
+      PGPORT: "5432"
+      PGUSER: myfinance_test
+      PGPASSWORD: myfinance_test
+      PGDATABASE: myfinance_test
 
     steps:
       - name: Checkout source
@@ -48,6 +67,13 @@ jobs:
 
       - name: Install locked dependencies
         run: npm ci --no-audit --no-fund
+
+      - name: Disposable PostgreSQL recurring atomicity integration
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+          chmod +x scripts/recurring-p03-disposable-postgres.sh
+          ./scripts/recurring-p03-disposable-postgres.sh
 
       - name: TypeScript
         run: npx tsc --noEmit
