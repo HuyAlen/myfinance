@@ -3495,7 +3495,7 @@ function StatMini({
   return (
     <div
       className={
-        "min-w-0 rounded-2xl border p-3 sm:p-4 " + bg + " " + border
+        "@container min-w-0 rounded-2xl border p-3 sm:p-4 " + bg + " " + border
       }
     >
       <p className="text-[10px] font-bold leading-4 text-slate-500 sm:text-xs">
@@ -3503,19 +3503,20 @@ function StatMini({
       </p>
 
       {variant === "periodAmount" ? (
-        <div className="mt-1.5 min-w-0 sm:mt-2">
-          <p className={"whitespace-nowrap text-sm font-black leading-tight sm:text-base " + color}>
+        <div className="mt-1.5 flex min-w-0 flex-col gap-0.5 sm:mt-2 @[220px]:flex-row @[220px]:items-baseline @[220px]:gap-1.5">
+          <span className={"shrink-0 whitespace-nowrap text-sm font-black leading-tight sm:text-xs 2xl:text-sm " + color}>
             {value}
-          </p>
+          </span>
           {secondaryValue && (
-            <p
+            <span
               className={
-                "mt-0.5 whitespace-nowrap text-[clamp(0.72rem,3.3vw,1rem)] font-black leading-tight tracking-tight tabular-nums sm:text-lg sm:tracking-normal " +
+                "whitespace-nowrap text-[clamp(0.72rem,3.3vw,1rem)] font-black leading-tight tracking-tight tabular-nums sm:text-sm 2xl:text-base " +
                 color
               }
             >
+              <span aria-hidden="true" className="mr-1 hidden @[220px]:inline">·</span>
               {secondaryValue}
-            </p>
+            </span>
           )}
         </div>
       ) : variant === "descriptive" ? (
