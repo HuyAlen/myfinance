@@ -1,6 +1,5 @@
 import { executeAIFinanceToolCall } from "../tools/aiToolExecutor.server";
 import type { AIFinanceToolContext } from "../tools/aiToolTypes";
-import { updatePendingAction } from "../server/aiPendingActionRepository.server";
 import type { AIPendingActionContinuationDirective } from "../pending-action/aiPendingActionContinuationTypes";
 import { extractPendingActions } from "../server/aiPendingActionResponse.server";
 import {
@@ -32,7 +31,7 @@ import type {
 } from "./aiPlanTypes";
 
 import { postFinanceOpenAI, safeProviderToolData } from "../server/aiOpenAITransport.server";
-import { assertFinanceEgress, isAIPrivacyBlocked, type FinanceEgressContext } from "../server/aiPrivacyPolicy.server";
+import { AIPrivacyBlockedError, assertFinanceEgress, isAIPrivacyBlocked, type FinanceEgressContext } from "../server/aiPrivacyPolicy.server";
 
 type OpenAIOutputTextContent = {
   type?: string;
@@ -379,9 +378,6 @@ async function createPlan(input: RunPlannerInput) {
           input.continuation.toolName
             ? `toolName=${input.continuation.toolName}`
             : "toolName=resolve_from_conversation",
-          input.continuation.existingArguments
-            ? `existingArguments=${JSON.stringify(input.continuation.existingArguments)}`
-            : "existingArguments={}",
           "A compact reply supplies missing or changed fields for the prior write action. Do not select a read tool merely because a category, amount, date, wallet, or entity name appears in the reply.",
         ].join("\n")
       : "",
@@ -543,10 +539,11 @@ async function executePlan(input: {
         reason: step.reason,
         arguments: resolvedArguments,
         output: executed.result,
-        error: executed.result.error,
+        error: executed.result.error ? "AI_TOOL_EXECUTION_FAILED" : undefined,
         durationMs: durationSince(stepStartedAt),
       });
     } catch (error) {
+      if (isAIPrivacyBlocked(error)) throw error;
       resultMap.set(step.id, {
         stepId: step.id,
         toolName: step.toolName,
@@ -554,10 +551,7 @@ async function executePlan(input: {
         status: "failed",
         reason: step.reason,
         arguments: step.arguments,
-        error:
-          error instanceof Error
-            ? error.message
-            : "Plan step execution failed.",
+        error: "AI_TOOL_EXECUTION_FAILED",
         durationMs: durationSince(stepStartedAt),
       });
     }
@@ -598,7 +592,7 @@ async function synthesizeAnswer(input: {
     systemPrompt: buildAIFinanceSynthesisSystemPrompt(),
     userPrompt: JSON.stringify({
       question: input.question,
-      plan: input.plan,
+      plan: safeProviderToolData(input.plan),
       results: safeProviderToolData(input.steps),
       postToolReasoning: safeProviderToolData(input.reasoning),
     }),
@@ -618,6 +612,11 @@ export async function runAIFinanceDynamicPlanner(
 ): Promise<AIFinancePlannerResult> {
   const privacy = { ...input.context, consentRevision: input.consentRevision };
   await assertFinanceEgress(privacy);
+  // Pending actions lack consent-bound provenance in the existing schema.
+  // They are reviewed/confirmed locally; never forward their stored arguments.
+  if (input.continuation?.activeAction || input.continuation?.existingArguments) {
+    throw new AIPrivacyBlockedError();
+  }
   const totalStartedAt = Date.now();
   const writeIntent = extractWriteIntentFromPlanningContext(
     input.planningContext,
@@ -653,17 +652,6 @@ export async function runAIFinanceDynamicPlanner(
   const actionForms = extractActionForms(executedToolCalls);
   const pendingActions = extractPendingActions(executedToolCalls);
 
-  if (
-    input.continuation?.mode === "active_action" &&
-    input.continuation.actionId &&
-    pendingActions.some((action) => action.id !== input.continuation?.actionId)
-  ) {
-    await updatePendingAction({
-      context: input.context,
-      actionId: input.continuation.actionId,
-      values: { status: "cancelled" },
-    });
-  }
 
   const reasoning = runAIFinancePostToolReasoning({
     steps,
@@ -683,6 +671,7 @@ export async function runAIFinanceDynamicPlanner(
     maxOutputTokens: input.maxOutputTokens,
   });
   const synthesisMs = durationSince(synthesisStartedAt);
+  await assertFinanceEgress(privacy);
 
   const debug: AIPlannerDebugMetadata | undefined = input.debug
     ? {

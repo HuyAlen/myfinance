@@ -155,7 +155,7 @@ export async function listExternalAIHistory(
     .order("created_at", { ascending: false })
     .order("id", { ascending: false }), { limit: 10 });
   if (error) throw new Error("AI_HISTORY_READ_FAILED");
-  return selectExternalFinanceHistory(data ?? [], consentRevision);
+  return selectExternalFinanceHistory(data ?? [], consentRevision, { userId, conversationId });
 }
 
 export async function saveAIMessage(input: {

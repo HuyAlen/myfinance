@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AIFinanceToolContext } from "../tools/aiToolTypes";
 import { financeConsentRevision, assertFinanceEgress, publicAIError } from "./aiPrivacyPolicy.server";
 import { postFinanceOpenAI, probeOpenAIConnection, safeProviderToolData } from "./aiOpenAITransport.server";
-import { selectExternalFinanceHistory, type PrivacyHistoryRow } from "./aiPrivacyHistory.server";
+import { sealExternalFinanceTurn, selectExternalFinanceHistory, type PrivacyHistoryRow } from "./aiPrivacyHistory.server";
 import { normalizeAIFinanceSettings } from "../aiSettings";
 
 const revision = "2026-11-28T10:00:00Z";
@@ -15,11 +15,12 @@ const privacy = { userId: "fixture-owner", supabase, consentRevision: revision }
 const apiKey = "sk-fixture-secret-123456";
 const request = () => postFinanceOpenAI({ privacy, apiKey, body: { model: "gpt-4.1-mini", input: "fixture financial amount" } });
 beforeEach(() => {
+  vi.stubEnv("AI_SETTINGS_ENCRYPTION_KEY", "ab".repeat(32));
   row = { ...valid }; readError = null;
   fetchMock.mockReset().mockImplementation(async () => Response.json({ output_text: "OK" }));
   vi.stubGlobal("fetch", fetchMock);
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
 describe("MYFINANCE-P0.2 external finance privacy", () => {
   it.each([[false,false],[false,true],[true,false]])("blocks consent matrix %s/%s", async (finance, rules) => {
@@ -79,15 +80,39 @@ describe("MYFINANCE-P0.2 external finance privacy", () => {
 
 describe("consent-bound history", () => {
   const user: PrivacyHistoryRow = { id: "u", role: "user", provider: null, status: "completed", content: "user text", metadata: { privacyHistoryRevision: revision } };
-  const assistant: PrivacyHistoryRow = { id: "a", role: "assistant", provider: "openai", status: "completed", content: "answer", metadata: { privacyHistoryRevision: revision, privacyUserMessageId: "u" } };
+  const binding = { userId: "fixture-owner", conversationId: "fixture-conversation" };
+  function assistant(): PrivacyHistoryRow {
+    return { id: "a", role: "assistant", provider: "openai", status: "completed", content: "answer", metadata: {
+      privacyHistoryRevision: revision, privacyUserMessageId: "u",
+      privacyHistorySeal: sealExternalFinanceTurn({ ...binding, consentRevision: revision, userMessageId: "u", question: user.content, answer: "answer" }),
+    } };
+  }
   it("replays a matched authorized completed pair", () => {
-    expect(selectExternalFinanceHistory([assistant,user], revision)).toEqual([{role:"user",content:"user text"},{role:"assistant",content:"answer"}]);
+    expect(selectExternalFinanceHistory([assistant(),user], revision, binding)).toEqual([{role:"user",content:"user text"},{role:"assistant",content:"answer"}]);
   });
   it.each([{provider:"local"},{provider:"fallback"},{status:"stopped"},{metadata:null},{metadata:{privacyHistoryRevision:"old",privacyUserMessageId:"u"}},{metadata:{privacyHistoryRevision:revision,privacyUserMessageId:"other"}}])("excludes untrusted history", (patch) => {
-    expect(selectExternalFinanceHistory([{...assistant,...patch},user], revision)).toEqual([]);
+    expect(selectExternalFinanceHistory([{...assistant(),...patch},user], revision, binding)).toEqual([]);
+  });
+  it("rejects forged, edited and copied history even with a matching consent marker", () => {
+    const signed = assistant();
+    expect(selectExternalFinanceHistory([{ ...signed, metadata: { privacyHistoryRevision: revision, privacyUserMessageId: "u" } }, user], revision, binding)).toEqual([]);
+    expect(selectExternalFinanceHistory([{ ...signed, content: "tampered" }, user], revision, binding)).toEqual([]);
+    expect(selectExternalFinanceHistory([signed, { ...user, content: "tampered" }], revision, binding)).toEqual([]);
+    expect(selectExternalFinanceHistory([signed, user], revision, { ...binding, conversationId: "other" })).toEqual([]);
+    expect(selectExternalFinanceHistory([signed, user], revision, { ...binding, userId: "other" })).toEqual([]);
+  });
+  it("does not replay history without the server signing key", () => {
+    const signed = assistant();
+    vi.stubEnv("AI_SETTINGS_ENCRYPTION_KEY", "");
+    expect(selectExternalFinanceHistory([signed,user], revision, binding)).toEqual([]);
+  });
+  it("redacts nested credential fields and structured errors before serializing tool data", () => {
+    expect(safeProviderToolData({ amount: 123, nested: { api_key: "secret", userId: "owner", error: { detail: "private" } } })).toEqual({
+      amount: 123, nested: { api_key: "[REDACTED]", userId: "[REDACTED]", error: "AI_TOOL_DETAIL_REDACTED" },
+    });
   });
   it("excludes incomplete and revoked pairs", () => {
-    expect(selectExternalFinanceHistory([user], revision)).toEqual([]);
-    expect(selectExternalFinanceHistory([assistant,user], "new")).toEqual([]);
+    expect(selectExternalFinanceHistory([user], revision, binding)).toEqual([]);
+    expect(selectExternalFinanceHistory([assistant(),user], "new", binding)).toEqual([]);
   });
 });

@@ -22,9 +22,14 @@ function redactKnownCredentials(value: string, apiKey: string) {
     .replace(/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g, "[REDACTED_TOKEN]");
 }
 
+function sensitiveKey(key: string) {
+  const canonical = key.replace(/[^a-z0-9]/gi, "").toLowerCase();
+  return /^(authorization|apikey|accesstoken|refreshtoken|encryptedapikey|apikeyiv|apikeyauthtag|password|secret|token|userid)$/.test(canonical);
+}
+
 function serializeBody(body: Record<string, unknown>, apiKey: string) {
   return JSON.stringify({ ...body, model: modelIdentifier(body.model), store: false }, (key, value: unknown) => {
-    if (/^(authorization|api_?key|access_?token|refresh_?token|encrypted_?api_?key|api_?key_?iv|api_?key_?auth_?tag)$/i.test(key)) {
+    if (sensitiveKey(key)) {
       return "[REDACTED]";
     }
     return typeof value === "string" ? redactKnownCredentials(value, apiKey) : value;
@@ -74,8 +79,10 @@ export function safeProviderToolData(value: unknown): unknown {
   if (!value || typeof value !== "object") return value;
   return Object.fromEntries(Object.entries(value).map(([key, item]) => [
     key,
-    /^(error|errorMessage|error_message|message)$/i.test(key) && typeof item === "string"
-      ? "AI_TOOL_DETAIL_REDACTED"
-      : safeProviderToolData(item),
+    sensitiveKey(key)
+      ? "[REDACTED]"
+      : /^(error|errorMessage|error_message|errorDetails|error_details|message|stack|stacktrace|cause|hint)$/i.test(key) && item != null
+        ? "AI_TOOL_DETAIL_REDACTED"
+        : safeProviderToolData(item),
   ]));
 }

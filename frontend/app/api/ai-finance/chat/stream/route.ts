@@ -1,3 +1,4 @@
+import { sealExternalFinanceTurn } from "@/src/services/finance/ai-agent/server/aiPrivacyHistory.server";
 import { AI_PRIVACY_BLOCKED, AI_PRIVACY_LOCAL_REASON, assertFinanceEgress, financeConsentRevision, isAIPrivacyBlocked, publicAIError } from "@/src/services/finance/ai-agent/server/aiPrivacyPolicy.server";
 import { NextResponse } from "next/server";
 
@@ -495,6 +496,11 @@ export async function POST(request: Request) {
         metadata: {
           privacyHistoryRevision: consentRevision,
           privacyUserMessageId: storedQuestion.id,
+          privacyHistorySeal: sealExternalFinanceTurn({
+            userId: user.id, conversationId: activeConversationId,
+            consentRevision, userMessageId: storedQuestion.id,
+            question, answer: result.answer,
+          }),
           agentMode: result.agentMode,
           actionForms: result.actionForms,
           pendingActions: result.pendingActions,
@@ -528,7 +534,7 @@ export async function POST(request: Request) {
           requestType: "dynamic_planner_stream",
           latencyMs: Date.now() - startedAt,
           status: "error",
-          errorCode: "AI_AGENT_FAILED",
+          errorCode: isAIPrivacyBlocked(error) ? AI_PRIVACY_BLOCKED : "AI_AGENT_FAILED",
         });
 
         throw error;
@@ -564,7 +570,7 @@ export async function POST(request: Request) {
         requestType: "dynamic_planner_stream",
         latencyMs: Date.now() - startedAt,
         status: "completed",
-        errorCode: "AI_AGENT_FALLBACK",
+        errorCode: isAIPrivacyBlocked(error) ? AI_PRIVACY_BLOCKED : "AI_AGENT_FALLBACK",
       });
 
       return streamCompletedResult({

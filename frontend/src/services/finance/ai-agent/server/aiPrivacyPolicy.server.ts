@@ -26,7 +26,7 @@ export function financeConsentRevision(row: Partial<PrivacyRow> | null | undefin
       row.send_finance_context !== true ||
       row.send_rule_insights !== true ||
       typeof row.updated_at !== "string" ||
-      !row.updated_at.trim()) return null;
+      !Number.isFinite(Date.parse(row.updated_at))) return null;
   return row.updated_at;
 }
 

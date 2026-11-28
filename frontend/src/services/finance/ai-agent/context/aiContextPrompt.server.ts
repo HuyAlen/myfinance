@@ -1,3 +1,4 @@
+import { safeProviderToolData } from "../server/aiOpenAITransport.server";
 import type { AIFinanceRelevantContext } from "./aiContextTypes";
 
 export function buildContextAwarePlannerQuestion(input: {
@@ -14,7 +15,7 @@ export function buildContextAwarePlannerQuestion(input: {
       capabilityResolution: input.context.capabilityResolution,
       dataRequirement: input.context.dataRequirement,
       writeIntent: input.context.writeIntent,
-      snapshot: input.context.snapshot,
+      snapshot: safeProviderToolData(input.context.snapshot),
       diagnostics: input.context.diagnostics,
     },
     rules: [
