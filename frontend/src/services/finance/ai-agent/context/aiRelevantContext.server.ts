@@ -1,4 +1,4 @@
-import { readCompleteRows, MAX_COMPLETE_READ_ROWS } from "@/src/lib/finance/readCompleteRows";
+import { readCompleteRows } from "@/src/lib/finance/readCompleteRows";
 import type {
   Category,
   Debt,
@@ -30,7 +30,6 @@ import type {
 } from "./aiContextTypes";
 
 const MAX_ROWS_PER_DOMAIN = 50;
-const MAX_READ_ROWS_PER_DOMAIN = MAX_COMPLETE_READ_ROWS;
 const MAX_RECENT_TRANSACTIONS = 12;
 const MAX_CONTEXT_CHARACTERS = 24_000;
 
@@ -619,7 +618,7 @@ export async function buildAIFinanceRelevantContext(input: {
     writeIntent,
     snapshot: pruned.snapshot,
     limits: {
-      maxRowsPerDomain: Math.min(MAX_ROWS_PER_DOMAIN, MAX_READ_ROWS_PER_DOMAIN),
+      maxRowsPerDomain: MAX_ROWS_PER_DOMAIN,
       maxRecentTransactions: MAX_RECENT_TRANSACTIONS,
     },
     diagnostics: {

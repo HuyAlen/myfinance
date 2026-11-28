@@ -2354,7 +2354,7 @@ export async function getWalletReconciliationCoverage(): Promise<
     throw new Error("Kh\u00f4ng th\u1ec3 t\u1ea3i tr\u1ea1ng th\u00e1i \u0111\u1ed1i so\u00e1t v\u00ed.");
   }
 
-  return (data ?? []).map(mapWalletReconciliationRow);
+  return ((data ?? []) as Database["public"]["Tables"]["wallet_reconciliations"]["Row"][]).map(mapWalletReconciliationRow);
 }
 
 export async function reconcileWalletBalance(input: {

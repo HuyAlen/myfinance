@@ -12,6 +12,9 @@ function countRecords(data: unknown): number | undefined {
   const record = asRecord(data);
   if (!record) return undefined;
 
+  // Search totals describe all matches, not just the bounded display rows.
+  if (typeof record.totalMatchedCount === "number") return record.totalMatchedCount;
+
   for (const key of [
     "wallets",
     "transactions",

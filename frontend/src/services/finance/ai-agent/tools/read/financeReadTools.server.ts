@@ -1009,6 +1009,9 @@ export const searchTransactionsTool: AIFinanceToolRegistration<SearchTransaction
       returns: [
         "transactions",
         "count",
+        "returnedCount",
+        "totalMatchedCount",
+        "truncated",
         "totalIncome",
         "totalExpense",
         "netAmount",
@@ -1030,7 +1033,7 @@ export const searchTransactionsTool: AIFinanceToolRegistration<SearchTransaction
       type: "function",
       name: "search_transactions",
       description:
-        "Use this for transaction questions involving today, a date range, income or expense totals, category or wallet filters, semantic concepts, merchant or note text, and minimum or maximum amounts. Prefer semanticResolution categoryId or queryTerms, then entityResolution hints. The tool calculates totals server-side.",
+        "Use this for transaction questions involving today, a date range, income or expense totals, category or wallet filters, semantic concepts, merchant or note text, and minimum or maximum amounts. Prefer semanticResolution categoryId or queryTerms, then entityResolution hints. The tool calculates totals across all matching rows server-side. The returned transactions list is limited; use totalMatchedCount, totalIncome, totalExpense and byCategory for full-match statistics, not the display list.",
       strict: true,
       parameters: {
         type: "object",
