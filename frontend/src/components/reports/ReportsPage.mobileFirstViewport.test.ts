@@ -140,13 +140,19 @@ describe("ReportsPage mobile first-viewport contract (REPORTS-MOBILE-POLISH-1 / 
     expect(statMini).not.toContain("truncate");
   });
 
-  it("splits strongest-income period and amount instead of squeezing both into one mobile line", () => {
+  it("keeps strongest-income period and amount inline when the card is wide and stacked on narrow cards", () => {
     expect(normalized).toContain(
       'label="Tháng cao nhất" value={strongestIncomeMonth.periodLabel ?? strongestIncomeMonth.month} secondaryValue={formatVND(strongestIncomeMonth.income)} variant="periodAmount"',
     );
     expect(source).not.toContain(
       'value={`${strongestIncomeMonth.periodLabel ?? strongestIncomeMonth.month} · ${formatVND(strongestIncomeMonth.income)}`}',
     );
+    const statMini = source.slice(source.indexOf("function StatMini({"), source.indexOf("function SectionHeader({"));
+    expect(statMini).toContain("@container min-w-0");
+    expect(statMini).toContain("flex-col gap-0.5 sm:mt-2 @[220px]:flex-row @[220px]:items-baseline");
+    expect(statMini).toContain('className="mr-1 hidden @[220px]:inline"');
+    expect(statMini).toContain("shrink-0 whitespace-nowrap");
+
   });
 
   it("renders the largest expense category as descriptive wrapping text instead of a nowrap numeric value", () => {
