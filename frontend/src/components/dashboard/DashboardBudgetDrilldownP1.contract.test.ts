@@ -82,6 +82,18 @@ describe("MYFINANCE DASHBOARD BUDGET DRILLDOWN P1", () => {
     expect((html.match(/role="progressbar"/g) ?? [])).toHaveLength(3);
   });
 
+  it("keeps the drilldown CTA on one line and responsive without clipping the label", () => {
+    const html = renderBudgetCards();
+    expect(html).toContain("sm:grid-cols-[44px_minmax(0,1fr)_128px]");
+    expect(html).toContain("flex-wrap items-center justify-between gap-2 sm:col-span-1 sm:flex-col sm:flex-nowrap");
+    const ctas = [...html.matchAll(/data-dashboard-budget-cta="true" class="([^"]+)"/g)];
+    expect(ctas).toHaveLength(3);
+    for (const [, className] of ctas) {
+      expect(className).toContain("whitespace-nowrap");
+      expect(className).toContain("sm:w-full");
+    }
+  });
+
   it("does not create drilldown links outside month mode", () => {
     const html = renderBudgetCards(budgets, false);
     expect(html).not.toContain('data-dashboard-budget-drilldown="transactions"');
