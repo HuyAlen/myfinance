@@ -6,5 +6,5 @@ REVOKE ALL ON FUNCTION public.record_recurring_occurrence_atomic(uuid,text,text,
   FROM PUBLIC, anon, authenticated, service_role;
 DROP FUNCTION public.record_recurring_occurrence_atomic(uuid,text,text,text,text,text,date,date,numeric,text,date,text);
 COMMIT;
--- To re-enable, reapply the reviewed additive forward package. No DROP TABLE,
+-- To re-enable, reapply the reviewed additive forward package. No table removal,
 -- DELETE, balance reversal, or automated re-enable of the legacy UI path.

@@ -4,7 +4,7 @@ BEGIN;
 
 -- A receipt is an immutable execution tombstone, not another finance ledger.
 -- Deliberately no FK to transactions/categories: deletion of a realized row
--- must not turn an old timed-out request into a new wallet mutation.
+-- must not recreate an occurrence after an old timed-out request.
 CREATE TABLE IF NOT EXISTS public.recurring_occurrence_receipts (
   idempotency_key text PRIMARY KEY,
   owner_user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,

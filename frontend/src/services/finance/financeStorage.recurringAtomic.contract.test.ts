@@ -26,7 +26,7 @@ describe("MYFINANCE-P0.3 recurring atomic idempotency contract", () => {
   it("returns replay/conflict/removed outcomes without duplicate wallet effects", () => {
     for (const status of ["created","replayed","already_recorded","conflict","removed"]) expect(migration).toContain("'"+status+"'");
     expect(migration).toContain("request_fingerprint");
-    expect(migration).toContain("does not turn an old timed-out request into a new wallet mutation");
+    expect(migration).toContain("must not recreate an occurrence after an old timed-out request");
   });
   it("fails closed when the migration is missing; never falls back to random addTransaction", () => {
     const start = storage.indexOf("export async function recordRecurringOccurrence");
