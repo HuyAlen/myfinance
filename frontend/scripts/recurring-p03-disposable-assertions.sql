@@ -6,7 +6,8 @@ SELECT public.record_recurring_occurrence_atomic(
  '11111111-1111-4111-8111-111111111111','category','category-1','category-1',
  'expense','monthly','2026-01-31','2026-02-28',100,'wallet-1','2026-02-27','rent'
 );
-DO $$ BEGIN
+RESET ROLE;
+DO $ BEGIN
  IF (SELECT balance FROM public.wallets WHERE id='wallet-1') <> 900 THEN RAISE EXCEPTION 'wallet not atomically debited'; END IF;
  IF (SELECT count(*) FROM public.transactions WHERE "categoryId"='category-1') <> 1 THEN RAISE EXCEPTION 'expected one ledger row'; END IF;
  IF (SELECT count(*) FROM public.finance_audit_log) <> 1 THEN RAISE EXCEPTION 'expected one atomic audit row'; END IF;
