@@ -43,6 +43,10 @@ export function pendingActionContinuationAnswer(
     return "Đã hủy hành động đang chờ xác nhận. Tôi chưa thay đổi dữ liệu tài chính của bạn.";
   }
 
+  if (directive.mode === "active_action") {
+    return "Để bảo vệ dữ liệu, hành động đang chờ chỉ được xử lý cục bộ. Vui lòng kiểm tra thẻ hành động bên dưới; nếu cần thay đổi, hãy hủy và tạo yêu cầu mới.";
+  }
+
   if (directive.mode === "confirm_requested") {
     return "Hành động đã sẵn sàng nhưng vẫn cần xác nhận bảo mật. Vui lòng kiểm tra nội dung và bấm “Xác nhận” trên thẻ hành động bên dưới.";
   }

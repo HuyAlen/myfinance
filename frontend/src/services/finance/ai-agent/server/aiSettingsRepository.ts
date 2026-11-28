@@ -40,8 +40,8 @@ const DEFAULTS: PublicAISettings = {
   maxTokens: 4096,
   fallbackLocal: true,
   noFabrication: true,
-  sendFinanceContext: true,
-  sendRuleInsights: true,
+  sendFinanceContext: false,
+  sendRuleInsights: false,
   hasStoredApiKey: false,
   maskedApiKey: "",
   connectionStatus: "not_tested",
@@ -65,8 +65,8 @@ function toPublicSettings(row: SettingsRow | null): PublicAISettings {
     maxTokens: row.max_tokens,
     fallbackLocal: row.fallback_local,
     noFabrication: row.no_fabrication,
-    sendFinanceContext: row.send_finance_context,
-    sendRuleInsights: row.send_rule_insights,
+    sendFinanceContext: row.send_finance_context === true,
+    sendRuleInsights: row.send_rule_insights === true,
     hasStoredApiKey: Boolean(
       row.encrypted_api_key && row.api_key_iv && row.api_key_auth_tag,
     ),
@@ -74,7 +74,7 @@ function toPublicSettings(row: SettingsRow | null): PublicAISettings {
     connectionStatus: row.connection_status,
     lastTestedAt: row.last_tested_at,
     lastTestLatencyMs: row.last_test_latency_ms,
-    lastTestError: row.last_test_error,
+    lastTestError: row.last_test_error ? "AI_CONNECTION_TEST_FAILED" : null,
   };
 }
 
@@ -107,8 +107,8 @@ export async function saveAISettings(
     ),
     fallback_local: Boolean(input.fallbackLocal),
     no_fabrication: Boolean(input.noFabrication),
-    send_finance_context: Boolean(input.sendFinanceContext),
-    send_rule_insights: Boolean(input.sendRuleInsights),
+    send_finance_context: input.sendFinanceContext === true,
+    send_rule_insights: input.sendRuleInsights === true,
     updated_at: new Date().toISOString(),
     connection_status: "not_tested",
     last_tested_at: null,

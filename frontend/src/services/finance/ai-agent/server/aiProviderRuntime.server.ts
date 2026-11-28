@@ -1,6 +1,7 @@
 import type { FinanceContext } from "./aiFinanceContext.server";
 
-const OPENAI_RESPONSES_URL = "https://api.openai.com/v1/responses";
+import { OPENAI_RESPONSES_URL, postFinanceOpenAI } from "./aiOpenAITransport.server";
+import { AIPrivacyBlockedError, type FinanceEgressContext } from "./aiPrivacyPolicy.server";
 
 export type SecureAISettings = {
   provider: "openai" | "local";
@@ -169,12 +170,16 @@ function extractUsage(payload: unknown): AIChatResult["usage"] {
 
 export async function askOpenAI(input: {
   apiKey: string;
+  privacy: FinanceEgressContext;
   settings: SecureAISettings;
   question: string;
   context: FinanceContext | null;
   conversation: ConversationMessage[];
   signal?: AbortSignal;
 }): Promise<AIChatResult> {
+  if (input.settings.provider !== "openai" || input.settings.sendFinanceContext !== true || input.settings.sendRuleInsights !== true) {
+    throw new AIPrivacyBlockedError();
+  }
   const startedAt = Date.now();
   const body: Record<string, unknown> = {
     model: input.settings.model,
@@ -185,7 +190,7 @@ export async function askOpenAI(input: {
         content: buildUserPrompt({
           question: input.question,
           context: input.context,
-          conversation: input.conversation,
+          conversation: [], // Legacy caller-supplied history has no trusted provenance.
         }),
       },
     ],
@@ -196,22 +201,12 @@ export async function askOpenAI(input: {
     body.temperature = input.settings.temperature;
   }
 
-  const response = await fetch(OPENAI_RESPONSES_URL, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${input.apiKey}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(body),
+  const response = await postFinanceOpenAI({
+    privacy: input.privacy,
+    apiKey: input.apiKey,
+    body,
     signal: input.signal,
   });
-
-  if (!response.ok) {
-    const details = await response.text().catch(() => "");
-    throw new Error(
-      `OpenAI request failed (${response.status})${details ? `: ${details.slice(0, 350)}` : ""}`,
-    );
-  }
 
   const payload = (await response.json()) as unknown;
   const answer = extractOutputText(payload);

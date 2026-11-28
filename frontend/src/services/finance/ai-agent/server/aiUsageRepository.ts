@@ -33,6 +33,6 @@ export async function recordAIUsage(input: {
   } as never);
 
   if (error) {
-    console.error("[AI usage] Failed to write log:", error.message);
+    console.error("[AI usage] AI_USAGE_WRITE_FAILED");
   }
 }

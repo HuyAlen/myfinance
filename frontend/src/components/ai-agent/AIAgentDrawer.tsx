@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Bug,
   CheckCircle2,
@@ -639,22 +639,6 @@ export default function AIAgentDrawer({ open, onClose }: AIAgentDrawerProps) {
     return () => window.clearTimeout(timer);
   }, [messages, open, streaming]);
 
-  const conversationPayload = useMemo(
-    () =>
-      messages
-        .filter(
-          (message) =>
-            message.status === "completed" &&
-            (message.role === "user" || message.role === "assistant"),
-        )
-        .slice(-10)
-        .map((message) => ({
-          role: message.role,
-          content: message.content,
-        })),
-    [messages],
-  );
-
   const stopGenerating = useCallback(() => {
     abortRef.current?.abort();
     abortRef.current = null;
@@ -732,7 +716,6 @@ export default function AIAgentDrawer({ open, onClose }: AIAgentDrawerProps) {
           body: JSON.stringify({
             question,
             conversationId: activeConversationId ?? undefined,
-            conversation: conversationPayload,
             debug: developerMode,
           }),
         });
@@ -863,7 +846,6 @@ export default function AIAgentDrawer({ open, onClose }: AIAgentDrawerProps) {
     },
     [
       activeConversationId,
-      conversationPayload,
       developerMode,
       session?.access_token,
       streaming,

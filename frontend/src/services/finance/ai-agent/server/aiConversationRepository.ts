@@ -1,3 +1,4 @@
+import { selectExternalFinanceHistory } from "./aiPrivacyHistory.server";
 import { readCompleteRows } from "@/src/lib/finance/readCompleteRows";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/src/lib/database.types";
@@ -136,6 +137,25 @@ export async function listAIMessages(
     metadata: toMetadataObject(row.metadata),
     createdAt: row.created_at,
   }));
+}
+
+/** Only owner-scoped, consent-revision-bound completed turns leave the app. */
+export async function listExternalAIHistory(
+  supabase: DbClient,
+  userId: string,
+  conversationId: string,
+  consentRevision: string,
+) {
+  if (!consentRevision) return [];
+  await assertConversationOwnership(supabase, userId, conversationId);
+  const { data, error } = await readCompleteRows(supabase
+    .from("ai_messages")
+    .select("id,role,content,provider,status,metadata", { count: "exact" })
+    .eq("conversation_id", conversationId)
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false }), { limit: 10 });
+  if (error) throw new Error("AI_HISTORY_READ_FAILED");
+  return selectExternalFinanceHistory(data ?? [], consentRevision, { userId, conversationId });
 }
 
 export async function saveAIMessage(input: {

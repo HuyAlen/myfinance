@@ -14,8 +14,7 @@ export async function DELETE(request: Request) {
       error instanceof Error && error.message === "UNAUTHORIZED" ? 401 : 500;
     return NextResponse.json(
       {
-        error:
-          error instanceof Error ? error.message : "Cannot delete AI API key.",
+        error: status === 401 ? "UNAUTHORIZED" : "AI_KEY_DELETE_FAILED",
       },
       { status },
     );

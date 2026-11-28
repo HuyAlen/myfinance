@@ -2222,7 +2222,7 @@ export default function SettingsPage() {
                         icon={<Zap size={14} />}
                         iconBg="bg-emerald-100 text-emerald-600"
                         label="Dự phòng cục bộ"
-                        desc="Nếu OpenAI lỗi hoặc thiếu khóa API, dùng bộ máy AI cục bộ AI-5."
+                        desc="Dùng AI cục bộ khi OpenAI lỗi, thiếu khóa hoặc quyền gửi dữ liệu chưa đầy đủ."
                         checked={aiFallbackLocal}
                         onChange={() => { markDirty("aiSettings"); setAiFallbackLocal((v) => !v); }}
                       />
@@ -2238,7 +2238,7 @@ export default function SettingsPage() {
                         icon={<Database size={14} />}
                         iconBg="bg-cyan-100 text-cyan-600"
                         label="Ngữ cảnh tài chính"
-                        desc="Cho phép gửi số liệu tổng hợp sang bộ kết nối AI."
+                        desc="Cho phép OpenAI nhận ngữ cảnh, dữ liệu giao dịch và kết quả công cụ tài chính. Tắt quyền này sẽ chặn luồng OpenAI."
                         checked={aiSendFinanceContext}
                         onChange={() => { markDirty("aiSettings"); setAiSendFinanceContext((v) => !v); }}
                       />
@@ -2246,7 +2246,7 @@ export default function SettingsPage() {
                         icon={<AlertTriangle size={14} />}
                         iconBg="bg-amber-100 text-amber-600"
                         label="Phân tích theo quy tắc"
-                        desc="Đính kèm cảnh báo vượt ngân sách, dòng tiền và rủi ro."
+                        desc="Cho phép OpenAI nhận phân tích, cảnh báo và số liệu suy ra từ quy tắc. Cần bật cả hai quyền để dùng OpenAI; nếu tắt, AI chỉ xử lý cục bộ khi bật dự phòng."
                         checked={aiSendRuleInsights}
                         onChange={() => { markDirty("aiSettings"); setAiSendRuleInsights((v) => !v); }}
                       />

@@ -1,3 +1,4 @@
+import { safeProviderToolData } from "../server/aiOpenAITransport.server";
 import type { AIFinancePlannerResult } from "./aiPlanTypes";
 
 export function toAIFinancePlannerResponse(result: AIFinancePlannerResult) {
@@ -21,7 +22,7 @@ export function toAIFinancePlannerResponse(result: AIFinancePlannerResult) {
       status: step.status,
       reason: step.reason,
       durationMs: step.durationMs,
-      error: step.error,
+      error: step.error ? "AI_TOOL_EXECUTION_FAILED" : undefined,
     })),
     actionForms: result.actionForms,
     pendingActions: result.pendingActions,
@@ -29,7 +30,7 @@ export function toAIFinancePlannerResponse(result: AIFinancePlannerResult) {
       planner: result.plannerUsage,
       synthesis: result.synthesisUsage,
     },
-    reasoning: result.reasoning,
+    reasoning: safeProviderToolData(result.reasoning),
     plannerDebug: result.debug,
   };
 }
