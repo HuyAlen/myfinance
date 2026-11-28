@@ -115,6 +115,7 @@ export async function runAIFinanceToolCallingAgent(
     const toolCalls = extractToolCalls(payload);
 
     if (toolCalls.length == 0) {
+      await assertFinanceEgress(privacy);
       return {
         answer: String(payload.output_text ?? "").trim(),
         responseId: payload.id,
@@ -134,14 +135,13 @@ export async function runAIFinanceToolCallingAgent(
       throw new Error("AI tool call limit exceeded.");
     }
 
-    await assertFinanceEgress(privacy);
-    const executedCalls = await Promise.all(
-      toolCalls.map((call) =>
-        executeAIFinanceToolCall(input.context, call, {
-          conversationId: input.conversationId,
-        }),
-      ),
-    );
+    const executedCalls: AIFinanceExecutedToolCall[] = [];
+    for (const call of toolCalls) {
+      await assertFinanceEgress(privacy);
+      executedCalls.push(await executeAIFinanceToolCall(input.context, call, {
+        conversationId: input.conversationId,
+      }));
+    }
 
     allExecutedCalls.push(...executedCalls);
 

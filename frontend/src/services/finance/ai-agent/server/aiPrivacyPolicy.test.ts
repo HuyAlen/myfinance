@@ -45,7 +45,7 @@ describe("MYFINANCE-P0.2 external finance privacy", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
   it("blocks stale revision even when both flags are enabled again", async () => {
-    row = { ...valid, updated_at: revision + "-new" };
+    row = { ...valid, updated_at: "2026-11-28T10:01:00Z" };
     await expect(assertFinanceEgress(privacy)).rejects.toThrow("AI_PRIVACY_BLOCKED");
     expect(fetchMock).not.toHaveBeenCalled();
   });

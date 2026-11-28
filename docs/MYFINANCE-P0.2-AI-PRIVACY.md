@@ -23,4 +23,4 @@ A separate connection test sends only a fixed static prompt, model identifier an
 - No database schema changes. Existing history stays in the user's database; no retroactive deletion or provider retention guarantee. store:false is a request setting, not a guarantee of zero provider retention. Household workspace authorization remains P0.4.
 
 ## Verification
-Fixture-only regression tests and existing Quality Gate. No live API calls, production database access, migration, or merge.
+Fixture-only regression tests and existing Quality Gate. Chat and Streaming responses use private, no-store cache headers. The route integration suite runs both real handlers, the Supabase SDK against an in-memory HTTP fixture, real settings/crypto/history/context readers, planner, read tools and provider transport. Global provider fetch is intercepted; no external network calls. The stateless tool-calling runtime rechecks consent for each tool and before publishing a final answer. No live API calls, production database access, migration, or merge.

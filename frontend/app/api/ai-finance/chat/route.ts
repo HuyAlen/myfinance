@@ -31,6 +31,12 @@ import {
 
 export const runtime = "nodejs";
 
+function privateJson(body: unknown, init?: ResponseInit) {
+  const headers = new Headers(init?.headers);
+  headers.set("Cache-Control", "private, no-store");
+  return NextResponse.json(body, { ...init, headers });
+}
+
 type ChatRequestPayload = {
   question?: unknown;
   conversationId?: unknown;
@@ -97,14 +103,14 @@ export async function POST(request: Request) {
       typeof payload.question === "string" ? payload.question.trim() : "";
 
     if (!question) {
-      return NextResponse.json(
+      return privateJson(
         { error: "Question is required." },
         { status: 400 },
       );
     }
 
     if (question.length > 6000) {
-      return NextResponse.json(
+      return privateJson(
         { error: "Question is too long." },
         { status: 400 },
       );
@@ -120,7 +126,7 @@ export async function POST(request: Request) {
     const consentRevision = financeConsentRevision(row);
     const privacyLocal = settings.provider === "openai" && !consentRevision;
     if (privacyLocal && !settings.fallbackLocal) {
-      return NextResponse.json({ error: AI_PRIVACY_BLOCKED }, { status: 403 });
+      return privateJson({ error: AI_PRIVACY_BLOCKED }, { status: 403 });
     }
     // Ignore any conversation supplied by legacy clients. Only trusted,
     // previously successful turns from the current consent revision can leave.
@@ -227,7 +233,7 @@ export async function POST(request: Request) {
         status: "completed",
       });
 
-      return NextResponse.json(deterministicResult);
+      return privateJson(deterministicResult);
     }
 
     const continuationQuestion = buildPendingActionContinuationContext({
@@ -262,7 +268,7 @@ export async function POST(request: Request) {
         status: "completed",
       });
 
-      return NextResponse.json({
+      return privateJson({
         ...result,
         conversationId: activeConversationId,
         agentMode: "local",
@@ -276,7 +282,7 @@ export async function POST(request: Request) {
     const apiKey = await resolveStoredAIKey(supabase, user.id);
 
     if (!apiKey) {
-      if (!settings.fallbackLocal) return NextResponse.json({ error: "AI_API_KEY_MISSING" }, { status: 400 });
+      if (!settings.fallbackLocal) return privateJson({ error: "AI_API_KEY_MISSING" }, { status: 400 });
       const context = await buildServerFinanceContext(supabase, user.id);
       const result = buildLocalFinanceAnswer(
         question,
@@ -310,7 +316,7 @@ export async function POST(request: Request) {
         errorCode: "AI_API_KEY_MISSING",
       });
 
-      return NextResponse.json({
+      return privateJson({
         ...result,
         conversationId: activeConversationId,
         agentMode: "local",
@@ -427,7 +433,7 @@ export async function POST(request: Request) {
         status: "completed",
       });
 
-      return NextResponse.json(result);
+      return privateJson(result);
     } catch (error) {
       if (!settings.fallbackLocal) {
         await recordAIUsage({
@@ -478,7 +484,7 @@ export async function POST(request: Request) {
         errorCode: isAIPrivacyBlocked(error) ? AI_PRIVACY_BLOCKED : "AI_AGENT_FALLBACK",
       });
 
-      return NextResponse.json({
+      return privateJson({
         ...result,
         conversationId: activeConversationId,
         agentMode: "local",
@@ -489,7 +495,7 @@ export async function POST(request: Request) {
       });
     }
   } catch (error) {
-    return NextResponse.json(
+    return privateJson(
       {
         error: publicAIError(error),
       },
