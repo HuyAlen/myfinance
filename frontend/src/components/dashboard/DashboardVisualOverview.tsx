@@ -348,7 +348,7 @@ export default function DashboardVisualOverview({
                   key={item.budgetId}
                   href={buildTransactionsHref({ categoryId: item.categoryId, month: item.month, type: "expense" })}
                   aria-label={"Xem giao dịch danh mục " + item.name + " tháng " + item.month.slice(5, 7) + "/" + item.month.slice(0, 4)}
-                  className="group grid min-w-0 grid-cols-[40px_minmax(0,1fr)] gap-2.5 rounded-xl border border-[#DFE9F3] bg-[#F9FCFF] p-3 transition-colors duration-200 hover:border-[#A9CBE8] hover:bg-[#F3F9FF] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3987E8] focus-visible:ring-offset-2 sm:grid-cols-[44px_minmax(0,1fr)_112px] sm:gap-3"
+                  className="group grid min-w-0 grid-cols-[40px_minmax(0,1fr)] gap-2.5 rounded-xl border border-[#DFE9F3] bg-[#F9FCFF] p-3 transition-colors duration-200 hover:border-[#A9CBE8] hover:bg-[#F3F9FF] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3987E8] focus-visible:ring-offset-2 sm:grid-cols-[44px_minmax(0,1fr)_128px] sm:gap-3"
                 >
                   <BudgetCategoryGlyph name={item.name} />
                   <div className="min-w-0">
@@ -378,13 +378,13 @@ export default function DashboardVisualOverview({
                       {!hasLimit ? "Chưa có hạn mức để so sánh" : isOverBudget ? "Vượt " + formatVND(item.overAmount) : isAtLimit ? "Đã dùng hết hạn mức" : "Còn " + formatVND(Math.max(0, item.remaining))}
                     </p>
                   </div>
-                  <div className="col-span-2 flex min-w-0 items-center justify-between gap-2 sm:col-span-1 sm:flex-col sm:items-end sm:justify-between">
+                  <div className="col-span-2 flex min-w-0 flex-wrap items-center justify-between gap-2 sm:col-span-1 sm:flex-col sm:flex-nowrap sm:items-end sm:justify-between">
                     <span data-dashboard-budget-percent="true" className={"inline-flex shrink-0 rounded-lg px-2 py-0.5 text-[12px] font-extrabold tabular-nums " + badgeTone}>
                       {hasLimit ? item.percent + "% đã dùng" : "Chưa đặt hạn mức"}
                     </span>
-                    <span aria-hidden="true" className="inline-flex min-h-9 shrink-0 items-center justify-center gap-1 rounded-lg border border-[#DCE8F3] bg-white px-2 text-[11px] font-bold text-[#2874BC] transition group-hover:border-[#AFCAE6] group-hover:text-[#125F9D]">
+                    <span aria-hidden="true" data-dashboard-budget-cta="true" className="inline-flex min-h-9 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-lg border border-[#DCE8F3] bg-white px-2.5 text-[11px] font-bold text-[#2874BC] transition group-hover:border-[#AFCAE6] group-hover:text-[#125F9D] sm:w-full">
                       Xem giao dịch
-                      <ArrowUpRight size={13} />
+                      <ArrowUpRight size={13} className="shrink-0" />
                     </span>
                   </div>
                 </Link>
