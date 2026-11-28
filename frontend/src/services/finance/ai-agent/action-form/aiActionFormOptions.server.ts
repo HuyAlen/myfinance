@@ -1,14 +1,17 @@
+import { readCompleteRows } from "@/src/lib/finance/readCompleteRows";
 import type { AIFinanceToolContext } from "../tools/aiToolTypes";
 import { getAIActionFormSchema } from "./aiActionFormRegistry.server";
 import type { AIActionFormOption } from "./aiActionFormTypes";
 
 type QueryResponse = {
-  data: unknown;
+  data: Record<string, unknown>[] | null;
   error: { message: string } | null;
+  count: number | null;
 };
 
 type QueryBuilder = PromiseLike<QueryResponse> & {
-  select: (columns: string) => QueryBuilder;
+  select: (columns: string, options: { count: "exact" }) => QueryBuilder;
+  range: (from: number, to: number) => QueryBuilder;
   eq: (column: string, value: unknown) => QueryBuilder;
   order: (column: string, options?: { ascending?: boolean }) => QueryBuilder;
 };
@@ -42,12 +45,13 @@ export async function loadAIActionFormOptions(input: {
 
   for (const field of schema.fields) {
     if (field.entity === "expense_category") {
-      const { data, error } = await client
+      const { data, error } = await readCompleteRows(client
         .from("categories")
-        .select("id,name,type")
+        .select("id,name,type", { count: "exact" })
         .eq("user_id", input.context.userId)
         .eq("type", "expense")
-        .order("name", { ascending: true });
+        .order("name", { ascending: true })
+    .order("id", { ascending: true }));
 
       if (error) throw new Error(error.message);
 
@@ -58,11 +62,12 @@ export async function loadAIActionFormOptions(input: {
     }
 
     if (field.entity === "budget") {
-      const { data, error } = await client
+      const { data, error } = await readCompleteRows(client
         .from("budgets")
-        .select("id,categoryId,month,limitAmount")
+        .select("id,categoryId,month,limitAmount", { count: "exact" })
         .eq("user_id", input.context.userId)
-        .order("month", { ascending: false });
+        .order("month", { ascending: false })
+    .order("id", { ascending: true }));
 
       if (error) throw new Error(error.message);
 

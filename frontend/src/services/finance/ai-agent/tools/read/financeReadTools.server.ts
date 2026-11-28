@@ -1,3 +1,4 @@
+import { readCompleteRows } from "@/src/lib/finance/readCompleteRows";
 import type { Database } from "@/src/lib/database.types";
 import type {
   Budget,
@@ -51,8 +52,9 @@ type FinanceQueryError = {
 } | null;
 
 type FinanceQueryResponse = {
-  data: unknown;
+  data: Record<string, unknown>[] | null;
   error: FinanceQueryError;
+  count: number | null;
 };
 
 type FinanceQueryBuilder = PromiseLike<FinanceQueryResponse> & {
@@ -65,12 +67,12 @@ type FinanceQueryBuilder = PromiseLike<FinanceQueryResponse> & {
       ascending?: boolean;
     },
   ) => FinanceQueryBuilder;
-  limit: (count: number) => FinanceQueryBuilder;
+  range: (from: number, to: number) => FinanceQueryBuilder;
 };
 
 type FinanceSupabaseClient = {
   from: (table: string) => {
-    select: (columns: string) => {
+    select: (columns: string, options: { count: "exact" }) => {
       eq: (column: string, value: unknown) => FinanceQueryBuilder;
     };
   };
@@ -184,17 +186,18 @@ function createFinanceQuery(
 ): FinanceQueryBuilder {
   const client = context.supabase as unknown as FinanceSupabaseClient;
 
-  return client.from(String(table)).select("*").eq("user_id", context.userId);
+  return client.from(String(table)).select("*", { count: "exact" }).eq("user_id", context.userId);
 }
 
 async function getRows<T>(
   context: AIFinanceToolContext,
   table: FinanceTableName,
   configure?: (query: FinanceQueryBuilder) => FinanceQueryBuilder,
+  limit?: number,
 ): Promise<T[]> {
   const baseQuery = createFinanceQuery(context, table);
   const query = configure ? configure(baseQuery) : baseQuery;
-  const { data, error } = await query;
+  const { data, error } = await readCompleteRows(query.order("id", { ascending: true }), { limit });
 
   if (error) {
     throw new Error(`${String(table)}: ${error.message}`);
@@ -1116,7 +1119,6 @@ export const searchTransactionsTool: AIFinanceToolRegistration<SearchTransaction
               from: args.from,
               to: args.to,
             };
-        const fetchLimit = Math.min(Math.max(args.limit * 4, 200), 1000);
 
         const [candidateTransactions, categories, wallets] = await Promise.all([
           getRows<TransactionRow>(context, "transactions", (baseQuery) => {
@@ -1145,7 +1147,7 @@ export const searchTransactionsTool: AIFinanceToolRegistration<SearchTransaction
               query = query.eq("walletId", args.walletId);
             }
 
-            return query.order("date", { ascending: false }).limit(fetchLimit);
+            return query.order("date", { ascending: false });
           }),
           getRows<CategoryRow>(context, "categories"),
           getRows<WalletRow>(context, "wallets"),
@@ -1204,11 +1206,11 @@ export const searchTransactionsTool: AIFinanceToolRegistration<SearchTransaction
             }
 
             return true;
-          })
-          .slice(0, args.limit);
+          });
+        const visibleTransactions = matchedTransactions.slice(0, args.limit);
 
         const summary = buildTransactionSearchSummary({
-          transactions: matchedTransactions,
+          transactions: visibleTransactions,
           categories,
           categoryMap,
           walletMap,
@@ -1232,9 +1234,8 @@ export const searchTransactionsTool: AIFinanceToolRegistration<SearchTransaction
               limit: args.limit,
             },
             ...summary,
-            truncated:
-              candidateTransactions.length >= fetchLimit ||
-              matchedTransactions.length >= args.limit,
+            truncated: matchedTransactions.length > args.limit,
+            totalMatchedCount: matchedTransactions.length,
           },
         };
       } catch (error) {
@@ -1294,7 +1295,8 @@ export const getRecentTransactionsTool: AIFinanceToolRegistration<{
     try {
       const [transactions, categories, wallets] = await Promise.all([
         getRows<TransactionRow>(context, "transactions", (query) =>
-          query.order("date", { ascending: false }).limit(args.limit),
+          query.order("date", { ascending: false }),
+          args.limit,
         ),
         getRows<CategoryRow>(context, "categories"),
         getRows<WalletRow>(context, "wallets"),

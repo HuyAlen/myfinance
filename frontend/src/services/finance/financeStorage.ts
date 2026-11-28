@@ -1,3 +1,4 @@
+import { readCompleteRows } from "@/src/lib/finance/readCompleteRows";
 import { supabase } from "@/src/lib/supabase";
 import type { Database } from "@/src/lib/database.types";
 import { getCachedFinanceOwnerUserId } from "@/src/services/finance/householdService";
@@ -1068,10 +1069,11 @@ export async function getWallets(): Promise<Wallet[]> {
 
   const userId = await getAuthUserId();
   if (!userId) return [];
-  const { data, error } = await supabase
+  const { data, error } = await readCompleteRows(supabase
     .from("wallets")
-    .select("*")
-    .eq("user_id", userId);
+    .select("*", { count: "exact" })
+    .eq("user_id", userId)
+    .order("id", { ascending: true }));
   if (error) {
     console.error("[financeStorage] getWallets:", error.message);
     throw new Error(error.message);
@@ -1084,10 +1086,11 @@ export async function getCategories(): Promise<Category[]> {
 
   const userId = await getAuthUserId();
   if (!userId) return [];
-  const { data, error } = await supabase
+  const { data, error } = await readCompleteRows(supabase
     .from("categories")
-    .select("*")
-    .eq("user_id", userId);
+    .select("*", { count: "exact" })
+    .eq("user_id", userId)
+    .order("id", { ascending: true }));
   if (error) {
     console.error("[financeStorage] getCategories:", error.message);
     throw new Error(error.message);
@@ -1106,11 +1109,12 @@ export async function getTransactions(): Promise<Transaction[]> {
 
   const userId = await getAuthUserId();
   if (!userId) return [];
-  const { data, error } = await supabase
+  const { data, error } = await readCompleteRows(supabase
     .from("transactions")
-    .select("*")
+    .select("*", { count: "exact" })
     .eq("user_id", userId)
-    .order("date", { ascending: false });
+    .order("date", { ascending: false })
+    .order("id", { ascending: true }));
   if (error) {
     console.error("[financeStorage] getTransactions:", error.message);
     throw new Error(error.message);
@@ -1141,13 +1145,14 @@ export async function getTransactionsInRange(
 
   const userId = await getAuthUserId();
   if (!userId) return [];
-  const { data, error } = await supabase
+  const { data, error } = await readCompleteRows(supabase
     .from("transactions")
-    .select("*")
+    .select("*", { count: "exact" })
     .eq("user_id", userId)
     .gte("date", startDate)
     .lte("date", endDate)
-    .order("date", { ascending: false });
+    .order("date", { ascending: false })
+    .order("id", { ascending: true }));
   if (error) {
     console.error("[financeStorage] getTransactionsInRange:", error.message);
     throw new Error(error.message);
@@ -1177,11 +1182,12 @@ export async function getGoalFundingTransactions(): Promise<Transaction[]> {
 
   const userId = await getAuthUserId();
   if (!userId) return [];
-  const { data, error } = await supabase
+  const { data, error } = await readCompleteRows(supabase
     .from("transactions")
-    .select("id,type,amount,categoryId,walletId,note,date")
+    .select("id,type,amount,categoryId,walletId,note,date", { count: "exact" })
     .eq("user_id", userId)
-    .order("date", { ascending: false });
+    .order("date", { ascending: false })
+    .order("id", { ascending: true }));
   if (error) {
     console.error(
       "[financeStorage] getGoalFundingTransactions:",
@@ -1220,10 +1226,11 @@ export async function getDebts(): Promise<Debt[]> {
 
   const userId = await getAuthUserId();
   if (!userId) return [];
-  const { data, error } = await supabase
+  const { data, error } = await readCompleteRows(supabase
     .from("debts")
-    .select("*")
-    .eq("user_id", userId);
+    .select("*", { count: "exact" })
+    .eq("user_id", userId)
+    .order("id", { ascending: true }));
   if (error) {
     console.error("[financeStorage] getDebts:", error.message);
     throw new Error(error.message);
@@ -1236,10 +1243,11 @@ export async function getGoals(): Promise<Goal[]> {
 
   const userId = await getAuthUserId();
   if (!userId) return [];
-  const { data, error } = await supabase
+  const { data, error } = await readCompleteRows(supabase
     .from("goals")
-    .select("*")
-    .eq("user_id", userId);
+    .select("*", { count: "exact" })
+    .eq("user_id", userId)
+    .order("id", { ascending: true }));
   if (error) {
     console.error("[financeStorage] getGoals:", error.message);
     throw new Error(error.message);
@@ -1261,11 +1269,12 @@ export async function getSavings(): Promise<SavingAccount[]> {
 
   const userId = await getAuthUserId();
   if (!userId) return [];
-  const { data, error } = await supabase
+  const { data, error } = await readCompleteRows(supabase
     .from("savings")
-    .select("id,name,type,balance,interest_rate,maturity_date,notes")
+    .select("id,name,type,balance,interest_rate,maturity_date,notes", { count: "exact" })
     .eq("user_id", userId)
-    .order("created_at", { ascending: false });
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: true }));
   if (error) {
     console.error("[financeStorage] getSavings:", error.message);
     throw new Error(error.message);
@@ -1298,10 +1307,11 @@ export async function getBudgets(): Promise<Budget[]> {
 
   const userId = await getAuthUserId();
   if (!userId) return [];
-  const { data, error } = await supabase
+  const { data, error } = await readCompleteRows(supabase
     .from("budgets")
-    .select("*")
-    .eq("user_id", userId);
+    .select("*", { count: "exact" })
+    .eq("user_id", userId)
+    .order("id", { ascending: true }));
   if (error) {
     console.error("[financeStorage] getBudgets:", error.message);
     throw new Error(error.message);
@@ -1316,10 +1326,11 @@ export async function getInvestments(): Promise<Investment[]> {
 
   const userId = await getAuthUserId();
   if (!userId) return [];
-  const { data, error } = await supabase
+  const { data, error } = await readCompleteRows(supabase
     .from("investments")
-    .select("*")
-    .eq("user_id", userId);
+    .select("*", { count: "exact" })
+    .eq("user_id", userId)
+    .order("id", { ascending: true }));
   if (error) {
     console.error("[financeStorage] getInvestments:", error.message);
     throw new Error(error.message);
@@ -1337,13 +1348,14 @@ export async function getInvestmentCapitalMovements(): Promise<Transaction[]> {
   const userId = await getAuthUserId();
   if (!userId) return [];
 
-  const { data, error } = await supabase
+  const { data, error } = await readCompleteRows(supabase
     .from("transactions")
-    .select("*")
+    .select("*", { count: "exact" })
     .eq("user_id", userId)
     .eq("transfer_reference_type", "investment")
     .order("date", { ascending: false })
-    .order("created_at", { ascending: false });
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: true }));
 
   if (error) {
     console.error(
@@ -1419,15 +1431,15 @@ export async function getNetWorthSnapshotsInRange(
   const userId = await getAuthUserId();
   if (!userId) return [];
 
-  const { data, error } = await supabase
+  const { data, error } = await readCompleteRows(supabase
     .from("net_worth_snapshots")
     .select(
-      "id,snapshot_month,cash_and_wallets,savings,investments,forex,total_assets,total_debt,net_worth,captured_at",
-    )
+      "id,snapshot_month,cash_and_wallets,savings,investments,forex,total_assets,total_debt,net_worth,captured_at", { count: "exact" })
     .eq("user_id", userId)
     .gte("snapshot_month", startMonth)
     .lte("snapshot_month", endMonth)
-    .order("snapshot_month", { ascending: true });
+    .order("snapshot_month", { ascending: true })
+    .order("id", { ascending: true }));
 
   if (error) {
     console.error(
@@ -1455,15 +1467,14 @@ export async function getForexBalanceSnapshotsUpTo(
   const userId = await getAuthUserId();
   if (!userId) return [];
 
-  const { data, error } = await supabase
+  const { data, error } = await readCompleteRows(supabase
     .from("forex_balance_snapshots")
     .select(
-      "id,forex_account_id,balance,source,source_transaction_id,captured_at",
-    )
+      "id,forex_account_id,balance,source,source_transaction_id,captured_at", { count: "exact" })
     .eq("user_id", userId)
     .lte("captured_at", cutoffAt)
     .order("captured_at", { ascending: true })
-    .order("id", { ascending: true });
+    .order("id", { ascending: true }));
 
   if (error) {
     console.error(
@@ -1483,11 +1494,12 @@ export async function getForexAccounts(): Promise<ForexAccount[]> {
   const userId = await getAuthUserId();
   if (!userId) return [];
 
-  const { data, error } = await supabase
+  const { data, error } = await readCompleteRows(supabase
     .from("forex_accounts")
-    .select("*")
+    .select("*", { count: "exact" })
     .eq("user_id", userId)
-    .order("created_at", { ascending: false });
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: true }));
 
   if (error) {
     console.error("[financeStorage] getForexAccounts:", error.message);
@@ -1505,13 +1517,14 @@ export async function getForexCashTransactions(): Promise<
   const userId = await getAuthUserId();
   if (!userId) return [];
 
-  const { data, error } = await supabase
+  const { data, error } = await readCompleteRows(supabase
     .from("forex_cash_transactions")
-    .select("*")
+    .select("*", { count: "exact" })
     .eq("user_id", userId)
     .order("transaction_date", { ascending: false })
     .order("transaction_time", { ascending: false })
-    .order("created_at", { ascending: false });
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: true }));
 
   if (error) {
     console.error("[financeStorage] getForexCashTransactions:", error.message);
@@ -1532,15 +1545,16 @@ export async function getForexCashTransactionsInRange(
   const userId = await getAuthUserId();
   if (!userId) return [];
 
-  const { data, error } = await supabase
+  const { data, error } = await readCompleteRows(supabase
     .from("forex_cash_transactions")
-    .select("*")
+    .select("*", { count: "exact" })
     .eq("user_id", userId)
     .gte("transaction_date", startDate)
     .lte("transaction_date", endDate)
     .order("transaction_date", { ascending: false })
     .order("transaction_time", { ascending: false })
-    .order("created_at", { ascending: false });
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: true }));
 
   if (error) {
     console.error(
@@ -2297,15 +2311,15 @@ export async function getWalletReconciliations(options: {
     .from("wallet_reconciliations")
     .select(
       "id,user_id,wallet_id,expected_balance,actual_balance,difference,note,actor_user_id,reconciled_at,created_at,balance_revision",
+      { count: "exact" },
     )
     .eq("user_id", userId)
     .order("reconciled_at", { ascending: false })
-    .order("id", { ascending: false })
-    .limit(limit);
+    .order("id", { ascending: false });
 
   if (options.walletId) query = query.eq("wallet_id", options.walletId);
 
-  const { data, error } = await query;
+  const { data, error } = await readCompleteRows(query, { limit });
   if (error) {
     console.error("[financeStorage] getWalletReconciliations:", error.message);
     throw new Error("Không thể tải lịch sử đối soát ví.");
@@ -2327,8 +2341,9 @@ export async function getWalletReconciliationCoverage(): Promise<
   const userId = await getAuthUserId();
   if (!userId) throw new Error(ERR_NO_AUTH);
 
-  const { data, error } = await supabase.rpc(
-    "get_wallet_reconciliation_coverage",
+  const { data, error } = await readCompleteRows(
+    supabase.rpc("get_wallet_reconciliation_coverage", undefined, { count: "exact" })
+      .order("wallet_id", { ascending: true }),
   );
 
   if (error) {
@@ -2559,12 +2574,12 @@ export async function getTransactionWalletLinks(): Promise<
   const userId = await getAuthUserId();
   if (!userId) return [];
 
-  const { data, error } = await supabase
+  const { data, error } = await readCompleteRows(supabase
     .from("transactions")
     .select(
-      "walletId, transferToWalletId, transfer_reference, transfer_reference_type",
-    )
-    .eq("user_id", userId);
+      "id,walletId, transferToWalletId, transfer_reference, transfer_reference_type", { count: "exact" })
+    .eq("user_id", userId)
+    .order("id", { ascending: true }));
 
   if (error) {
     console.error("[financeStorage] getTransactionWalletLinks:", error.message);
@@ -2592,10 +2607,11 @@ export async function getForexCashWalletLinks(): Promise<
   const userId = await getAuthUserId();
   if (!userId) return [];
 
-  const { data, error } = await supabase
+  const { data, error } = await readCompleteRows(supabase
     .from("forex_cash_transactions")
-    .select("wallet_id")
-    .eq("user_id", userId);
+    .select("id,wallet_id", { count: "exact" })
+    .eq("user_id", userId)
+    .order("id", { ascending: true }));
 
   if (error) {
     console.error("[financeStorage] getForexCashWalletLinks:", error.message);
@@ -2615,10 +2631,11 @@ export async function getSavingTransactionWalletLinks(): Promise<
   const userId = await getAuthUserId();
   if (!userId) return [];
 
-  const { data, error } = await supabase
+  const { data, error } = await readCompleteRows(supabase
     .from("saving_transactions")
-    .select("saving_id,wallet_id")
-    .eq("user_id", userId);
+    .select("id,saving_id,wallet_id", { count: "exact" })
+    .eq("user_id", userId)
+    .order("id", { ascending: true }));
 
   if (error) {
     console.error(
@@ -2682,14 +2699,15 @@ export async function getSavingTransactionsInRange(
   const userId = await getAuthUserId();
   if (!userId) return [];
 
-  const { data, error } = await supabase
+  const { data, error } = await readCompleteRows(supabase
     .from("saving_transactions")
-    .select("id,saving_id,type,amount,wallet_id,transaction_date,note,created_at")
+    .select("id,saving_id,type,amount,wallet_id,transaction_date,note,created_at", { count: "exact" })
     .eq("user_id", userId)
     .gte("transaction_date", startDate)
     .lte("transaction_date", endDate)
     .order("transaction_date", { ascending: false })
-    .order("created_at", { ascending: false });
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: true }));
 
   if (error) {
     console.error(

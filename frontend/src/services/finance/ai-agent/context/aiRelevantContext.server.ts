@@ -1,3 +1,4 @@
+import { readCompleteRows, MAX_COMPLETE_READ_ROWS } from "@/src/lib/finance/readCompleteRows";
 import type {
   Category,
   Debt,
@@ -28,22 +29,23 @@ import type {
   AIFinanceRelevantContext,
 } from "./aiContextTypes";
 
-const MAX_ROWS_PER_DOMAIN = 50;
+const MAX_ROWS_PER_DOMAIN = MAX_COMPLETE_READ_ROWS;
 const MAX_RECENT_TRANSACTIONS = 12;
 const MAX_CONTEXT_CHARACTERS = 24_000;
 
 type QueryResponse = {
-  data: unknown;
+  data: Record<string, unknown>[] | null;
   error: { message: string } | null;
+  count: number | null;
 };
 
 type QueryBuilder = PromiseLike<QueryResponse> & {
-  select: (columns: string) => QueryBuilder;
+  select: (columns: string, options: { count: "exact" }) => QueryBuilder;
   eq: (column: string, value: unknown) => QueryBuilder;
   gte: (column: string, value: unknown) => QueryBuilder;
   lte: (column: string, value: unknown) => QueryBuilder;
   order: (column: string, options?: { ascending?: boolean }) => QueryBuilder;
-  limit: (count: number) => QueryBuilder;
+  range: (from: number, to: number) => QueryBuilder;
 };
 
 type QueryClient = {
@@ -76,22 +78,19 @@ async function queryRows(input: {
   context: AIFinanceToolContext;
   table: string;
   configure?: (query: QueryBuilder) => QueryBuilder;
-  limit?: number;
 }) {
   const client = clientOf(input.context);
 
   let query = client
     .from(input.table)
-    .select("*")
+    .select("*", { count: "exact" })
     .eq("user_id", input.context.userId);
 
   if (input.configure) {
     query = input.configure(query);
   }
 
-  query = query.limit(input.limit ?? MAX_ROWS_PER_DOMAIN);
-
-  const { data, error } = await query;
+  const { data, error } = await readCompleteRows(query.order("id", { ascending: true }));
 
   if (error) {
     throw new Error(`${input.table}: ${error.message}`);
@@ -409,7 +408,6 @@ export async function buildAIFinanceRelevantContext(input: {
             .gte("date", intent.dateRange.from)
             .lte("date", intent.dateRange.to)
             .order("date", { ascending: false }),
-        limit: MAX_ROWS_PER_DOMAIN,
       })
     : Promise.resolve([]);
 
@@ -456,7 +454,6 @@ export async function buildAIFinanceRelevantContext(input: {
         context: input.context,
         table: "transactions",
         configure: (query) => query.order("date", { ascending: false }),
-        limit: MAX_ROWS_PER_DOMAIN,
       })
     : Promise.resolve([]);
 
