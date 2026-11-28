@@ -947,6 +947,16 @@ export type Database = {
       remove_household_member: { Args: { p_user_id: string }; Returns: Json };
       set_household_member_role: { Args: { p_user_id: string; p_role: HouseholdInviteRole }; Returns: Json };
       rename_current_household: { Args: { p_name: string }; Returns: Json };
+      record_recurring_occurrence_atomic: {
+        Args: {
+          p_expected_owner_user_id: string; p_source: "category" | "transaction";
+          p_source_id: string; p_category_id: string; p_expected_type: "income" | "expense";
+          p_expected_recurrence: RecurrenceFreq; p_expected_anchor: string;
+          p_due_date: string; p_amount: number; p_wallet_id: string;
+          p_actual_date: string; p_note: string;
+        };
+        Returns: Json;
+      };
       create_finance_transaction: {
         Args: {
           p_id: string; p_type: string; p_amount: number; p_category_id: string; p_wallet_id: string; p_note: string; p_date: string; p_effect_wallet_id_1: string; p_effect_delta_1: number;
