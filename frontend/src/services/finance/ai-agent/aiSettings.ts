@@ -20,8 +20,8 @@ export const DEFAULT_AI_FINANCE_SETTINGS: AIFinanceSettings = {
   maxTokens: 4096,
   fallbackLocal: true,
   noFabrication: true,
-  sendFinanceContext: true,
-  sendRuleInsights: true,
+  sendFinanceContext: false,
+  sendRuleInsights: false,
 };
 
 function normalizeProvider(value: unknown): AIFinanceProvider {

@@ -8,7 +8,6 @@ import {
   buildAIFinanceSynthesisSystemPrompt,
 } from "./aiPlannerPrompt.server";
 import {
-  AIFinancePlanValidationError,
   validateAIFinanceExecutionPlan,
 } from "./aiPlanValidation.server";
 import {
@@ -32,7 +31,8 @@ import type {
   AIPlannerDebugToolStatus,
 } from "./aiPlanTypes";
 
-const OPENAI_RESPONSES_URL = "https://api.openai.com/v1/responses";
+import { postFinanceOpenAI, safeProviderToolData } from "../server/aiOpenAITransport.server";
+import { assertFinanceEgress, isAIPrivacyBlocked, type FinanceEgressContext } from "../server/aiPrivacyPolicy.server";
 
 type OpenAIOutputTextContent = {
   type?: string;
@@ -68,6 +68,7 @@ type RunPlannerInput = {
   question: string;
   planningContext?: string;
   context: AIFinanceToolContext;
+  consentRevision: string;
   conversationId?: string;
   temperature?: number;
   maxOutputTokens?: number;
@@ -85,18 +86,7 @@ function durationSince(startedAt: number) {
 }
 
 function sanitizeDebugError(value: unknown) {
-  const message =
-    value instanceof Error
-      ? value.message
-      : typeof value === "string"
-        ? value
-        : "Unknown error.";
-
-  return message
-    .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, "Bearer [REDACTED]")
-    .replace(/sk-[A-Za-z0-9_-]+/g, "[REDACTED_API_KEY]")
-    .replace(/[0-9a-f]{8}-[0-9a-f-]{27,}/gi, "[REDACTED_ID]")
-    .slice(0, 300);
+  return isAIPrivacyBlocked(value) ? "AI_PRIVACY_BLOCKED" : "AI_PLANNER_DETAIL_REDACTED";
 }
 
 function toDebugToolStatus(
@@ -141,6 +131,7 @@ function extractOpenAIOutputText(payload: OpenAIResponsePayload) {
 
 async function callOpenAI(input: {
   apiKey: string;
+  privacy: FinanceEgressContext;
   model: string;
   systemPrompt: string;
   userPrompt: string;
@@ -188,34 +179,18 @@ async function callOpenAI(input: {
     body.temperature = input.temperature ?? 0.2;
   }
 
-  const response = await fetch(OPENAI_RESPONSES_URL, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${input.apiKey}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(body),
+  const response = await postFinanceOpenAI({
+    privacy: input.privacy,
+    apiKey: input.apiKey,
+    body,
   });
 
   const payload = (await response
     .json()
     .catch(() => ({}))) as OpenAIResponsePayload;
 
-  if (!response.ok) {
-    throw new Error(
-      payload.error?.message ??
-        `OpenAI request failed with status ${response.status}.`,
-    );
-  }
-
   if (payload.status === "incomplete") {
-    const reason = payload.incomplete_details?.reason ?? "unknown reason";
-
-    throw new Error(
-      reason === "max_output_tokens"
-        ? "OpenAI response was incomplete because max_output_tokens was too low."
-        : `OpenAI response was incomplete: ${reason}.`,
-    );
+    throw new Error("AI_PROVIDER_RESPONSE_INCOMPLETE");
   }
 
   return payload;
@@ -291,12 +266,8 @@ function parseJsonText(text: string) {
 
   try {
     return JSON.parse(jsonText) as unknown;
-  } catch (error) {
-    throw new Error(
-      error instanceof Error
-        ? `Planner returned invalid JSON: ${error.message}`
-        : "Planner returned invalid JSON.",
-    );
+  } catch {
+    throw new Error("Planner returned invalid JSON.");
   }
 }
 
@@ -435,6 +406,7 @@ async function createPlan(input: RunPlannerInput) {
     try {
       const payload = await callOpenAI({
         apiKey: input.apiKey,
+        privacy: { ...input.context, consentRevision: input.consentRevision },
         model: input.model,
         systemPrompt,
         userPrompt: `${baseUserPrompt}${retryFeedback}`,
@@ -482,26 +454,20 @@ async function createPlan(input: RunPlannerInput) {
             ? error
             : new Error("Planner returned an invalid execution plan.");
 
-        const issues =
-          error instanceof AIFinancePlanValidationError
-            ? error.issues
-            : [sanitizeDebugError(lastError)];
-
-        for (const issue of issues) {
-          const sanitized = sanitizeDebugError(issue);
-          validationErrors.push(sanitized);
-          retryErrors.push(`Attempt ${attempt}: ${sanitized}`);
-        }
+        // Validation strings may contain user/tool data. Retry using the
+        // schema and a fixed error code instead of echoing raw model output.
+        const sanitized = "AI_PLAN_VALIDATION_FAILED";
+        validationErrors.push(sanitized);
+        retryErrors.push(`Attempt ${attempt}: ${sanitized}`);
       }
     } catch (error) {
-      lastError =
-        error instanceof Error ? error : new Error("Planner request failed.");
+      if (isAIPrivacyBlocked(error)) throw error;
+      lastError = new Error("AI_PLANNER_REQUEST_FAILED");
       retryErrors.push(`Attempt ${attempt}: ${sanitizeDebugError(lastError)}`);
     }
   }
 
-  const failure =
-    lastError ?? new Error("Planner could not create a valid structured plan.");
+  const failure = new Error(lastError ? "AI_PLANNER_FAILED" : "AI_PLANNER_NO_VALID_PLAN");
   Object.assign(failure, {
     plannerDebugFailure: {
       plannerAttempt: 2,
@@ -516,6 +482,7 @@ async function createPlan(input: RunPlannerInput) {
 async function executePlan(input: {
   plan: AIFinanceExecutionPlan;
   context: AIFinanceToolContext;
+  consentRevision: string;
   conversationId?: string;
 }) {
   const resultMap = new Map<string, AIFinancePlanStepResult>();
@@ -534,6 +501,7 @@ async function executePlan(input: {
       continue;
     }
 
+    await assertFinanceEgress({ ...input.context, consentRevision: input.consentRevision });
     const stepStartedAt = Date.now();
 
     try {
@@ -614,6 +582,7 @@ function extractActionForms(calls: Array<{ result: { data?: unknown } }>) {
 
 async function synthesizeAnswer(input: {
   apiKey: string;
+  privacy: FinanceEgressContext;
   model: string;
   question: string;
   plan: AIFinanceExecutionPlan;
@@ -624,13 +593,14 @@ async function synthesizeAnswer(input: {
 }) {
   const payload = await callOpenAI({
     apiKey: input.apiKey,
+    privacy: input.privacy,
     model: input.model,
     systemPrompt: buildAIFinanceSynthesisSystemPrompt(),
     userPrompt: JSON.stringify({
       question: input.question,
       plan: input.plan,
-      results: input.steps,
-      postToolReasoning: input.reasoning,
+      results: safeProviderToolData(input.steps),
+      postToolReasoning: safeProviderToolData(input.reasoning),
     }),
     temperature: input.temperature,
     maxOutputTokens: input.maxOutputTokens ?? 1600,
@@ -646,6 +616,8 @@ async function synthesizeAnswer(input: {
 export async function runAIFinanceDynamicPlanner(
   input: RunPlannerInput,
 ): Promise<AIFinancePlannerResult> {
+  const privacy = { ...input.context, consentRevision: input.consentRevision };
+  await assertFinanceEgress(privacy);
   const totalStartedAt = Date.now();
   const writeIntent = extractWriteIntentFromPlanningContext(
     input.planningContext,
@@ -655,6 +627,7 @@ export async function runAIFinanceDynamicPlanner(
   const steps = await executePlan({
     plan: planning.plan,
     context: input.context,
+    consentRevision: input.consentRevision,
     conversationId: input.conversationId,
   });
   const executionMs = durationSince(executionStartedAt);
@@ -700,6 +673,7 @@ export async function runAIFinanceDynamicPlanner(
   const synthesisStartedAt = Date.now();
   const synthesis = await synthesizeAnswer({
     apiKey: input.apiKey,
+    privacy,
     model: input.model,
     question: input.question,
     plan: planning.plan,
@@ -721,7 +695,6 @@ export async function runAIFinanceDynamicPlanner(
           stepId: step.stepId,
           toolName: step.toolName,
           mode: step.mode,
-          reason: step.reason,
           status: toDebugToolStatus(step.status),
           argumentKeys: Object.keys(step.arguments).sort(),
           durationMs: step.durationMs,
@@ -758,7 +731,6 @@ export async function runAIFinanceDynamicPlanner(
               matched: input.continuation.matched,
               mode: input.continuation.mode,
               source: input.continuation.source,
-              actionId: input.continuation.actionId,
               toolName: input.continuation.toolName,
               lockTool: input.continuation.lockTool,
               reason: input.continuation.reason,

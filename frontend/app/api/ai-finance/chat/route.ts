@@ -1,3 +1,4 @@
+import { AI_PRIVACY_BLOCKED, AI_PRIVACY_LOCAL_REASON, assertFinanceEgress, financeConsentRevision, isAIPrivacyBlocked, publicAIError } from "@/src/services/finance/ai-agent/server/aiPrivacyPolicy.server";
 import { NextResponse } from "next/server";
 
 import { requireAIUser } from "@/src/services/finance/ai-agent/server/aiServerAuth";
@@ -14,6 +15,7 @@ import {
   buildConversationTitle,
   createAIConversation,
   saveAIMessage,
+  listExternalAIHistory,
 } from "@/src/services/finance/ai-agent/server/aiConversationRepository";
 import { recordAIUsage } from "@/src/services/finance/ai-agent/server/aiUsageRepository";
 import { runAIFinanceDynamicPlanner } from "@/src/services/finance/ai-agent/planner/aiDynamicPlanner.server";
@@ -31,7 +33,6 @@ export const runtime = "nodejs";
 type ChatRequestPayload = {
   question?: unknown;
   conversationId?: unknown;
-  conversation?: unknown;
 };
 
 function statusForError(error: unknown) {
@@ -39,28 +40,10 @@ function statusForError(error: unknown) {
 
   if (message === "UNAUTHORIZED") return 401;
   if (message === "CONVERSATION_NOT_FOUND") return 404;
+  if (isAIPrivacyBlocked(error)) return 403;
   if (message === "SUPABASE_SERVER_CONFIG_MISSING") return 500;
 
   return 500;
-}
-
-function normalizeConversation(value: unknown): ConversationMessage[] {
-  if (!Array.isArray(value)) return [];
-
-  return value
-    .filter(
-      (item): item is ConversationMessage =>
-        Boolean(item) &&
-        typeof item === "object" &&
-        ((item as ConversationMessage).role === "user" ||
-          (item as ConversationMessage).role === "assistant") &&
-        typeof (item as ConversationMessage).content === "string",
-    )
-    .slice(-10)
-    .map((item) => ({
-      role: item.role,
-      content: item.content.slice(0, 3000),
-    }));
 }
 
 function buildAgentQuestion(
@@ -132,9 +115,17 @@ export async function POST(request: Request) {
         ? payload.conversationId.trim()
         : undefined;
 
-    const conversation = normalizeConversation(payload.conversation);
-
-    const { settings } = await getAISettings(supabase, user.id);
+    const { row, settings } = await getAISettings(supabase, user.id);
+    const consentRevision = financeConsentRevision(row);
+    const privacyLocal = settings.provider === "openai" && !consentRevision;
+    if (privacyLocal && !settings.fallbackLocal) {
+      return NextResponse.json({ error: AI_PRIVACY_BLOCKED }, { status: 403 });
+    }
+    // Ignore any conversation supplied by legacy clients. Only trusted,
+    // previously successful turns from the current consent revision can leave.
+    const conversation = consentRevision && conversationId
+      ? await listExternalAIHistory(supabase, user.id, conversationId, consentRevision)
+      : [];
 
     const activeConversationId = await ensureConversation({
       supabase,
@@ -143,13 +134,14 @@ export async function POST(request: Request) {
       question,
     });
 
-    await saveAIMessage({
+    const storedQuestion = await saveAIMessage({
       supabase,
       userId: user.id,
       conversationId: activeConversationId,
       role: "user",
       content: question,
       status: "completed",
+      metadata: consentRevision ? { privacyHistoryRevision: consentRevision } : null,
     });
 
     const continuation = await resolveAIPendingActionContinuation({
@@ -242,9 +234,9 @@ export async function POST(request: Request) {
       directive: continuation,
     });
 
-    if (settings.provider === "local") {
+    if (settings.provider === "local" || !consentRevision) {
       const context = await buildServerFinanceContext(supabase, user.id);
-      const result = buildLocalFinanceAnswer(question, context);
+      const result = buildLocalFinanceAnswer(question, context, privacyLocal ? AI_PRIVACY_LOCAL_REASON : undefined);
 
       await saveAIMessage({
         supabase,
@@ -252,7 +244,7 @@ export async function POST(request: Request) {
         conversationId: activeConversationId,
         role: "assistant",
         content: result.answer,
-        provider: "local",
+        provider: privacyLocal ? "fallback" : "local",
         model: result.model,
         status: "completed",
       });
@@ -261,9 +253,10 @@ export async function POST(request: Request) {
         supabase,
         userId: user.id,
         conversationId: activeConversationId,
-        provider: "local",
+        provider: privacyLocal ? "fallback" : "local",
         model: result.model,
         requestType: "dynamic_planner_chat",
+        errorCode: privacyLocal ? AI_PRIVACY_BLOCKED : undefined,
         latencyMs: Date.now() - startedAt,
         status: "completed",
       });
@@ -282,6 +275,7 @@ export async function POST(request: Request) {
     const apiKey = await resolveStoredAIKey(supabase, user.id);
 
     if (!apiKey) {
+      if (!settings.fallbackLocal) return NextResponse.json({ error: "AI_API_KEY_MISSING" }, { status: 400 });
       const context = await buildServerFinanceContext(supabase, user.id);
       const result = buildLocalFinanceAnswer(
         question,
@@ -327,6 +321,7 @@ export async function POST(request: Request) {
     }
 
     try {
+      await assertFinanceEgress({ userId: user.id, supabase, consentRevision });
       const relevantContext = await buildAIFinanceRelevantContext({
         context: {
           userId: user.id,
@@ -342,6 +337,7 @@ export async function POST(request: Request) {
 
       const plannerResult = await runAIFinanceDynamicPlanner({
         apiKey,
+        consentRevision,
         model: settings.model,
         question: continuationQuestion,
         planningContext,
@@ -402,12 +398,11 @@ export async function POST(request: Request) {
         model: settings.model,
         status: "completed",
         metadata: {
+          privacyHistoryRevision: consentRevision,
+          privacyUserMessageId: storedQuestion.id,
           agentMode: result.agentMode,
-          plan: result.plan,
-          planResults: result.planResults,
           actionForms: result.actionForms,
           pendingActions: result.pendingActions,
-          contextDiagnostics: relevantContext.diagnostics,
           usage: result.usage,
         },
       });
@@ -444,10 +439,9 @@ export async function POST(request: Request) {
         throw error;
       }
 
-      const reason =
-        error instanceof Error
-          ? error.message
-          : "OpenAI Agent không phản hồi; đã dùng Local AI.";
+      const reason = isAIPrivacyBlocked(error)
+        ? AI_PRIVACY_LOCAL_REASON
+        : "OpenAI không phản hồi; đã dùng AI cục bộ.";
 
       const context = await buildServerFinanceContext(supabase, user.id);
       const result = buildLocalFinanceAnswer(question, context, reason);
@@ -491,10 +485,7 @@ export async function POST(request: Request) {
   } catch (error) {
     return NextResponse.json(
       {
-        error:
-          error instanceof Error
-            ? error.message
-            : "Không thể xử lý AI Finance request.",
+        error: publicAIError(error),
       },
       { status: statusForError(error) },
     );

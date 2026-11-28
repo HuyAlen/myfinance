@@ -23,8 +23,7 @@ export async function GET(request: Request) {
     }
     return NextResponse.json(
       {
-        error:
-          error instanceof Error ? error.message : "Cannot load AI settings.",
+        error: "AI_SETTINGS_READ_FAILED",
       },
       { status: 500 },
     );
@@ -51,8 +50,8 @@ export async function PUT(request: Request) {
       maxTokens: Number(payload.maxTokens ?? 4096),
       fallbackLocal: payload.fallbackLocal !== false,
       noFabrication: payload.noFabrication !== false,
-      sendFinanceContext: payload.sendFinanceContext !== false,
-      sendRuleInsights: payload.sendRuleInsights !== false,
+      sendFinanceContext: payload.sendFinanceContext === true,
+      sendRuleInsights: payload.sendRuleInsights === true,
     });
 
     return NextResponse.json({ settings });
@@ -62,8 +61,7 @@ export async function PUT(request: Request) {
     }
     return NextResponse.json(
       {
-        error:
-          error instanceof Error ? error.message : "Cannot save AI settings.",
+        error: "AI_SETTINGS_SAVE_FAILED",
       },
       { status: 500 },
     );

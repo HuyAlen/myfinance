@@ -6,7 +6,8 @@ import type {
   AIFinanceToolContext,
 } from "../tools/aiToolTypes";
 
-const OPENAI_RESPONSES_URL = "https://api.openai.com/v1/responses";
+import { postFinanceOpenAI, safeProviderToolData } from "./aiOpenAITransport.server";
+import { assertFinanceEgress, type FinanceEgressContext } from "./aiPrivacyPolicy.server";
 const MAX_AGENT_STEPS = 8;
 const MAX_TOOL_CALLS = 12;
 
@@ -37,6 +38,7 @@ export type RunAIFinanceAgentInput = {
   question: string;
   systemPrompt: string;
   context: AIFinanceToolContext;
+  consentRevision: string;
   conversationId?: string;
   temperature?: number;
   maxOutputTokens?: number;
@@ -68,36 +70,19 @@ function extractToolCalls(payload: OpenAIResponsePayload): AIFinanceToolCall[] {
 async function callOpenAI(input: {
   apiKey: string;
   body: Record<string, unknown>;
+  privacy: FinanceEgressContext;
 }) {
-  const response = await fetch(OPENAI_RESPONSES_URL, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${input.apiKey}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(input.body),
-  });
-
-  const payload = (await response
-    .json()
-    .catch(() => ({}))) as OpenAIResponsePayload;
-
-  if (!response.ok) {
-    throw new Error(
-      payload.error?.message ??
-        `OpenAI request failed with status ${response.status}.`,
-    );
-  }
-
-  return payload;
+  const response = await postFinanceOpenAI(input);
+  return (await response.json().catch(() => ({}))) as OpenAIResponsePayload;
 }
 
 export async function runAIFinanceToolCallingAgent(
   input: RunAIFinanceAgentInput,
 ): Promise<RunAIFinanceAgentResult> {
   const allExecutedCalls: AIFinanceExecutedToolCall[] = [];
-  let previousResponseId: string | undefined;
-  let nextInput: unknown = [
+  const privacy = { ...input.context, consentRevision: input.consentRevision };
+  await assertFinanceEgress(privacy);
+  let nextInput: unknown[] = [
     {
       role: "system",
       content: input.systemPrompt,
@@ -114,12 +99,9 @@ export async function runAIFinanceToolCallingAgent(
       input: nextInput,
       tools: getAIFinanceToolDefinitions(),
       tool_choice: "auto",
+      include: ["reasoning.encrypted_content"],
       max_output_tokens: input.maxOutputTokens ?? 1800,
     };
-
-    if (previousResponseId) {
-      body.previous_response_id = previousResponseId;
-    }
 
     if (!input.model.toLowerCase().startsWith("gpt-5")) {
       body.temperature = input.temperature ?? 0.2;
@@ -128,9 +110,8 @@ export async function runAIFinanceToolCallingAgent(
     const payload = await callOpenAI({
       apiKey: input.apiKey,
       body,
+      privacy,
     });
-
-    previousResponseId = payload.id ?? previousResponseId;
     const toolCalls = extractToolCalls(payload);
 
     if (toolCalls.length == 0) {
@@ -153,6 +134,7 @@ export async function runAIFinanceToolCallingAgent(
       throw new Error("AI tool call limit exceeded.");
     }
 
+    await assertFinanceEgress(privacy);
     const executedCalls = await Promise.all(
       toolCalls.map((call) =>
         executeAIFinanceToolCall(input.context, call, {
@@ -163,11 +145,17 @@ export async function runAIFinanceToolCallingAgent(
 
     allExecutedCalls.push(...executedCalls);
 
-    nextInput = executedCalls.map((call) => ({
-      type: "function_call_output",
-      call_id: call.callId,
-      output: JSON.stringify(call.result),
-    }));
+    // Stateless tool loop: carry the authorized transcript explicitly, never
+    // rely on previously stored provider responses.
+    nextInput = [
+      ...nextInput,
+      ...(payload.output ?? []),
+      ...executedCalls.map((call) => ({
+        type: "function_call_output",
+        call_id: call.callId,
+        output: JSON.stringify(safeProviderToolData(call.result)),
+      })),
+    ];
   }
 
   throw new Error("AI agent step limit exceeded.");
