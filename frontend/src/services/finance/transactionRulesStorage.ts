@@ -1,3 +1,4 @@
+import { readCompleteRows } from "@/src/lib/finance/readCompleteRows";
 import { supabase } from "@/src/lib/supabase";
 import { getFinanceOwnerUserId } from "@/src/services/finance/householdService";
 import type { Database } from "@/src/lib/database.types";
@@ -97,14 +98,14 @@ export async function getTransactionRules(): Promise<TransactionRule[]> {
   const ownerUserId = await getFinanceOwnerUserId();
   if (!ownerUserId) throw new Error("Không có phiên đăng nhập. Vui lòng đăng nhập lại.");
 
-  const { data, error } = await supabase
+  const { data, error } = await readCompleteRows(supabase
     .from("transaction_rules")
     .select(
-      "id,user_id,name,enabled,priority,transaction_type,note_contains,wallet_id,amount_min,amount_max,action_category_id,action_wallet_id,created_at,updated_at",
-    )
+      "id,user_id,name,enabled,priority,transaction_type,note_contains,wallet_id,amount_min,amount_max,action_category_id,action_wallet_id,created_at,updated_at", { count: "exact" })
     .eq("user_id", ownerUserId)
     .order("priority", { ascending: true })
-    .order("created_at", { ascending: true });
+    .order("created_at", { ascending: true })
+    .order("id", { ascending: true }));
 
   if (error) {
     console.error("[transactionRulesStorage] getTransactionRules:", error.message);

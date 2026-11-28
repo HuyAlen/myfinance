@@ -29,7 +29,7 @@ describe("GOAL-SAVINGS-SSOT-1 storage compatibility migration", () => {
       "export async function getGoalFundingTransactions(): Promise<Transaction[]>",
     );
     expect(source).toContain(
-      '.select("id,type,amount,categoryId,walletId,note,date")',
+      '.select("id,type,amount,categoryId,walletId,note,date", { count: "exact" })',
     );
     expect(source).toContain('[financeStorage] getGoalFundingTransactions:');
   });

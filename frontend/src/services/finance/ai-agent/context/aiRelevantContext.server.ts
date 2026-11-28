@@ -1,3 +1,4 @@
+import { readCompleteRows } from "@/src/lib/finance/readCompleteRows";
 import type {
   Category,
   Debt,
@@ -33,17 +34,18 @@ const MAX_RECENT_TRANSACTIONS = 12;
 const MAX_CONTEXT_CHARACTERS = 24_000;
 
 type QueryResponse = {
-  data: unknown;
+  data: Record<string, unknown>[] | null;
   error: { message: string } | null;
+  count: number | null;
 };
 
 type QueryBuilder = PromiseLike<QueryResponse> & {
-  select: (columns: string) => QueryBuilder;
+  select: (columns: string, options: { count: "exact" }) => QueryBuilder;
   eq: (column: string, value: unknown) => QueryBuilder;
   gte: (column: string, value: unknown) => QueryBuilder;
   lte: (column: string, value: unknown) => QueryBuilder;
   order: (column: string, options?: { ascending?: boolean }) => QueryBuilder;
-  limit: (count: number) => QueryBuilder;
+  range: (from: number, to: number) => QueryBuilder;
 };
 
 type QueryClient = {
@@ -76,22 +78,19 @@ async function queryRows(input: {
   context: AIFinanceToolContext;
   table: string;
   configure?: (query: QueryBuilder) => QueryBuilder;
-  limit?: number;
 }) {
   const client = clientOf(input.context);
 
   let query = client
     .from(input.table)
-    .select("*")
+    .select("*", { count: "exact" })
     .eq("user_id", input.context.userId);
 
   if (input.configure) {
     query = input.configure(query);
   }
 
-  query = query.limit(input.limit ?? MAX_ROWS_PER_DOMAIN);
-
-  const { data, error } = await query;
+  const { data, error } = await readCompleteRows(query.order("id", { ascending: true }));
 
   if (error) {
     throw new Error(`${input.table}: ${error.message}`);
@@ -152,7 +151,7 @@ function summarizeTransactions(
 function summarizeWallets(rows: Record<string, unknown>[]) {
   return {
     totalBalance: rows.reduce((sum, item) => sum + numberOf(item.balance), 0),
-    wallets: rows.map((item) => ({
+    wallets: rows.slice(0, MAX_ROWS_PER_DOMAIN).map((item) => ({
       id: item.id,
       name: item.name,
       type: item.type,
@@ -304,7 +303,7 @@ function summarizeDebts(rows: Record<string, unknown>[]) {
         sum + numberOf(item.remainingAmount ?? item.remaining_amount),
       0,
     ),
-    debts: rows.map((item) => ({
+    debts: rows.slice(0, MAX_ROWS_PER_DOMAIN).map((item) => ({
       id: item.id,
       name: item.name,
       remainingAmount: item.remainingAmount ?? item.remaining_amount,
@@ -318,7 +317,7 @@ function summarizeInvestments(rows: Record<string, unknown>[]) {
       (sum, item) => sum + numberOf(item.currentValue ?? item.current_value),
       0,
     ),
-    investments: rows.map((item) => ({
+    investments: rows.slice(0, MAX_ROWS_PER_DOMAIN).map((item) => ({
       id: item.id,
       name: item.name,
       currentValue: item.currentValue ?? item.current_value,
@@ -409,7 +408,6 @@ export async function buildAIFinanceRelevantContext(input: {
             .gte("date", intent.dateRange.from)
             .lte("date", intent.dateRange.to)
             .order("date", { ascending: false }),
-        limit: MAX_ROWS_PER_DOMAIN,
       })
     : Promise.resolve([]);
 
@@ -456,7 +454,6 @@ export async function buildAIFinanceRelevantContext(input: {
         context: input.context,
         table: "transactions",
         configure: (query) => query.order("date", { ascending: false }),
-        limit: MAX_ROWS_PER_DOMAIN,
       })
     : Promise.resolve([]);
 
@@ -524,7 +521,7 @@ export async function buildAIFinanceRelevantContext(input: {
   ]);
 
   if (categories.length > 0) {
-    snapshot.categories = categories.map((item) => ({
+    snapshot.categories = categories.slice(0, MAX_ROWS_PER_DOMAIN).map((item) => ({
       id: item.id,
       name: item.name,
       type: item.type,
@@ -542,7 +539,7 @@ export async function buildAIFinanceRelevantContext(input: {
   }
 
   if (budgets.length > 0 || intent.domains.includes("budgets")) {
-    snapshot.budgets = summarizeBudgets(budgets);
+    snapshot.budgets = summarizeBudgets(budgets.slice(0, MAX_ROWS_PER_DOMAIN));
     loadedDomains.add("budgets");
   }
 
@@ -551,7 +548,7 @@ export async function buildAIFinanceRelevantContext(input: {
       goals,
       goalFundingTransactions,
       goalFundingSavings,
-    );
+    ).slice(0, MAX_ROWS_PER_DOMAIN);
     loadedDomains.add("goals");
   }
 
@@ -608,6 +605,8 @@ export async function buildAIFinanceRelevantContext(input: {
   }
 
   const pruned = pruneSnapshot(snapshot);
+  const detailsCapped = [categories, wallets, budgets, goals, debts, investments]
+    .some((rows) => rows.length > MAX_ROWS_PER_DOMAIN);
 
   return {
     generatedAt: new Date().toISOString(),
@@ -624,7 +623,7 @@ export async function buildAIFinanceRelevantContext(input: {
     },
     diagnostics: {
       loadedDomains: [...loadedDomains],
-      truncated: pruned.truncated,
+      truncated: pruned.truncated || detailsCapped,
       estimatedCharacters: pruned.estimatedCharacters,
     },
   };

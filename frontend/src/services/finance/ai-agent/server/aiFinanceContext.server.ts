@@ -1,3 +1,4 @@
+import { readCompleteRows } from "@/src/lib/finance/readCompleteRows";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/src/lib/database.types";
 import type {
@@ -280,20 +281,20 @@ export async function buildServerFinanceContext(
     forexAccountsResult,
     forexCashTransactionsResult,
   ] = await Promise.all([
-    client.from("wallets").select("*").eq("user_id", userId),
-    client.from("categories").select("*").eq("user_id", userId),
-    client
+    readCompleteRows(client.from("wallets").select("*", { count: "exact" }).eq("user_id", userId).order("id", { ascending: true })),
+    readCompleteRows(client.from("categories").select("*", { count: "exact" }).eq("user_id", userId).order("id", { ascending: true })),
+    readCompleteRows(client
       .from("transactions")
-      .select("*")
+      .select("*", { count: "exact" })
       .eq("user_id", userId)
-      .order("date", { ascending: false }),
-    client.from("debts").select("*").eq("user_id", userId),
-    client.from("goals").select("*").eq("user_id", userId),
-    client.from("budgets").select("*").eq("user_id", userId),
-    client.from("investments").select("*").eq("user_id", userId),
-    client.from("savings").select("*").eq("user_id", userId),
-    client.from("forex_accounts").select("*").eq("user_id", userId),
-    client.from("forex_cash_transactions").select("*").eq("user_id", userId),
+      .order("date", { ascending: false }).order("id", { ascending: true })),
+    readCompleteRows(client.from("debts").select("*", { count: "exact" }).eq("user_id", userId).order("id", { ascending: true })),
+    readCompleteRows(client.from("goals").select("*", { count: "exact" }).eq("user_id", userId).order("id", { ascending: true })),
+    readCompleteRows(client.from("budgets").select("*", { count: "exact" }).eq("user_id", userId).order("id", { ascending: true })),
+    readCompleteRows(client.from("investments").select("*", { count: "exact" }).eq("user_id", userId).order("id", { ascending: true })),
+    readCompleteRows(client.from("savings").select("*", { count: "exact" }).eq("user_id", userId).order("id", { ascending: true })),
+    readCompleteRows(client.from("forex_accounts").select("*", { count: "exact" }).eq("user_id", userId).order("id", { ascending: true })),
+    readCompleteRows(client.from("forex_cash_transactions").select("*", { count: "exact" }).eq("user_id", userId).order("id", { ascending: true })),
   ]);
 
   const firstError = [

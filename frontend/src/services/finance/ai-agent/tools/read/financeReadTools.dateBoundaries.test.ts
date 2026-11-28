@@ -46,6 +46,9 @@ function createMockSupabase(tables: Record<string, Row[]>) {
       limit() {
         return builder;
       },
+      range(from: number, to: number) {
+        return Promise.resolve({ data: rows.slice(from, to + 1), error: null, count: rows.length });
+      },
       then(
         resolve: (value: { data: Row[]; error: null }) => unknown,
         reject?: (reason: unknown) => unknown,

@@ -1,3 +1,4 @@
+import { readCompleteRows } from "@/src/lib/finance/readCompleteRows";
 import { supabase } from "@/src/lib/supabase";
 import { getFinanceOwnerUserId } from "@/src/services/finance/householdService";
 import {
@@ -13,11 +14,12 @@ export async function getTransactionReviewAcknowledgementKeys(): Promise<
     throw new Error("Không có phiên đăng nhập. Vui lòng đăng nhập lại.");
   }
 
-  const { data, error } = await supabase
+  const { data, error } = await readCompleteRows(supabase
     .from("transaction_review_acknowledgements")
-    .select("transaction_id,reason,fingerprint")
+    .select("id,transaction_id,reason,fingerprint", { count: "exact" })
     .eq("user_id", ownerUserId)
-    .order("created_at", { ascending: false });
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: true }));
 
   if (error) {
     console.error(

@@ -1,3 +1,4 @@
+import { readCompleteRows } from "@/src/lib/finance/readCompleteRows";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/src/lib/database.types";
 
@@ -42,13 +43,13 @@ export async function listAIConversations(
   userId: string,
   limit = 50,
 ): Promise<AIConversationSummary[]> {
-  const { data, error } = await supabase
+  const { data, error } = await readCompleteRows(supabase
     .from("ai_conversations")
-    .select("*")
+    .select("*", { count: "exact" })
     .eq("user_id", userId)
     .order("is_pinned", { ascending: false })
     .order("last_message_at", { ascending: false })
-    .limit(limit);
+    .order("id", { ascending: true }), { limit });
 
   if (error) throw new Error(error.message);
 
@@ -115,11 +116,12 @@ export async function listAIMessages(
 ): Promise<AIStoredMessage[]> {
   await assertConversationOwnership(supabase, userId, conversationId);
 
-  const { data, error } = await supabase
+  const { data, error } = await readCompleteRows(supabase
     .from("ai_messages")
-    .select("*")
+    .select("*", { count: "exact" })
     .eq("conversation_id", conversationId)
-    .order("created_at", { ascending: true });
+    .order("created_at", { ascending: true })
+    .order("id", { ascending: true }));
 
   if (error) throw new Error(error.message);
 

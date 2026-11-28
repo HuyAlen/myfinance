@@ -22,7 +22,12 @@ function createQueryResult(result: {
   query.eq = vi.fn(() => query);
   query.gte = vi.fn(() => query);
   query.lte = vi.fn(() => query);
-  query.order = vi.fn().mockResolvedValue(result);
+  query.order = vi.fn(() => query);
+  query.range = vi.fn((from: number, to: number) => Promise.resolve({
+    ...result,
+    data: result.data?.slice(from, to + 1) ?? null,
+    count: result.data?.length ?? null,
+  }));
   return query;
 }
 

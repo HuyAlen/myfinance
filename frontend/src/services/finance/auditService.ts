@@ -1,3 +1,4 @@
+import { readCompleteRows } from "@/src/lib/finance/readCompleteRows";
 import { supabase } from "@/src/lib/supabase";
 import type { Database } from "@/src/lib/database.types";
 
@@ -57,10 +58,9 @@ export async function getFinanceAuditEvents(
 
   let query = supabase
     .from("finance_audit_log")
-    .select(SELECT_FIELDS)
+    .select(SELECT_FIELDS, { count: "exact" })
     .order("created_at", { ascending: false })
-    .order("id", { ascending: false })
-    .limit(pageSize + 1);
+    .order("id", { ascending: false });
 
   if (options.entityType && options.entityType !== "all") {
     query = query.eq("entity_type", options.entityType);
@@ -86,7 +86,7 @@ export async function getFinanceAuditEvents(
     );
   }
 
-  const { data, error } = await query;
+  const { data, error } = await readCompleteRows(query, { limit: pageSize + 1 });
   if (error) {
     console.error("[auditService] getFinanceAuditEvents:", error.message);
     throw new Error("Không thể tải lịch sử hoạt động. Vui lòng thử lại.");
