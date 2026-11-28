@@ -203,7 +203,7 @@ async function getRows<T>(
     throw new Error(`${String(table)}: ${error.message}`);
   }
 
-  return (data ?? []) as T[];
+  return (data ?? []) as unknown as T[];
 }
 
 function transactionCategoryId(transaction: TransactionRow) {
@@ -1207,10 +1207,8 @@ export const searchTransactionsTool: AIFinanceToolRegistration<SearchTransaction
 
             return true;
           });
-        const visibleTransactions = matchedTransactions.slice(0, args.limit);
-
         const summary = buildTransactionSearchSummary({
-          transactions: visibleTransactions,
+          transactions: matchedTransactions,
           categories,
           categoryMap,
           walletMap,
@@ -1234,6 +1232,8 @@ export const searchTransactionsTool: AIFinanceToolRegistration<SearchTransaction
               limit: args.limit,
             },
             ...summary,
+            transactions: summary.transactions.slice(0, args.limit),
+            returnedCount: Math.min(summary.count, args.limit),
             truncated: matchedTransactions.length > args.limit,
             totalMatchedCount: matchedTransactions.length,
           },

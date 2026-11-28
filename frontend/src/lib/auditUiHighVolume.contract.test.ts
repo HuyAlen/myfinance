@@ -14,7 +14,7 @@ describe("AUDIT-UI-1.2 high-volume activity ledger", () => {
   it("uses a deterministic created_at + id cursor and one-row lookahead", () => {
     expect(service).toContain('.order("created_at", { ascending: false })');
     expect(service).toContain('.order("id", { ascending: false })');
-    expect(service).toContain(".limit(pageSize + 1)");
+    expect(service).toContain("readCompleteRows(query, { limit: pageSize + 1 })");
     expect(service).toContain("created_at.lt.${createdAt}");
     expect(service).toContain("created_at.eq.${createdAt}");
     expect(service).toContain("id.lt.${id}");

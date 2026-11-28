@@ -19,6 +19,12 @@ function makeQueryResult(result: { data: unknown; error: unknown }) {
   const chain = {
     select: () => chain,
     eq: () => chain,
+    order: () => chain,
+    range: (from: number, to: number) => Promise.resolve({
+      ...result,
+      data: Array.isArray(result.data) ? result.data.slice(from, to + 1) : result.data,
+      count: Array.isArray(result.data) ? result.data.length : null,
+    }),
     then: thenable.then.bind(thenable),
     catch: thenable.catch.bind(thenable),
   };
@@ -48,6 +54,7 @@ describe("WALLETS-LINKED-ACTIVITY-COUNT-SSOT-1 storage readers", () => {
       makeQueryResult({
         data: [
           {
+            id: "tx-link",
             walletId: "wallet-1",
             transferToWalletId: null,
             transfer_reference: "saving_deposit:saving-1:2026-10-07 10:00:00+00",
@@ -77,8 +84,8 @@ describe("WALLETS-LINKED-ACTIVITY-COUNT-SSOT-1 storage readers", () => {
     mockFrom.mockReturnValue(
       makeQueryResult({
         data: [
-          { saving_id: "saving-1", wallet_id: "wallet-1" },
-          { saving_id: "saving-2", wallet_id: null },
+          { id: "saving-link-1", saving_id: "saving-1", wallet_id: "wallet-1" },
+          { id: "saving-link-2", saving_id: "saving-2", wallet_id: null },
         ],
         error: null,
       }),

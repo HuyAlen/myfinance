@@ -22,6 +22,11 @@ function makeQueryResult(result: { data: unknown; error: unknown }) {
     gte: () => chain,
     lte: () => chain,
     order: () => chain,
+    range: (from: number, to: number) => Promise.resolve({
+      ...result,
+      data: Array.isArray(result.data) ? result.data.slice(from, to + 1) : result.data,
+      count: Array.isArray(result.data) ? result.data.length : null,
+    }),
     then: thenable.then.bind(thenable),
     catch: thenable.catch.bind(thenable),
   };

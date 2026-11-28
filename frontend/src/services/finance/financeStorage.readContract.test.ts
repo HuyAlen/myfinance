@@ -49,6 +49,11 @@ function makeQueryResult(result: { data: unknown; error: unknown }) {
     lte: () => chain,
     order: () => chain,
     limit: () => chain,
+    range: (from: number, to: number) => Promise.resolve({
+      ...result,
+      data: Array.isArray(result.data) ? result.data.slice(from, to + 1) : result.data,
+      count: Array.isArray(result.data) ? result.data.length : null,
+    }),
     then: thenable.then.bind(thenable),
     catch: thenable.catch.bind(thenable),
   };
@@ -302,7 +307,7 @@ describe("getTransactionWalletLinks (lookup helper)", () => {
   it("successful rows: resolves the mapped links", async () => {
     mockFrom.mockReturnValue(
       makeQueryResult({
-        data: [{ walletId: "w1", transferToWalletId: null }],
+        data: [{ id: "tx-link", walletId: "w1", transferToWalletId: null }],
         error: null,
       }),
     );
@@ -329,7 +334,7 @@ describe("getTransactionWalletLinks (lookup helper)", () => {
 describe("getForexCashWalletLinks (lookup helper)", () => {
   it("successful rows: resolves the mapped links", async () => {
     mockFrom.mockReturnValue(
-      makeQueryResult({ data: [{ wallet_id: "w1" }], error: null }),
+      makeQueryResult({ data: [{ id: "fx-link", wallet_id: "w1" }], error: null }),
     );
     await expect(getForexCashWalletLinks()).resolves.toEqual([
       { walletId: "w1" },

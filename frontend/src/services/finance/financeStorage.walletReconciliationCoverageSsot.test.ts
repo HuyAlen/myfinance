@@ -25,6 +25,18 @@ type CoverageReader = () => Promise<Array<{
   reconciledAt: string;
 }>>;
 
+function coverageQuery(result: { data: unknown[] | null; error: unknown }) {
+  return {
+    order: vi.fn(() => ({
+      range: (from: number, to: number) => Promise.resolve({
+        ...result,
+        data: result.data?.slice(from, to + 1) ?? null,
+        count: result.data?.length ?? null,
+      }),
+    })),
+  };
+}
+
 function getCoverageReader() {
   return (
     financeStorage as typeof financeStorage & {
@@ -50,7 +62,7 @@ describe("WALLET-RECONCILIATION-COVERAGE-SSOT-1 storage", () => {
     expect(reader).toBeTypeOf("function");
     if (!reader) return;
 
-    mockRpc.mockResolvedValue({
+    mockRpc.mockReturnValue(coverageQuery({
       data: [
         {
           id: "receipt-1",
@@ -67,7 +79,7 @@ describe("WALLET-RECONCILIATION-COVERAGE-SSOT-1 storage", () => {
         },
       ],
       error: null,
-    });
+    }));
 
     await expect(reader()).resolves.toEqual([
       {
@@ -85,6 +97,8 @@ describe("WALLET-RECONCILIATION-COVERAGE-SSOT-1 storage", () => {
     ]);
     expect(mockRpc).toHaveBeenCalledWith(
       "get_wallet_reconciliation_coverage",
+      undefined,
+      { count: "exact" },
     );
   });
 
@@ -93,7 +107,7 @@ describe("WALLET-RECONCILIATION-COVERAGE-SSOT-1 storage", () => {
     expect(reader).toBeTypeOf("function");
     if (!reader) return;
 
-    mockRpc.mockResolvedValue({
+    mockRpc.mockReturnValue(coverageQuery({
       data: [
         {
           id: "receipt-versioned",
@@ -110,7 +124,7 @@ describe("WALLET-RECONCILIATION-COVERAGE-SSOT-1 storage", () => {
         },
       ],
       error: null,
-    });
+    }));
 
     await expect(reader()).resolves.toEqual([
       expect.objectContaining({
@@ -124,10 +138,10 @@ describe("WALLET-RECONCILIATION-COVERAGE-SSOT-1 storage", () => {
     expect(reader).toBeTypeOf("function");
     if (!reader) return;
 
-    mockRpc.mockResolvedValue({
+    mockRpc.mockReturnValue(coverageQuery({
       data: null,
       error: { message: "coverage unavailable", code: "XX000" },
-    });
+    }));
 
     await expect(reader()).rejects.toThrow();
   });

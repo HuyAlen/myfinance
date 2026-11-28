@@ -46,10 +46,10 @@ describe("AUDIT-UI-1 Activity History & Changed by UX", () => {
 
   it("keeps the audit data service strictly read-only", () => {
     expect(service).toContain('.from("finance_audit_log")');
-    expect(service).toContain(".select(SELECT_FIELDS)");
+    expect(service).toContain('.select(SELECT_FIELDS, { count: "exact" })');
     expect(service).toContain('.order("created_at", { ascending: false })');
     expect(service).toContain('.order("id", { ascending: false })');
-    expect(service).toContain(".limit(pageSize + 1)");
+    expect(service).toContain("readCompleteRows(query, { limit: pageSize + 1 })");
     expect(service).not.toContain(".insert(");
     expect(service).not.toContain(".update(");
     expect(service).not.toContain(".delete(");
