@@ -83,7 +83,7 @@ BEGIN
      OR p_expected_anchor < DATE '1900-01-01' OR p_due_date > DATE '9998-12-31'
      OR p_due_date < p_expected_anchor
      OR p_amount IS NULL OR p_amount::text IN ('NaN','Infinity','-Infinity')
-     OR p_amount <= 0 OR p_amount > 9999999999999 OR trunc(p_amount) <> p_amount
+     OR p_amount <= 0 OR p_amount > 9999999999999.99 OR round(p_amount, 2) <> p_amount
      OR p_wallet_id IS NULL OR btrim(p_wallet_id) = '' OR length(p_wallet_id) > 512
      OR p_note IS NULL OR length(p_note) > 4000 THEN
     RAISE EXCEPTION 'Invalid recurring occurrence request' USING ERRCODE = 'MFR02';
@@ -119,7 +119,7 @@ BEGIN
   v_tx_id := 'recurring-v1:' || v_key;
   v_fingerprint := encode(digest(convert_to(jsonb_build_array(
     p_source, p_source_id, p_expected_recurrence, p_expected_anchor, p_due_date,
-    p_amount::bigint, p_wallet_id, p_actual_date, p_note
+    p_amount::text, p_wallet_id, p_actual_date, p_note
   )::text, 'UTF8'), 'sha256'), 'hex');
 
   -- All recurring writers in this RPC serialize at category/type scope,
