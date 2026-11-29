@@ -1,0 +1,85 @@
+/* MYFINANCE-UI-P1: opt-in premium visual and motion primitives.
+ * Existing finance values, theme ownership, scroll owners, status borders,
+ * focus rings, overlay geometry and action handlers remain authoritative.
+ * No runtime animation library, canvas, blur or perpetual animation. */
+:root {
+  --finance-premium-glint: rgba(78, 150, 235, 0.075);
+  --finance-premium-icon-edge: rgba(255, 255, 255, 0.55);
+  --finance-premium-icon-shadow: rgba(35, 76, 121, 0.14);
+  --finance-premium-duration: 180ms;
+  --finance-premium-easing: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root[data-theme="dark"] {
+  --finance-premium-glint: rgba(104, 168, 255, 0.075);
+  --finance-premium-icon-edge: rgba(180, 215, 250, 0.16);
+  --finance-premium-icon-shadow: rgba(0, 0, 0, 0.25);
+}
+
+/* Only opt-in entity cards. Keep background-color, border and ring from
+ * existing styles. Never transform a card: its action menu must not gain
+ * a new stacking context or be clipped by decorative surfaces. */
+.finance-shell [data-finance-premium-card] {
+  background-image: linear-gradient(145deg, var(--finance-premium-glint), transparent 48%);
+  translate: none;
+  transform: none;
+  transition: none;
+}
+
+.finance-shell [data-finance-premium-icon] {
+  box-shadow: inset 0 1px 0 var(--finance-premium-icon-edge);
+}
+
+.finance-shell [data-finance-premium-progress] {
+  transition: none;
+}
+
+/* Hover is a genuine fine-pointer affordance, never a tap/scroll effect.
+ * The small decorative icon is the only transformed element. */
+@media (hover: hover) and (pointer: fine) {
+  .finance-shell [data-finance-premium-icon] {
+    box-shadow: inset 0 1px 0 var(--finance-premium-icon-edge),
+      0 3px 8px var(--finance-premium-icon-shadow);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .finance-shell [data-finance-premium-card] {
+    transition: border-color var(--finance-premium-duration) ease,
+      box-shadow var(--finance-premium-duration) ease,
+      background-color var(--finance-premium-duration) ease;
+  }
+
+  .finance-shell [data-finance-premium-icon] {
+    transition: transform var(--finance-premium-duration) var(--finance-premium-easing);
+  }
+
+  .finance-shell [data-finance-premium-card]:hover [data-finance-premium-icon] {
+    transform: translateY(-2px) scale(1.035);
+  }
+
+  /* Width is always supplied by the canonical existing calculation.
+   * Do not animate from zero or alter semantic progress/status colors. */
+  .finance-shell [data-finance-premium-progress] {
+    transition: width 240ms var(--finance-premium-easing);
+  }
+
+  [data-finance-premium-modal] {
+    animation: finance-premium-modal-enter 160ms ease-out;
+  }
+}
+
+@keyframes finance-premium-modal-enter {
+  from { opacity: 0.92; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .finance-shell [data-finance-premium-card],
+  .finance-shell [data-finance-premium-icon],
+  .finance-shell [data-finance-premium-progress],
+  [data-finance-premium-modal] {
+    animation: none;
+    transition: none;
+  }
+}

@@ -1261,6 +1261,7 @@ export default function BudgetsPage() {
               <div
                 key={budget.id}
                 id={`budget-card-${budget.id}`}
+                data-finance-premium-card="budget"
                 className={
                   "group relative flex h-full min-w-0 flex-col rounded-2xl border bg-white p-3.5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md sm:rounded-3xl sm:p-5 " +
                   s.border +
@@ -1271,7 +1272,7 @@ export default function BudgetsPage() {
               >
                 <div className="flex flex-1 items-start justify-between gap-3">
                   <div className="flex min-w-0 items-center gap-3">
-                    <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#EAF3FC] text-[#2F80ED] shadow-sm sm:size-11 sm:rounded-2xl sm:bg-linear-to-br sm:from-blue-600 sm:to-cyan-500 sm:text-white">
+                    <div data-finance-premium-icon="true" className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#EAF3FC] text-[#2F80ED] shadow-sm sm:size-11 sm:rounded-2xl sm:bg-linear-to-br sm:from-blue-600 sm:to-cyan-500 sm:text-white">
                       <ChartPie size={18} />
                     </div>
                     <div className="min-w-0">
@@ -1404,6 +1405,7 @@ export default function BudgetsPage() {
                   </div>
                   <div className="h-2 overflow-hidden rounded-full bg-slate-100 sm:h-2.5">
                     <div
+                      data-finance-premium-progress="true"
                       className="h-2 rounded-full transition-all duration-500 sm:h-2.5"
                       style={{
                         width: Math.min(pct, 100) + "%",
