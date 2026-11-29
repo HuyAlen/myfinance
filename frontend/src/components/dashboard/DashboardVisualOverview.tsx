@@ -2,6 +2,7 @@
 
 import { useMemo, type ReactNode } from "react";
 import type { CashFlowChartPoint } from "./CashFlowChart";
+import DashboardCashFlowExplorer from "./DashboardCashFlowExplorer";
 import Link from "next/link";
 import {
   ArrowUpRight,
@@ -498,7 +499,9 @@ export default function DashboardVisualOverview({
               </div>
             ) : null}
             <div data-dashboard-insight-surface="cash-flow" className="mt-3 flex min-w-0 flex-1 flex-col rounded-[18px] border border-[#EDF3F8] bg-[#FBFDFF] p-2.5 sm:p-3">
-              {cashFlowChart}
+              <DashboardCashFlowExplorer key={year} year={year} data={cashFlowData ?? []}>
+                {cashFlowChart}
+              </DashboardCashFlowExplorer>
             </div>
           </div>
         ) : (
