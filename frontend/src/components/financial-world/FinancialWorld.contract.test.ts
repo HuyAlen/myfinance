@@ -70,7 +70,10 @@ describe("MYFINANCE-UI-P5 financial world navigation", () => {
   it("adds no page-level finance reads, mutations, persistence or continuous rendering loop", () => {
     const sources = page + art + read("src/components/financial-world/financialWorldZones.ts");
     expect(sources).not.toMatch(/financeStorage|financeCalculations|supabase|fetch\(|localStorage|sessionStorage|requestAnimationFrame|setInterval|<canvas|WebGL/);
-    expect(art).toContain("motion-safe:transition-transform");
-    expect(art).toContain("motion-safe:group-hover:-translate-y-0.5");
+    expect(art).toContain('data-financial-world-art="true"');
+    expect(art).toContain("export default memo(FinancialWorldBuilding)");
+    const motion = read("app/premium-accessibility.css");
+    expect(motion).toContain("@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)");
+    expect(motion).toContain("[data-financial-world-zone]:hover [data-financial-world-art]");
   });
 });

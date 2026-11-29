@@ -180,7 +180,7 @@ function WalletCategoryGlyph({ type, index }: { type?: Wallet["type"]; index: nu
 }
 
 function LoadingChart({ height = "h-48" }: { height?: string }) {
-  return <div aria-label="Đang tải biểu đồ" className={height + " animate-pulse rounded-2xl bg-[#F0F6FC]"} />;
+  return <div aria-label="Đang tải biểu đồ" className={height + " motion-safe:animate-pulse rounded-2xl bg-[#F0F6FC]"} />;
 }
 
 function EmptyChart({ children }: { children: ReactNode }) {
