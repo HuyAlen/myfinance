@@ -11,6 +11,7 @@ import "./dashboard-professional-polish.css";
 import "./premium-visual-motion.css";
 import "./financial-depth-cards.css";
 import "./goal-milestone-journey.css";
+import "./ai-companion.css";
 import { AuthProvider } from "@/src/components/auth/AuthProvider";
 import { HouseholdProvider } from "@/src/components/household/HouseholdProvider";
 import { RealtimeProvider } from "@/src/components/realtime/RealtimeProvider";

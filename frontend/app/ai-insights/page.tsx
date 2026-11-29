@@ -3,7 +3,7 @@ import AIInsightsPage from "@/src/components/ai-insights/AIInsightsPage";
 
 export default function Page() {
   return (
-    <AppShell>
+    <AppShell showAICompanionEntry>
       <AIInsightsPage />
     </AppShell>
   );

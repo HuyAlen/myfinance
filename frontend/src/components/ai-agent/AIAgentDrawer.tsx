@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Bug,
-  CheckCircle2,
   ChevronDown,
   ChevronRight,
   History,
@@ -11,12 +10,10 @@ import {
   CircleStop,
   Copy,
   Expand,
-  LoaderCircle,
   MessageSquarePlus,
   Minimize2,
   RotateCcw,
   Send,
-  Sparkles,
   ThumbsDown,
   ThumbsUp,
   X,
@@ -25,6 +22,8 @@ import {
 import { useAuth } from "@/src/components/auth/AuthProvider";
 import { measureAndReport } from "@/src/lib/performance/performanceMarks";
 import AIConversationHistory from "./AIConversationHistory";
+import { AICompanionOrb, AICompanionStatus } from "./AICompanionVisual";
+import { getAICompanionState } from "./aiCompanionState";
 import AIPendingActionCard, {
   type AIPendingActionCardData,
 } from "./AIPendingActionCard";
@@ -141,9 +140,7 @@ function WelcomeState({ onAsk }: { onAsk: (question: string) => void }) {
   return (
     <section className="mx-auto flex min-h-full max-w-2xl flex-col justify-center px-2 py-10 sm:px-6">
       <div className="text-center">
-        <div className="mx-auto flex size-14 items-center justify-center rounded-[1.35rem] bg-linear-to-br from-blue-600 via-cyan-500 to-emerald-400 text-white shadow-[0_18px_45px_rgba(37,99,235,0.24)]">
-          <Sparkles size={23} />
-        </div>
+        <AICompanionOrb size="lg" className="mx-auto" />
         <h3 className="mt-5 text-2xl font-black tracking-[-0.03em] text-slate-900">
           Hôm nay bạn muốn phân tích gì?
         </h3>
@@ -349,7 +346,7 @@ function MessageBubble({
 
   if (isUser) {
     return (
-      <article className="flex animate-[fadeIn_.18s_ease-out] justify-end">
+      <article className="flex motion-safe:animate-[fadeIn_.18s_ease-out] justify-end">
         <div className="max-w-[82%] sm:max-w-[74%]">
           <div className="rounded-[1.3rem] rounded-br-md bg-linear-to-br from-blue-600 to-blue-500 px-4 py-3 text-[14px] font-semibold leading-6 text-white shadow-[0_8px_24px_rgba(37,99,235,0.18)]">
             <div className="whitespace-pre-wrap wrap-break-word">
@@ -365,11 +362,9 @@ function MessageBubble({
   }
 
   return (
-    <article className="group animate-[fadeIn_.18s_ease-out]">
+    <article className="group motion-safe:animate-[fadeIn_.18s_ease-out]">
       <div className="flex items-start gap-3">
-        <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-xl bg-linear-to-br from-blue-600 to-cyan-500 text-white shadow-sm">
-          <Sparkles size={14} />
-        </div>
+        <AICompanionOrb size="sm" className="mt-0.5" state={message.status === "streaming" ? "responding" : message.status === "error" ? "error" : message.status === "stopped" ? "stopped" : "received"} />
 
         <div className="min-w-0 flex-1">
           <div
@@ -384,33 +379,17 @@ function MessageBubble({
               <div className="whitespace-pre-wrap wrap-break-word">
                 {message.content}
                 {message.status === "streaming" ? (
-                  <span className="ml-0.5 inline-block animate-pulse text-blue-600">
+                  <span aria-hidden="true" className="ml-0.5 inline-block motion-safe:animate-pulse text-blue-600">
                     ▋
                   </span>
                 ) : null}
               </div>
             ) : message.status === "streaming" ? (
-              <div className="rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-sm">
-                <div className="flex items-center gap-2 text-sm font-bold text-slate-700">
-                  <LoaderCircle
-                    size={15}
-                    className="animate-spin text-blue-600"
-                  />
-                  Đang phân tích
-                </div>
-                <div className="mt-3 grid gap-2 text-xs font-semibold text-slate-500">
-                  <span className="flex items-center gap-2">
-                    <CheckCircle2 size={13} className="text-emerald-500" />
-                    Hiểu yêu cầu và chọn dữ liệu phù hợp
-                  </span>
-                  <span className="flex items-center gap-2">
-                    <LoaderCircle
-                      size={13}
-                      className="animate-spin text-blue-500"
-                    />
-                    Kiểm tra dữ liệu tài chính
-                  </span>
-                </div>
+              <div data-ai-companion-waiting="true" className="rounded-2xl border border-[var(--finance-border)] bg-[var(--finance-surface)] p-3.5">
+                <p className="text-sm font-bold text-[var(--finance-text)]">Đang chờ phản hồi</p>
+                <p className="mt-1 text-xs leading-5 text-[var(--finance-text-secondary)]">
+                  Yêu cầu đang được xử lý. Bạn có thể dừng phản hồi nếu cần.
+                </p>
               </div>
             ) : null}
           </div>
@@ -536,6 +515,7 @@ export default function AIAgentDrawer({ open, onClose }: AIAgentDrawerProps) {
   >(null);
   const abortRef = useRef<AbortController | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
 
   // This component is only ever mounted once, on the AI button's first
   // click (see AppShell), and stays mounted afterward — so this effect
@@ -633,7 +613,7 @@ export default function AIAgentDrawer({ open, onClose }: AIAgentDrawerProps) {
     const timer = window.setTimeout(() => {
       scrollRef.current?.scrollTo({
         top: scrollRef.current.scrollHeight,
-        behavior: "smooth",
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
       });
     }, 30);
     return () => window.clearTimeout(timer);
@@ -986,12 +966,26 @@ export default function AIAgentDrawer({ open, onClose }: AIAgentDrawerProps) {
     [historyLoading, session?.access_token, streaming],
   );
 
+  useEffect(() => {
+    if (open) closeButtonRef.current?.focus({ preventScroll: true });
+  }, [open]);
+
   if (!open) return null;
+
+  const latestMessage = messages[messages.length - 1];
+  const companionState = getAICompanionState({
+    authLoading,
+    hasSession: Boolean(session?.access_token),
+    hydrated: Boolean(userId) && hydratedUserId === userId,
+    historyLoading,
+    streaming,
+    latestAssistantStatus: latestMessage?.role === "assistant" ? latestMessage.status : undefined,
+  });
 
   return (
     <section
       className={[
-        "fixed inset-0 z-80 flex h-dvh overflow-hidden bg-white shadow-[0_28px_90px_rgba(37,99,235,0.18)] transition-all duration-300",
+        "fixed inset-0 z-80 flex h-dvh overflow-hidden bg-white shadow-[0_28px_90px_rgba(37,99,235,0.18)] transition-all duration-300 motion-reduce:transition-none",
         "lg:top-4 lg:right-4 lg:bottom-4 lg:left-auto lg:h-auto lg:rounded-4xl",
         historyOpen
           ? "lg:w-[min(920px,calc(100vw-5rem))] xl:w-[min(1040px,calc(100vw-6rem))]"
@@ -999,6 +993,7 @@ export default function AIAgentDrawer({ open, onClose }: AIAgentDrawerProps) {
             ? "lg:w-[min(780px,calc(100vw-5rem))] xl:w-[min(880px,calc(100vw-6rem))]"
             : "lg:w-140 xl:w-155",
       ].join(" ")}
+      data-ai-companion-drawer="true"
       role="dialog"
       aria-modal="false"
       aria-label="Trợ lý AI MyFinance"
@@ -1024,34 +1019,12 @@ export default function AIAgentDrawer({ open, onClose }: AIAgentDrawerProps) {
         <header className="shrink-0 border-b border-slate-100 bg-white/95 px-4 py-3 backdrop-blur-xl sm:px-5">
           <div className="flex items-center justify-between gap-3">
             <div className="flex min-w-0 flex-1 items-center gap-3">
-              <div className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-linear-to-br from-blue-600 via-cyan-500 to-emerald-400 text-white shadow-lg shadow-blue-200/70">
-                <Sparkles size={18} />
-              </div>
+              <AICompanionOrb size="md" state={companionState} />
               <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
-                  <h2 className="truncate text-[15px] font-black text-slate-900">
-                    MyFinance AI
-                  </h2>
-                  <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[9px] font-black uppercase tracking-wide text-emerald-700">
-                    BYOK an toàn
-                  </span>
-                </div>
-                <div className="mt-0.5 flex items-center gap-1.5 text-[11px] font-semibold text-slate-400">
-                  <span className={historyOpen ? "hidden xl:inline" : "inline"}>
-                    Trợ lý tài chính cá nhân
-                  </span>
-                  <span className={historyOpen ? "hidden xl:inline" : "inline"}>
-                    ·
-                  </span>
-                  <span className="inline-flex shrink-0 items-center gap-1 text-emerald-600">
-                    {streaming ? (
-                      <LoaderCircle size={10} className="animate-spin" />
-                    ) : (
-                      <span className="size-1.5 rounded-full bg-emerald-500" />
-                    )}
-                    {streaming ? "Đang phân tích" : "Trực tuyến"}
-                  </span>
-                </div>
+                <h2 className="break-words text-[13px] font-black leading-tight text-[var(--finance-text)] sm:text-[15px]">
+                  MyFinance AI
+                </h2>
+                <AICompanionStatus state={companionState} />
               </div>
             </div>
 
@@ -1106,8 +1079,9 @@ export default function AIAgentDrawer({ open, onClose }: AIAgentDrawerProps) {
               </button>
               <button
                 type="button"
+                ref={closeButtonRef}
                 onClick={onClose}
-                className="flex size-9 items-center justify-center rounded-xl text-slate-500 transition hover:bg-slate-100 hover:text-slate-900"
+                className="flex size-9 items-center justify-center rounded-xl text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--finance-primary)]"
                 aria-label="Đóng AI"
                 title="Đóng"
               >
@@ -1128,7 +1102,9 @@ export default function AIAgentDrawer({ open, onClose }: AIAgentDrawerProps) {
               {messages.map((message, index) => (
                 <MessageBubble
                   key={message.id}
-                  message={message}
+                  message={message.status === "streaming" && (!streaming || index !== messages.length - 1)
+                    ? { ...message, status: "stopped", content: message.content || "Phản hồi đã dừng." }
+                    : message}
                   accessToken={session?.access_token ?? ""}
                   onPendingActionChanged={handlePendingActionChanged}
                   onActionFormPrepared={handleActionFormPrepared}

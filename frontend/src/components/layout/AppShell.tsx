@@ -10,6 +10,7 @@ import SeasonalWorkspaceFlyby from "./SeasonalWorkspaceFlyby";
 import MobileBottomNavScrollHide from "./MobileBottomNavScrollHide";
 import StartupShellSkeleton from "./StartupShellSkeleton";
 import AIFloatingButton from "@/src/components/ai-agent/AIFloatingButton";
+import AICompanionEntry from "@/src/components/ai-agent/AICompanionEntry";
 import { useAuth } from "@/src/components/auth/AuthProvider";
 import { useOnboarding } from "@/src/components/onboarding/OnboardingProvider";
 import { AchievementToast } from "@/src/components/onboarding/AchievementToast";
@@ -57,9 +58,10 @@ const IOS_KEYBOARD_VIEWPORT_DELTA_PX = 120;
 
 type AppShellProps = {
   children: React.ReactNode;
+  showAICompanionEntry?: boolean;
 };
 
-export default function AppShell({ children }: AppShellProps) {
+export default function AppShell({ children, showAICompanionEntry = false }: AppShellProps) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
@@ -78,6 +80,7 @@ export default function AppShell({ children }: AppShellProps) {
   // in-progress chat/stream isn't torn down when the panel is dismissed —
   // same lifecycle as before, just deferred until actually needed.
   const [hasOpenedAI, setHasOpenedAI] = useState(false);
+  const aiCompanionEntryRef = useRef<HTMLButtonElement>(null);
   // Set by whichever page is currently mounted, whenever its own primary
   // create/edit modal (or a blocking confirm dialog) is open — see
   // FabVisibilityProvider. AppShell owns this boolean directly since it's
@@ -232,6 +235,18 @@ export default function AppShell({ children }: AppShellProps) {
     };
   }, [sidebarOpen]);
 
+  function openAICompanion() {
+    if (aiAgentOpen || isGlobalFabSuppressed || shellChromeOverlayOpen) return;
+    if (!hasOpenedAI) markInstant("ai:click");
+    setHasOpenedAI(true);
+    setAiAgentOpen(true);
+  }
+
+  function closeAICompanion() {
+    setAiAgentOpen(false);
+    if (showAICompanionEntry) aiCompanionEntryRef.current?.focus({ preventScroll: true });
+  }
+
   if (loading || !user) {
     // Shared skeleton — same component app/loading.tsx renders — so the
     // user never sees a different-looking loading state flash in between.
@@ -279,6 +294,14 @@ export default function AppShell({ children }: AppShellProps) {
           >
             <SeasonalWorkspaceAmbientMotion area="page" />
             <FabSuppressionProvider setSuppressed={setGlobalFabSuppressed}>
+              {showAICompanionEntry && (
+                <AICompanionEntry
+                  buttonRef={aiCompanionEntryRef}
+                  open={aiAgentOpen}
+                  disabled={isGlobalFabSuppressed || shellChromeOverlayOpen || !wizardDone || !tourDone}
+                  onOpen={openAICompanion}
+                />
+              )}
               {children}
             </FabSuppressionProvider>
           </main>
@@ -293,19 +316,13 @@ export default function AppShell({ children }: AppShellProps) {
         <MobileBottomNavScrollHide onMoreMenuOpenChange={setMoreMenuOpen} holdVisible={shellChromeOverlayOpen || sidebarOpen} />
 
         {SHOW_AI_FLOATING_BUTTON && !aiAgentOpen && !isGlobalFabSuppressed && !shellChromeOverlayOpen && (
-          <AIFloatingButton
-            onClick={() => {
-              if (!hasOpenedAI) markInstant("ai:click");
-              setHasOpenedAI(true);
-              setAiAgentOpen(true);
-            }}
-          />
+          <AIFloatingButton onClick={openAICompanion} />
         )}
 
         {hasOpenedAI && (
           <AIAgentDrawer
             open={aiAgentOpen}
-            onClose={() => setAiAgentOpen(false)}
+            onClose={closeAICompanion}
           />
         )}
 
