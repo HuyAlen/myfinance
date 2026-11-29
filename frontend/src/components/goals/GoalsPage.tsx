@@ -39,6 +39,7 @@ import ConfirmDialog, {
   type PendingConfirm,
 } from "@/src/components/ui/ConfirmDialog";
 import { useToast } from "@/src/components/ui/ToastProvider";
+import GoalMilestoneJourney from "./GoalMilestoneJourney";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 type FormState = {
@@ -586,6 +587,7 @@ export default function GoalsPage() {
               <div
                 key={g.id}
                 id={`goal-card-${g.id}`}
+                data-finance-premium-card="goal"
                 className={
                   "group rounded-3xl border bg-white p-4 shadow-[0_5px_16px_rgba(54,83,107,0.06)] transition-all duration-200 hover:-translate-y-1 hover:shadow-lg sm:rounded-4xl sm:p-6 " +
                   s.border +
@@ -598,6 +600,7 @@ export default function GoalsPage() {
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
                     <div
+                      data-finance-premium-icon="true"
                       className={
                         "flex size-10 shrink-0 items-center justify-center rounded-xl bg-linear-to-br text-white shadow-sm sm:size-12 sm:rounded-2xl " +
                         s.iconGrad
@@ -631,12 +634,16 @@ export default function GoalsPage() {
                   {/* Hover edit/delete */}
                   <div className="flex shrink-0 gap-1.5">
                     <button
+                      type="button"
+                      aria-label={`Sửa mục tiêu ${g.name}`}
                       onClick={() => openEditForm(g)}
                       className="flex size-8 items-center justify-center rounded-xl border border-slate-200 text-slate-400 hover:border-blue-200 hover:bg-blue-50 hover:text-blue-600"
                     >
                       <Edit3 size={13} />
                     </button>
                     <button
+                      type="button"
+                      aria-label={`Xóa mục tiêu ${g.name}`}
                       onClick={() => handleDelete(g.id)}
                       className="flex size-8 items-center justify-center rounded-xl border border-slate-200 text-slate-400 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-500"
                     >
@@ -740,6 +747,7 @@ export default function GoalsPage() {
                     className="h-2.5 overflow-hidden rounded-full bg-[#EDF3F8] sm:h-3"
                   >
                     <div
+                      data-finance-premium-progress="true"
                       className="h-full rounded-full transition-all duration-700"
                       style={{
                         width: Math.min(g.pct, 100) + "%",
@@ -748,6 +756,12 @@ export default function GoalsPage() {
                     />
                   </div>
                 </div>
+
+                <GoalMilestoneJourney
+                  targetAmount={g.targetAmount}
+                  currentAmount={g.effectiveCurrentAmount}
+                  ready={!isLoadingGoals && !goalsLoadError}
+                />
 
                 {/* V3 forecast */}
                 <div
