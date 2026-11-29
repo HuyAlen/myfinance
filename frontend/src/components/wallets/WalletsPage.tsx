@@ -1424,6 +1424,7 @@ export default function WalletsPage() {
                 key={wallet.id}
                 id={`wallet-card-${wallet.id}`}
                 data-finance-premium-card="wallet"
+                data-finance-depth-card="wallet"
                 className={`group relative rounded-3xl border bg-white p-3.5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-blue-100 hover:shadow-md sm:rounded-4xl sm:p-5 ${
                   highlightedWalletId === wallet.id
                     ? "border-blue-300 ring-2 ring-blue-200 ring-offset-2"
@@ -1536,7 +1537,7 @@ export default function WalletsPage() {
                       ) : null}
                     </div>
 
-                    <div className="hidden shrink-0 gap-1.5 opacity-0 transition-opacity sm:flex sm:group-hover:opacity-100">
+                    <div data-finance-depth-actions="true" className="hidden shrink-0 gap-1.5 opacity-0 transition-opacity sm:flex sm:group-hover:opacity-100">
                       <button
                         type="button"
                         onClick={() => openEditForm(wallet)}
@@ -1559,7 +1560,7 @@ export default function WalletsPage() {
                 </div>
 
                 {/* Balance */}
-                <div className="mt-2.5 sm:mt-3">
+                <div data-finance-depth-value="wallet" className="mt-2.5 sm:mt-3">
                   <p className="text-[9px] font-black uppercase tracking-[0.08em] text-slate-400 sm:text-[10px] sm:tracking-wide">
                     Số dư hiện tại
                   </p>

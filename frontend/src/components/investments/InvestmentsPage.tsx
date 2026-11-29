@@ -1409,6 +1409,7 @@ export default function InvestmentsPage() {
                 <article
                   id={`investment-${investment.id}`}
                   key={investment.id}
+                  data-finance-depth-card="asset"
                   className={`rounded-2xl border bg-white p-4 transition sm:rounded-3xl sm:p-5 ${
                     focusedInvestmentId === investment.id
                       ? "border-sky-400 ring-4 ring-sky-100 shadow-md"
@@ -1467,6 +1468,7 @@ export default function InvestmentsPage() {
                       label="Giá trị hiện tại"
                       value={formatMoney(investment.currentValue)}
                       tone="blue"
+                      depth
                     />
                     <Metric
                       label="Lời / lỗ"
@@ -1652,6 +1654,7 @@ export default function InvestmentsPage() {
               id={`forex-account-${account.id}`}
               key={account.id}
               data-ui="forex-account-workstation"
+              data-finance-depth-card="forex"
               className={`rounded-2xl border bg-white p-4 transition sm:rounded-3xl sm:p-5 ${
                 focusedForexAccountId === account.id
                   ? "border-sky-400 ring-4 ring-sky-100 shadow-md"
@@ -1704,7 +1707,7 @@ export default function InvestmentsPage() {
                 data-dark-surface="investment-capital-summary"
                 className="mt-4 grid grid-cols-2 gap-2 sm:mt-5 sm:grid-cols-[minmax(0,1.35fr)_repeat(3,minmax(0,1fr))] sm:gap-3"
               >
-                <div className="rounded-2xl border border-blue-100 bg-blue-50/65 p-3.5 sm:p-4">
+                <div data-finance-depth-value="forex" className="rounded-2xl border border-blue-100 bg-blue-50/65 p-3.5 sm:p-4">
                   <p className="text-[9px] font-black uppercase tracking-[0.12em] text-blue-600/75">
                     Số dư
                   </p>
@@ -2543,10 +2546,12 @@ function Metric({
   label,
   value,
   tone,
+  depth = false,
 }: {
   label: string;
   value: string;
   tone: "emerald" | "blue" | "violet" | "rose" | "slate";
+  depth?: boolean;
 }) {
   const tones = {
     emerald: "bg-emerald-50 text-emerald-700",
@@ -2557,7 +2562,7 @@ function Metric({
   };
 
   return (
-    <div className={`rounded-2xl p-3 ${tones[tone]}`}>
+    <div data-finance-depth-value={depth ? "asset" : undefined} className={`rounded-2xl p-3 ${tones[tone]}`}>
       <p className="text-[9px] font-black uppercase opacity-65">{label}</p>
       <p className="mt-1 whitespace-nowrap text-[12px] font-black tabular-nums sm:text-sm" title={value}>{value}</p>
     </div>

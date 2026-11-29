@@ -1,0 +1,108 @@
+/* MYFINANCE-UI-P3: opt-in financial card depth.
+ * The existing card geometry, background color, status ring, amounts and
+ * controls remain authoritative. Perspective is for decorative elements only.
+ * No pointer tracking, layers over controls, GPU hints or JS animation loop. */
+:root {
+  --finance-depth-light: rgba(255, 255, 255, 0.65);
+  --finance-depth-edge: rgba(49, 92, 137, 0.12);
+  --finance-depth-glow: rgba(82, 153, 236, 0.09);
+  --finance-depth-chip-top: #b5d9f9;
+  --finance-depth-chip-bottom: #6e9ac4;
+  --finance-depth-chip-edge: #5c86af;
+}
+
+:root[data-theme="dark"] {
+  --finance-depth-light: rgba(177, 215, 255, 0.14);
+  --finance-depth-edge: rgba(0, 0, 0, 0.24);
+  --finance-depth-glow: rgba(109, 167, 241, 0.10);
+  --finance-depth-chip-top: #759dc4;
+  --finance-depth-chip-bottom: #355675;
+  --finance-depth-chip-edge: #8fb6dc;
+}
+
+/* No perspective/transform, new stacking context, clipping or dimension
+ * changes on a card, even when the action menu or a focused card is open. */
+.finance-shell [data-finance-depth-card] {
+  background-image:
+    radial-gradient(ellipse at 100% 0%, var(--finance-depth-glow), transparent 55%),
+    linear-gradient(150deg, var(--finance-premium-glint), transparent 46%);
+}
+
+/* Keep the wallet balance's compact layout; only existing asset/forex metric
+ * surfaces get a shallow inset bevel. No new padding or value truncation. */
+.finance-shell [data-finance-depth-value="asset"],
+.finance-shell [data-finance-depth-value="forex"] {
+  background-image: linear-gradient(150deg, var(--finance-depth-light), transparent 58%);
+  box-shadow:
+    inset 0 1px 0 var(--finance-depth-light),
+    inset 0 -2px 0 var(--finance-depth-edge);
+}
+
+/* A small decorative embossed mark. Empty content cannot expose financial
+ * data or create a focus target. It is in the label's normal inline flow,
+ * never positioned on top of the amount, buttons or menu. */
+.finance-shell [data-finance-depth-value] > p:first-child::before {
+  content: "";
+  display: inline-block;
+  width: 12px;
+  height: 9px;
+  margin-inline-end: 5px;
+  vertical-align: -1px;
+  border: 1px solid var(--finance-depth-chip-edge);
+  border-radius: 3px;
+  background-image: linear-gradient(145deg, var(--finance-depth-chip-top), var(--finance-depth-chip-bottom));
+  box-shadow: inset 0 1px 0 var(--finance-depth-light), 0 1px 0 var(--finance-depth-edge);
+  pointer-events: none;
+  transform: none;
+  transition: none;
+}
+
+/* Reveal the existing desktop controls to keyboard users. A wide touch-only
+ * device also receives the buttons without relying on hover. The original
+ * responsive display rules and mobile overflow menu are unchanged. */
+.finance-shell [data-finance-depth-card="wallet"]:focus-within [data-finance-depth-actions] {
+  opacity: 1;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .finance-shell [data-finance-depth-actions] {
+    opacity: 1;
+    transition: none;
+  }
+}
+
+/* Actual CSS 3D perspective is restricted to the existing wallet glyph and
+ * the noninteractive label mark. Never tilt numeric content or its parent. */
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .finance-shell [data-finance-depth-value] > p:first-child::before {
+    transition: transform var(--finance-premium-duration) var(--finance-premium-easing);
+  }
+
+  .finance-shell [data-finance-depth-card]:hover [data-finance-depth-value] > p:first-child::before {
+    transform: perspective(100px) rotateX(14deg) rotateY(-18deg) translateY(-1px);
+  }
+
+  .finance-shell [data-finance-depth-card="wallet"]:hover [data-finance-premium-icon] {
+    transform: perspective(180px) rotateX(9deg) rotateY(-12deg) translateY(-2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .finance-shell [data-finance-depth-value] > p:first-child::before,
+  .finance-shell [data-finance-depth-actions] {
+    transition: none;
+    animation: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .finance-shell [data-finance-depth-card],
+  .finance-shell [data-finance-depth-value="asset"],
+  .finance-shell [data-finance-depth-value="forex"] {
+    background-image: none;
+  }
+
+  .finance-shell [data-finance-depth-value] > p:first-child::before {
+    display: none;
+  }
+}
