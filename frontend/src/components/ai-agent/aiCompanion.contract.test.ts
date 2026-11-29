@@ -106,8 +106,9 @@ describe("MYFINANCE-UI-P6 integration contracts", () => {
     expect(gate).toBeGreaterThan(-1);
     expect(css.slice(0, gate)).not.toContain("perspective(");
     expect(css).not.toMatch(/@keyframes|will-change|backdrop-filter|animation:\s*[^;]*infinite/);
-    expect(drawer).toContain('window.matchMedia("(prefers-reduced-motion: reduce)").matches');
-    expect(drawer).toContain("motion-safe:animate-pulse");
+    expect(drawer).toContain('behavior: "instant"');
+    expect(drawer).toContain('data-ai-stream-caret="true"');
+    expect(drawer).not.toContain("animate-pulse");
     expect(drawer).toContain("motion-reduce:transition-none");
   });
 });

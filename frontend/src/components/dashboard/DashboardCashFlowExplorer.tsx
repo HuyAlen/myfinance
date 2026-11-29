@@ -6,7 +6,7 @@ import { formatVND } from "@/src/services/finance/financeCalculations";
 import { buildOperatingFlowModel, getOperatingFlowMonthOptions, getOperatingFlowPeriod, type OperatingFlowModel } from "./DashboardOperatingFlowModel";
 
 type Metric = "in" | "out" | "net";
-const control = "min-h-10 min-w-0 rounded-lg border border-[var(--finance-border)] px-3 py-2 text-xs font-bold text-[var(--finance-text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--finance-primary)]";
+const control = "min-h-11 min-w-0 rounded-lg border border-[var(--finance-border)] px-3 py-2 text-xs font-bold text-[var(--finance-text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--finance-primary)]";
 const selectedStyle = " bg-[var(--finance-surface-muted)] ring-1 ring-inset ring-[var(--finance-primary)]";
 
 /** Static proportional ribbons: comparison of totals, never a transaction trace. */
@@ -51,8 +51,9 @@ export default function DashboardCashFlowExplorer({ year, data, children }: { ye
   const [view, setView] = useState<"trend" | "flow">("trend");
   const [period, setPeriod] = useState("year");
   const [metric, setMetric] = useState<Metric>("net");
-  const options = useMemo(() => getOperatingFlowMonthOptions(data), [data]);
-  const model = useMemo(() => buildOperatingFlowModel(getOperatingFlowPeriod(data, period)), [data, period]);
+  // The optional flow view does no aggregation while the default chart is visible.
+  const options = useMemo(() => view === "flow" ? getOperatingFlowMonthOptions(data) : [], [data, view]);
+  const model = useMemo(() => view === "flow" ? buildOperatingFlowModel(getOperatingFlowPeriod(data, period)) : null, [data, period, view]);
   const periodLabel = period === "year" ? `Năm ${year} (đến tháng có dữ liệu)` : `${options.find((item) => item.value === period)?.label ?? "Tháng không còn dữ liệu"} / ${year}`;
   const missingPeriod = period !== "year" && !options.some((item) => item.value === period);
   return (
@@ -72,9 +73,9 @@ export default function DashboardCashFlowExplorer({ year, data, children }: { ye
             </select>
           </div>
           <p className="text-[11px] font-semibold text-[var(--finance-text-secondary)]">{periodLabel} · Không gồm chuyển vốn tiết kiệm/Forex.</p>
-          {model.state !== "ready" ? (
+          {model?.state !== "ready" ? (
             <p role="status" className="rounded-xl border border-[var(--finance-border)] p-3 text-xs leading-relaxed text-[var(--finance-text)]">
-              {model.state === "inconsistent" ? "Dữ liệu thu – chi chưa đầy đủ hoặc chưa khớp. Không thể hiển thị luồng tiền chính xác." : "Chưa có dữ liệu dòng tiền cho kỳ này."}
+              {model?.state === "inconsistent" ? "Dữ liệu thu – chi chưa đầy đủ hoặc chưa khớp. Không thể hiển thị luồng tiền chính xác." : "Chưa có dữ liệu dòng tiền cho kỳ này."}
             </p>
           ) : (
             <>

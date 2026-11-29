@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronRight,
   History,
@@ -89,6 +89,11 @@ export default function AIConversationHistory({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (open) closeButtonRef.current?.focus({ preventScroll: true });
+  }, [open]);
 
   const load = useCallback(async () => {
     if (!accessToken) {
@@ -144,8 +149,10 @@ export default function AIConversationHistory({
 
   return (
     <aside
+      id="ai-companion-history"
+      inert={!open}
       className={[
-        "absolute inset-y-0 left-0 z-30 flex w-[86%] max-w-[320px] flex-col border-r border-slate-200 bg-white shadow-2xl transition-transform duration-200 lg:relative lg:z-auto lg:w-77.5 xl:w-82.5 lg:max-w-none lg:shrink-0 lg:shadow-none",
+        "absolute inset-y-0 left-0 z-30 flex w-[86%] max-w-[320px] flex-col border-r border-slate-200 bg-white shadow-2xl transition-transform duration-200 motion-reduce:transition-none lg:relative lg:z-auto lg:w-77.5 xl:w-82.5 lg:max-w-none lg:shrink-0 lg:shadow-none",
         open ? "translate-x-0" : "-translate-x-full lg:hidden",
       ].join(" ")}
       aria-hidden={!open}
@@ -165,8 +172,9 @@ export default function AIConversationHistory({
 
         <button
           type="button"
+          ref={closeButtonRef}
           onClick={onClose}
-          className="flex size-8 items-center justify-center rounded-lg text-slate-400 transition hover:bg-blue-50 hover:text-blue-700"
+          className="flex size-11 items-center justify-center rounded-lg text-slate-400 transition hover:bg-blue-50 hover:text-blue-700"
           aria-label="Đóng lịch sử"
         >
           <X size={16} />
@@ -179,6 +187,7 @@ export default function AIConversationHistory({
           <input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
+            aria-label="Tìm cuộc trò chuyện"
             placeholder="Tìm cuộc trò chuyện..."
             className="h-10 min-w-0 flex-1 bg-transparent text-xs font-semibold text-slate-700 outline-none placeholder:text-slate-400"
           />
@@ -186,7 +195,8 @@ export default function AIConversationHistory({
             type="button"
             onClick={() => void load()}
             disabled={loading}
-            className="flex size-7 items-center justify-center rounded-lg text-slate-400 transition hover:bg-white hover:text-slate-700 disabled:opacity-50"
+            aria-label="Tải lại lịch sử"
+            className="flex size-11 shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-white hover:text-slate-700 disabled:opacity-50"
             title="Tải lại"
           >
             <RefreshCw size={13} className={loading ? "animate-spin" : ""} />

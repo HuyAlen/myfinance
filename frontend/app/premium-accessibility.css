@@ -1,0 +1,57 @@
+/* MYFINANCE-UI-P7 — scoped accessibility and mobile rendering guardrails.
+ * Keep all finance amounts, scroll owners, responsive layout and menu layers. */
+.finance-shell [data-financial-world-art] {
+  pointer-events: none;
+  transform: none;
+  transition: none;
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .finance-shell [data-financial-world-art] {
+    transition: transform var(--finance-premium-duration) var(--finance-premium-easing);
+  }
+  .finance-shell [data-financial-world-zone]:hover [data-financial-world-art] {
+    transform: translateY(-2px);
+  }
+}
+
+/* Keep native scroll following immediate, never a repeated smooth animation. */
+.finance-shell [data-ai-chat-scroll] {
+  scroll-behavior: auto;
+}
+
+/* Outline real controls, not decorative shapes. */
+.finance-shell [data-ai-companion-drawer] :is(button, input, textarea, select, a[href], [data-ai-chat-scroll]):focus-visible {
+  outline: 2px solid var(--finance-primary);
+  outline-offset: 2px;
+}
+
+/* Existing pending-action/history spinners are static when motion is reduced;
+ * textual loading and approval states remain visible. */
+@media (prefers-reduced-motion: reduce) {
+  .finance-shell [data-financial-world-art],
+  .finance-shell [data-ai-companion-drawer] :is(.animate-spin, .animate-pulse) {
+    animation: none;
+    transition: none;
+    transform: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .finance-shell [data-finance-premium-card] {
+    background-image: none;
+  }
+  .finance-shell [data-finance-premium-icon] {
+    box-shadow: none;
+  }
+  .finance-shell :is([data-dashboard-operating-flow], [data-goal-journey], [data-financial-world]) button[aria-pressed="true"],
+  .finance-shell [data-ai-companion-drawer] button[aria-pressed="true"] {
+    border-color: Highlight;
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  .finance-shell :is([data-dashboard-operating-flow], [data-goal-journey], [data-financial-world], [data-ai-companion-entry], [data-ai-companion-drawer]) :is(button, select, input, textarea, a[href], [data-ai-chat-scroll]):focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+}

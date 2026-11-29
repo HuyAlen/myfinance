@@ -1,3 +1,4 @@
+import { memo } from "react";
 import type { FinancialWorldZone } from "./financialWorldZones";
 
 type PrismProps = {
@@ -37,10 +38,10 @@ function Tree({ x, y }: { x: number; y: number }) {
 }
 
 /** Decorative, fixed-size isometric art. Shapes do not encode balances or rankings. */
-export default function FinancialWorldBuilding({ zone }: { zone: FinancialWorldZone }) {
+function FinancialWorldBuilding({ zone }: { zone: FinancialWorldZone }) {
   const colors = { front: zone.color, roof: zone.roof, side: zone.side };
   return (
-    <svg viewBox="0 0 180 124" aria-hidden="true" focusable="false" className="mx-auto block h-auto w-full max-w-[220px] motion-safe:transition-transform motion-safe:duration-200 motion-safe:group-hover:-translate-y-0.5">
+    <svg viewBox="0 0 180 124" data-financial-world-art="true" aria-hidden="true" focusable="false" className="mx-auto block h-auto w-full max-w-[220px]">
       <path d="M10 83 90 45 170 83 90 121 Z" fill="var(--finance-border-strong)" opacity=".42" />
       <path d="M10 76 90 38 170 76 90 114 Z" fill="var(--finance-surface)" stroke="var(--finance-border)" />
       <path d="M10 76 90 114 90 121 10 83 Z" fill="var(--finance-border-strong)" opacity=".7" />
@@ -84,3 +85,6 @@ export default function FinancialWorldBuilding({ zone }: { zone: FinancialWorldZ
     </svg>
   );
 }
+
+// Zone objects are stable registry entries; selection changes need not repaint SVG trees.
+export default memo(FinancialWorldBuilding);

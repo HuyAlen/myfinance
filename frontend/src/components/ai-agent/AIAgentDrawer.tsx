@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { createChatScrollScheduler, isChatNearBottom } from "./chatScrollFollow";
 import {
   Bug,
   ChevronDown,
@@ -379,7 +380,7 @@ function MessageBubble({
               <div className="whitespace-pre-wrap wrap-break-word">
                 {message.content}
                 {message.status === "streaming" ? (
-                  <span aria-hidden="true" className="ml-0.5 inline-block motion-safe:animate-pulse text-blue-600">
+                  <span data-ai-stream-caret="true" aria-hidden="true" className="ml-0.5 inline-block text-blue-600">
                     ▋
                   </span>
                 ) : null}
@@ -499,6 +500,9 @@ function MessageBubble({
   );
 }
 
+// Unchanged prior messages do not need to render on each new stream chunk.
+const MemoizedMessageBubble = memo(MessageBubble);
+
 export default function AIAgentDrawer({ open, onClose }: AIAgentDrawerProps) {
   const { session, loading: authLoading } = useAuth();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -514,8 +518,27 @@ export default function AIAgentDrawer({ open, onClose }: AIAgentDrawerProps) {
     string | null
   >(null);
   const abortRef = useRef<AbortController | null>(null);
-  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const scrollRef = useRef<HTMLElement | null>(null);
+  const followLatestRef = useRef(true);
+  const [followingLatest, setFollowingLatest] = useState(true);
+  const [scrollScheduler] = useState(() => createChatScrollScheduler({
+    requestFrame: (callback) => window.requestAnimationFrame(callback),
+    cancelFrame: (frame) => window.cancelAnimationFrame(frame),
+    shouldFollow: () => followLatestRef.current,
+    scrollToLatest: () => {
+      const element = scrollRef.current;
+      if (element) element.scrollTo({ top: element.scrollHeight, behavior: "instant" });
+    },
+  }));
+  const setFollowLatest = useCallback((follow: boolean) => {
+    if (followLatestRef.current !== follow) {
+      followLatestRef.current = follow;
+      setFollowingLatest(follow);
+    }
+    if (!follow) scrollScheduler.cancel();
+  }, [scrollScheduler]);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const historyToggleRef = useRef<HTMLButtonElement>(null);
 
   // This component is only ever mounted once, on the AI button's first
   // click (see AppShell), and stays mounted afterward — so this effect
@@ -608,16 +631,30 @@ export default function AIAgentDrawer({ open, onClose }: AIAgentDrawerProps) {
     }
   }, [open]);
 
+  // Schedule at most one immediate scroll write per animation frame.
+  // A reader who scrolls away from the bottom owns the viewport until they
+  // return, explicitly jump to the latest message or start another request.
+  useEffect(() => () => scrollScheduler.cancel(), [open, scrollScheduler]);
   useEffect(() => {
-    if (!open) return;
-    const timer = window.setTimeout(() => {
-      scrollRef.current?.scrollTo({
-        top: scrollRef.current.scrollHeight,
-        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
-      });
-    }, 30);
-    return () => window.clearTimeout(timer);
-  }, [messages, open, streaming]);
+    if (open) scrollScheduler.schedule();
+  }, [messages, open, streaming, expanded, historyOpen, scrollScheduler]);
+
+  function jumpToLatest() {
+    scrollRef.current?.focus({ preventScroll: true });
+    setFollowLatest(true);
+    scrollScheduler.schedule();
+  }
+
+  function handleCloseDrawer() {
+    setFollowLatest(true);
+    scrollScheduler.cancel();
+    onClose();
+  }
+
+  const closeHistory = useCallback(() => {
+    setHistoryOpen(false);
+    historyToggleRef.current?.focus({ preventScroll: true });
+  }, []);
 
   const stopGenerating = useCallback(() => {
     abortRef.current?.abort();
@@ -641,6 +678,7 @@ export default function AIAgentDrawer({ open, onClose }: AIAgentDrawerProps) {
     async (rawQuestion: string) => {
       const question = rawQuestion.trim();
       if (!question || streaming) return;
+      setFollowLatest(true);
 
       const accessToken = session?.access_token;
       const userMessage: ChatMessage = {
@@ -829,6 +867,7 @@ export default function AIAgentDrawer({ open, onClose }: AIAgentDrawerProps) {
       developerMode,
       session?.access_token,
       streaming,
+      setFollowLatest,
     ],
   );
 
@@ -892,6 +931,7 @@ export default function AIAgentDrawer({ open, onClose }: AIAgentDrawerProps) {
   }
 
   function handleNewChat() {
+    setFollowLatest(true);
     if (streaming) stopGenerating();
     if (userId) clearPersistedAIChat(userId);
     setMessages([]);
@@ -935,6 +975,7 @@ export default function AIAgentDrawer({ open, onClose }: AIAgentDrawerProps) {
           pendingActions: message.pendingActions,
         }));
 
+        setFollowLatest(true);
         setMessages(restoredMessages);
         setActiveConversationId(conversation.id);
         setLastQuestion(
@@ -944,7 +985,7 @@ export default function AIAgentDrawer({ open, onClose }: AIAgentDrawerProps) {
             conversation.title,
         );
         setInput("");
-        setHistoryOpen(false);
+        closeHistory();
       } catch (reason) {
         setMessages((current) => [
           ...current,
@@ -963,7 +1004,7 @@ export default function AIAgentDrawer({ open, onClose }: AIAgentDrawerProps) {
         setHistoryLoading(false);
       }
     },
-    [historyLoading, session?.access_token, streaming],
+    [historyLoading, session?.access_token, streaming, setFollowLatest, closeHistory],
   );
 
   useEffect(() => {
@@ -995,6 +1036,13 @@ export default function AIAgentDrawer({ open, onClose }: AIAgentDrawerProps) {
       ].join(" ")}
       data-ai-companion-drawer="true"
       role="dialog"
+      onKeyDown={(event) => {
+        if (event.defaultPrevented || event.nativeEvent.isComposing || event.key !== "Escape") return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (historyOpen) closeHistory();
+        else handleCloseDrawer();
+      }}
       aria-modal="false"
       aria-label="Trợ lý AI MyFinance"
     >
@@ -1002,7 +1050,7 @@ export default function AIAgentDrawer({ open, onClose }: AIAgentDrawerProps) {
         <button
           type="button"
           aria-label="Đóng lịch sử"
-          onClick={() => setHistoryOpen(false)}
+          onClick={closeHistory}
           className="absolute inset-0 z-20 bg-blue-950/15 backdrop-blur-[1px] lg:hidden"
         />
       ) : null}
@@ -1011,14 +1059,14 @@ export default function AIAgentDrawer({ open, onClose }: AIAgentDrawerProps) {
         open={historyOpen}
         accessToken={session?.access_token ?? ""}
         activeConversationId={activeConversationId}
-        onClose={() => setHistoryOpen(false)}
+        onClose={closeHistory}
         onSelect={(conversation) => void handleSelectConversation(conversation)}
       />
 
       <div className="flex min-w-0 flex-1 flex-col lg:min-w-135">
         <header className="shrink-0 border-b border-slate-100 bg-white/95 px-4 py-3 backdrop-blur-xl sm:px-5">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex min-w-0 flex-1 items-center gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex min-w-0 flex-1 basis-[11rem] items-center gap-2 sm:gap-3">
               <AICompanionOrb size="md" state={companionState} />
               <div className="min-w-0 flex-1">
                 <h2 className="break-words text-[13px] font-black leading-tight text-[var(--finance-text)] sm:text-[15px]">
@@ -1028,16 +1076,17 @@ export default function AIAgentDrawer({ open, onClose }: AIAgentDrawerProps) {
               </div>
             </div>
 
-            <div className="flex items-center gap-1">
+            <div className="flex shrink-0 items-center gap-1" aria-label="Điều khiển trợ lý" role="group">
               <button
                 type="button"
                 onClick={() => setDeveloperMode((value) => !value)}
                 className={[
-                  "flex size-9 items-center justify-center rounded-xl transition",
+                  "flex size-11 items-center justify-center rounded-xl transition",
                   developerMode
                     ? "bg-blue-50 text-blue-700 ring-1 ring-blue-100"
                     : "text-slate-500 hover:bg-blue-50 hover:text-blue-700",
                 ].join(" ")}
+                aria-pressed={developerMode}
                 aria-label="Chế độ nhà phát triển"
                 title={
                   developerMode ? "Tắt Gỡ lỗi bộ lập kế hoạch" : "Bật Gỡ lỗi bộ lập kế hoạch"
@@ -1047,13 +1096,16 @@ export default function AIAgentDrawer({ open, onClose }: AIAgentDrawerProps) {
               </button>
               <button
                 type="button"
-                onClick={() => setHistoryOpen((value) => !value)}
+                ref={historyToggleRef}
+                onClick={() => historyOpen ? closeHistory() : setHistoryOpen(true)}
                 className={[
-                  "flex size-9 items-center justify-center rounded-xl transition",
+                  "flex size-11 items-center justify-center rounded-xl transition",
                   historyOpen
                     ? "bg-blue-50 text-blue-700 ring-1 ring-blue-100"
                     : "text-slate-500 hover:bg-blue-50 hover:text-blue-700",
                 ].join(" ")}
+                aria-expanded={historyOpen}
+                aria-controls="ai-companion-history"
                 aria-label="Lịch sử trò chuyện"
                 title="Lịch sử trò chuyện"
               >
@@ -1062,7 +1114,7 @@ export default function AIAgentDrawer({ open, onClose }: AIAgentDrawerProps) {
               <button
                 type="button"
                 onClick={handleNewChat}
-                className="flex size-9 items-center justify-center rounded-xl text-slate-500 transition hover:bg-slate-100 hover:text-slate-900"
+                className="flex size-11 items-center justify-center rounded-xl text-slate-500 transition hover:bg-slate-100 hover:text-slate-900"
                 aria-label="Trò chuyện mới"
                 title="Trò chuyện mới"
               >
@@ -1071,7 +1123,7 @@ export default function AIAgentDrawer({ open, onClose }: AIAgentDrawerProps) {
               <button
                 type="button"
                 onClick={() => setExpanded((value) => !value)}
-                className="hidden size-9 items-center justify-center rounded-xl text-slate-500 outline-none transition hover:bg-blue-50 hover:text-blue-700 focus-visible:ring-2 focus-visible:ring-blue-300 lg:flex"
+                className="hidden size-11 items-center justify-center rounded-xl text-slate-500 outline-none transition hover:bg-blue-50 hover:text-blue-700 focus-visible:ring-2 focus-visible:ring-blue-300 lg:flex"
                 aria-label={expanded ? "Thu gọn" : "Mở rộng"}
                 title={expanded ? "Thu gọn" : "Mở rộng"}
               >
@@ -1080,8 +1132,8 @@ export default function AIAgentDrawer({ open, onClose }: AIAgentDrawerProps) {
               <button
                 type="button"
                 ref={closeButtonRef}
-                onClick={onClose}
-                className="flex size-9 items-center justify-center rounded-xl text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--finance-primary)]"
+                onClick={handleCloseDrawer}
+                className="flex size-11 items-center justify-center rounded-xl text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--finance-primary)]"
                 aria-label="Đóng AI"
                 title="Đóng"
               >
@@ -1093,14 +1145,18 @@ export default function AIAgentDrawer({ open, onClose }: AIAgentDrawerProps) {
 
         <main
           ref={scrollRef}
-          className="min-h-0 flex-1 overflow-y-auto bg-linear-to-b from-blue-50/30 via-white to-slate-50/50 px-4 py-7 [scrollbar-color:#bfdbfe_transparent] scrollbar-thin sm:px-6 lg:px-8"
+          tabIndex={0}
+          aria-label="Nội dung trò chuyện"
+          data-ai-chat-scroll="true"
+          onScroll={(event) => setFollowLatest(isChatNearBottom(event.currentTarget))}
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-linear-to-b from-blue-50/30 via-white to-slate-50/50 px-4 py-7 [scrollbar-color:#bfdbfe_transparent] scrollbar-thin sm:px-6 lg:px-8"
         >
           {messages.length === 0 ? (
             <WelcomeState onAsk={(question) => void askQuestion(question)} />
           ) : (
             <div className="mx-auto w-full max-w-190 space-y-6">
               {messages.map((message, index) => (
-                <MessageBubble
+                <MemoizedMessageBubble
                   key={message.id}
                   message={message.status === "streaming" && (!streaming || index !== messages.length - 1)
                     ? { ...message, status: "stopped", content: message.content || "Phản hồi đã dừng." }
@@ -1124,12 +1180,19 @@ export default function AIAgentDrawer({ open, onClose }: AIAgentDrawerProps) {
 
         <footer className="shrink-0 border-t border-slate-100 bg-white px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] sm:px-5 sm:pb-3">
           <div className="mx-auto w-full max-w-190">
+            {!followingLatest && messages.length > 0 && (
+              <button type="button" data-ai-jump-latest="true" onClick={jumpToLatest} className="mb-2 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-[var(--finance-border)] bg-[var(--finance-surface-soft)] px-3 text-xs font-bold text-[var(--finance-text)]">
+                <ChevronDown size={16} aria-hidden="true" /> Đến tin nhắn mới nhất
+              </button>
+            )}
             <div className="rounded-[1.35rem] border border-slate-200 bg-white p-2 shadow-[0_12px_36px_rgba(37,99,235,0.10)] transition focus-within:border-blue-300 focus-within:ring-4 focus-within:ring-blue-50">
               <div className="flex items-end gap-2">
                 <textarea
                   value={input}
                   onChange={(event) => setInput(event.target.value)}
+                  aria-label="Nhập câu hỏi cho trợ lý AI"
                   onKeyDown={(event) => {
+                    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
                     if (event.key === "Enter" && !event.shiftKey) {
                       event.preventDefault();
                       handleSubmit();
@@ -1147,7 +1210,7 @@ export default function AIAgentDrawer({ open, onClose }: AIAgentDrawerProps) {
                   <button
                     type="button"
                     onClick={stopGenerating}
-                    className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-rose-500 text-white shadow-sm transition hover:bg-rose-600"
+                    className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-rose-500 text-white shadow-sm transition hover:bg-rose-600"
                     aria-label="Dừng phản hồi"
                     title="Dừng phản hồi"
                   >
@@ -1158,7 +1221,7 @@ export default function AIAgentDrawer({ open, onClose }: AIAgentDrawerProps) {
                     type="button"
                     onClick={handleSubmit}
                     disabled={!input.trim() || authLoading}
-                    className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
+                    className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
                     aria-label="Gửi"
                     title="Gửi"
                   >
