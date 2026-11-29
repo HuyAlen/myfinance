@@ -1,0 +1,73 @@
+/* MYFINANCE-UI-P6: an opt-in, static orb with truthful UI states.
+ * No financial data, network, status polling or continuous rendering. */
+.finance-shell [data-ai-companion-orb] {
+  background-image: radial-gradient(circle at 29% 21%, #d7f5ff 0%, #68b6f2 17%, #3277ce 43%, #1d4d9e 75%, #15356d 100%);
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.65), inset 0 -3px 6px rgba(9, 29, 80, 0.30), 0 3px 7px var(--finance-premium-icon-shadow);
+  color: #ffffff;
+  pointer-events: none;
+}
+
+.finance-shell [data-ai-companion-orb][data-ai-companion-tone="busy"] {
+  background-image: radial-gradient(circle at 29% 21%, #e0edff 0%, #94acef 16%, #536aca 43%, #37469d 75%, #283374 100%);
+}
+
+.finance-shell [data-ai-companion-orb][data-ai-companion-tone="error"] {
+  background-image: radial-gradient(circle at 29% 21%, #ffe4ed 0%, #e79bae 16%, #ad415f 43%, #8c3150 75%, #64243d 100%);
+}
+
+.finance-shell [data-ai-companion-orb][data-ai-companion-tone="stopped"] {
+  background-image: radial-gradient(circle at 29% 21%, #fff0c9 0%, #dfb474 16%, #a46e29 43%, #82531f 75%, #65411d 100%);
+}
+
+.finance-shell [data-ai-companion-status] {
+  color: var(--finance-text-secondary);
+}
+
+.finance-shell [data-ai-companion-status-dot] {
+  background-color: currentColor;
+}
+
+.finance-shell [data-ai-companion-status][data-ai-companion-tone="busy"] { color: #4058ac; }
+.finance-shell [data-ai-companion-status][data-ai-companion-tone="error"] { color: #a33256; }
+.finance-shell [data-ai-companion-status][data-ai-companion-tone="stopped"] { color: #82531f; }
+
+:root[data-theme="dark"] .finance-shell [data-ai-companion-status][data-ai-companion-tone="busy"] { color: #c4d0ff; }
+:root[data-theme="dark"] .finance-shell [data-ai-companion-status][data-ai-companion-tone="error"] { color: #f5b1c3; }
+:root[data-theme="dark"] .finance-shell [data-ai-companion-status][data-ai-companion-tone="stopped"] { color: #f2d2a0; }
+
+/* Small, decorative depth only. Never transform the drawer, launcher or text. */
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .finance-shell [data-ai-companion-entry] [data-ai-companion-orb] > svg {
+    transition: transform var(--finance-premium-duration) var(--finance-premium-easing);
+  }
+
+  .finance-shell [data-ai-companion-entry]:hover [data-ai-companion-orb] > svg,
+  .finance-shell [data-ai-companion-entry]:focus-within [data-ai-companion-orb] > svg {
+    transform: perspective(100px) rotateX(12deg) rotateY(-14deg) translateY(-1px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .finance-shell [data-ai-companion-orb] > svg {
+    transform: none;
+    transition: none;
+  }
+
+  .finance-shell [data-ai-companion-drawer] * {
+    scroll-behavior: auto;
+  }
+}
+
+@media (forced-colors: active) {
+  .finance-shell [data-ai-companion-orb] {
+    background-image: none;
+    background-color: Canvas;
+    color: CanvasText;
+    box-shadow: none;
+    border: 1px solid CanvasText;
+  }
+
+  .finance-shell [data-ai-companion-status] {
+    color: CanvasText;
+  }
+}
