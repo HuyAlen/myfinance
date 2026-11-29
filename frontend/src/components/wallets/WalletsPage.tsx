@@ -1423,6 +1423,7 @@ export default function WalletsPage() {
               <div
                 key={wallet.id}
                 id={`wallet-card-${wallet.id}`}
+                data-finance-premium-card="wallet"
                 className={`group relative rounded-3xl border bg-white p-3.5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-blue-100 hover:shadow-md sm:rounded-4xl sm:p-5 ${
                   highlightedWalletId === wallet.id
                     ? "border-blue-300 ring-2 ring-blue-200 ring-offset-2"
@@ -1432,7 +1433,7 @@ export default function WalletsPage() {
                 {/* Header */}
                 <div className="min-w-0 pr-12 sm:pr-20">
                   <div className="flex min-w-0 items-start gap-3">
-                    <div className="shrink-0">
+                    <div data-finance-premium-icon="true" className="shrink-0 rounded-2xl">
                       <WalletIcon type={wallet.type} />
                     </div>
                     <div className="min-w-0 flex-1">
@@ -1673,6 +1674,7 @@ export default function WalletsPage() {
                   </div>
                   <div className="h-1.5 overflow-hidden rounded-full bg-slate-100 sm:h-2.5">
                     <div
+                      data-finance-premium-progress="true"
                       className="h-full rounded-full transition-all duration-500"
                       style={{ width: pct + "%", background: color }}
                     />

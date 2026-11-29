@@ -58,6 +58,7 @@ export default function AppModal({
 
       {/* Panel */}
       <div
+        data-finance-premium-modal="true"
         className={[
           "relative max-h-[92dvh] w-full overflow-x-hidden overflow-y-auto rounded-4xl border border-slate-200 bg-white shadow-2xl",
           SIZE_CLASS[size],

@@ -2014,6 +2014,7 @@ export default function SavingsPage({
                 <article
                   key={item.id}
                   id={`saving-card-${item.id}`}
+                  data-finance-premium-card="saving"
                   className={`group rounded-2xl border bg-white p-3.5 transition sm:p-4 ${filteredSavings.length === 1 ? "w-full md:max-w-3xl" : ""} md:hover:border-blue-200 md:hover:shadow-[0_8px_20px_rgba(54,83,107,0.07)] ${
                     highlightedSavingId === item.id
                       ? "border-blue-300 ring-2 ring-blue-200 ring-offset-2"
@@ -2022,7 +2023,7 @@ export default function SavingsPage({
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex min-w-0 items-start gap-2.5">
-                      <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#EAF3FC] text-[#2F80ED]">
+                      <span data-finance-premium-icon="true" className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#EAF3FC] text-[#2F80ED]">
                         {item.type === "emergency_fund" ? (
                           <ShieldCheck size={18} />
                         ) : (
@@ -2121,6 +2122,7 @@ export default function SavingsPage({
                         className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-[#EAF0F6]"
                       >
                         <div
+                          data-finance-premium-progress="true"
                           className="h-full rounded-full bg-[#2F80ED]"
                           style={{ width: `${progress}%` }}
                         />
@@ -2205,6 +2207,7 @@ export default function SavingsPage({
             className="mt-3 h-2 overflow-hidden rounded-full bg-[#EAF0F6] sm:mt-4"
           >
             <div
+              data-finance-premium-progress="true"
               className="h-full rounded-full bg-[#2F80ED] transition-all"
               style={{ width: `${savingsExperience.emergencyProgress}%` }}
             />
