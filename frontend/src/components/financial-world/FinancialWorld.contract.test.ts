@@ -91,12 +91,21 @@ describe("Financial Landscape 3D overview", () => {
     expect(page).toContain("prefetch={false}");
   });
 
-  it("guards scope and period, uses read-only services and no continuous animation loop", () => {
+  it("guards scope and period, uses read-only services and isolates WebGL in a lazy renderer", () => {
     expect(page).toContain("key={JSON.stringify([user.id, financeOwnerUserId");
     expect(loader).toContain("getCachedFinanceOwnerUserId(userId) !== ownerId");
     expect(loader).toContain("getTransactionsInRange(start, end)");
     expect(loader).toContain("getSavingTransactionsInRange(start, end)");
     expect(loader).not.toMatch(/\.insert\(|\.update\(|\.delete\(|\.upsert\(|\.rpc\(/);
-    expect(page).not.toMatch(/localStorage|sessionStorage|requestAnimationFrame|setInterval|<canvas|WebGL/);
+    expect(page).not.toMatch(/localStorage|sessionStorage|requestAnimationFrame|setInterval|<canvas|WebGLRenderer|from\s+["']three["']/);
+    const webgl = read("src/components/financial-world/FinancialLandscapeWebGL.tsx");
+    const engine = read("src/components/financial-world/landscape3DEngine.js");
+    expect(webgl).toContain('import("./landscape3DEngine")');
+    expect(webgl).not.toMatch(/localStorage|sessionStorage|requestAnimationFrame|setInterval|from\s+["']three["']/);
+    expect(engine).toContain("new THREE.WebGLRenderer");
+    expect(engine).toContain("cancelAnimationFrame(frame)");
+    expect(engine).toContain("renderer.dispose()");
+    expect(engine).not.toMatch(/localStorage|sessionStorage|setInterval/);
+    expect(view({ kind: "ready", data })).not.toMatch(/<canvas/);
   });
 });
