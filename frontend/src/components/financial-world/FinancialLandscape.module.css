@@ -332,3 +332,28 @@
 @media (forced-colors: active) {
   .timeline button[aria-pressed="true"] { outline:2px solid Highlight; }
 }
+
+/* P7: the exit toggle stays in the stable timeline, never inside a remounted
+ * scene. Preserve full-size touch targets and the single AppShell scroller. */
+.timeline .immersiveToggle { gap:5px; }
+.timeline .immersiveToggle svg { flex-shrink:0; }
+.timelineLayout[data-landscape-immersive="true"] { gap:8px; }
+@container landscape-timeline (min-width: 1200px) {
+  .timelineMonths { display:grid;grid-template-columns:repeat(12,minmax(44px,1fr)); }
+}
+/* Additional toolbar width must not push a second row onto short laptops. */
+@container landscape-timeline (min-width: 1010px) and (max-width: 1199px) {
+  .timelineMonths { display:none; }
+}
+@media (min-width: 64rem) and (min-height: 43rem) {
+  .timelineLayout[data-landscape-immersive="true"] .sceneSpace .stage {
+    width:min(100%,1600px,192.3077cqh);
+  }
+  @container landscape-space (max-height: 477px) or (max-width: 919px) {
+    .timelineLayout[data-landscape-immersive="true"] .sceneSpace .stage { width:100%; }
+  }
+}
+@container landscape-timeline (max-width: 480px) {
+  .timelineControls { width:100%;margin-left:0; }
+  .timeline .immersiveToggle { flex:1 0 auto; }
+}

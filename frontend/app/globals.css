@@ -1133,3 +1133,18 @@ body.finance-app-shell-active {
     padding-left: 5rem;
   }
 }
+
+/* P7: temporary in-app presentation mode. Only an opted-in authenticated
+ * page sets this attribute. No body lock or nested content scroller. */
+.finance-shell[data-finance-immersive="true"] [data-finance-content-shell] {
+  padding-left: 0;
+  transition: none;
+}
+.finance-shell[data-finance-immersive="true"] .finance-main {
+  padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+}
+@media (min-width: 64rem) {
+  .finance-shell[data-finance-immersive="true"] .finance-main {
+    padding: 12px 16px;
+  }
+}

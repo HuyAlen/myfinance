@@ -12,6 +12,7 @@ import { loadFinancialLandscape, loadHistoricalFinancialLandscape } from "./load
 import { formatLocalYearMonth } from "@/src/lib/date/calendarDate";
 import { emptyHistoricalLandscape, getHistoricalLandscapeVisual, resolveLandscapeMonthMode, type HistoricalLandscape } from "./financialLandscapeHistory";
 import FinancialLandscapeTimeline from "./FinancialLandscapeTimeline";
+import { useLandscapeImmersive } from "./useLandscapeImmersive";
 import type { FinancialLandscape } from "./financialLandscapeModel";
 import FinancialLandscapeScene from "./FinancialLandscapeScene";
 import { formatAssetShare, getLandscapeVisual } from "./financialLandscapeVisual";
@@ -280,6 +281,7 @@ export default function FinancialWorldPage() {
   const { user } = useAuth();
   const { financeOwnerUserId, activeWorkspace, loading, error, refresh } = useHousehold();
   const { dateRange, filterMode, selectedMonth, filterLabel, setSelectedMonth } = useDateFilter();
+  const immersive = useLandscapeImmersive();
   const currentMonth = formatLocalYearMonth();
   const timeMode = resolveLandscapeMonthMode(filterMode,selectedMonth,currentMonth);
   const historicalMonth = timeMode === "live" ? null : selectedMonth;
@@ -291,15 +293,15 @@ export default function FinancialWorldPage() {
   const toggleWeather = () => setWeatherEnabled(value => !value);
   const toggleMotion = () => setMotionEnabled((value) => !value);
   const toggle = () => setHidden((value) => !value);
-  if (loading || error || !user?.id || !financeOwnerUserId) {
-    return <FinancialLandscapeView state={{ kind: error ? "error" : "loading" }} period={filterLabel} hidden={hidden} selected="overview" onSelect={() => {}} onToggle={toggle} onRefresh={() => { void refresh(); }} motionEnabled={motionEnabled} onToggleMotion={toggleMotion} weatherEnabled={weatherEnabled} onToggleWeather={toggleWeather} historicalMonth={historicalMonth} futureMonth={futureMonth} />;
-  }
-  // Remount on scope or period changes so a previous household or date range
-  // can never be painted with the new scope's labels, even for one render.
-  return <div className={styles.timelineLayout}>
-    <FinancialLandscapeTimeline currentMonth={currentMonth} selectedMonth={filterMode==="month"?selectedMonth:null} onSelectMonth={setSelectedMonth} />
-    <LandscapeLoad key={JSON.stringify([user.id, financeOwnerUserId, activeWorkspace?.householdId, dateRange.startDate, dateRange.endDate, filterMode, timeMode, currentMonth])}
-    userId={user.id} ownerId={financeOwnerUserId} start={dateRange.startDate} end={dateRange.endDate}
-    budgetMonth={filterMode === "month" ? selectedMonth : null} period={filterLabel} hidden={hidden} onToggle={toggle} motionEnabled={motionEnabled} onToggleMotion={toggleMotion} weatherEnabled={weatherEnabled} onToggleWeather={toggleWeather} historicalMonth={historicalMonth} currentMonth={currentMonth} futureMonth={futureMonth} />
+  const scopeReady = !loading && !error && Boolean(user?.id && financeOwnerUserId);
+  // Stable presentation root and timeline across period changes and loading.
+  // The existing keyed loader alone owns finance-scope and month isolation.
+  return <div className={styles.timelineLayout} data-landscape-presentation="p7" data-landscape-immersive={immersive.active?"true":"false"}>
+    <FinancialLandscapeTimeline currentMonth={currentMonth} selectedMonth={filterMode==="month"?selectedMonth:null} onSelectMonth={setSelectedMonth} disabled={!scopeReady} immersive={immersive.supported?immersive:undefined} />
+    {scopeReady && user?.id && financeOwnerUserId
+      ? <LandscapeLoad key={JSON.stringify([user.id, financeOwnerUserId, activeWorkspace?.householdId, dateRange.startDate, dateRange.endDate, filterMode, timeMode, currentMonth])}
+        userId={user.id} ownerId={financeOwnerUserId} start={dateRange.startDate} end={dateRange.endDate}
+        budgetMonth={filterMode === "month" ? selectedMonth : null} period={filterLabel} hidden={hidden} onToggle={toggle} motionEnabled={motionEnabled} onToggleMotion={toggleMotion} weatherEnabled={weatherEnabled} onToggleWeather={toggleWeather} historicalMonth={historicalMonth} currentMonth={currentMonth} futureMonth={futureMonth} />
+      : <FinancialLandscapeView state={{ kind: error ? "error" : "loading" }} period={filterLabel} hidden={hidden} selected="overview" onSelect={() => {}} onToggle={toggle} onRefresh={() => { void refresh(); }} motionEnabled={motionEnabled} onToggleMotion={toggleMotion} weatherEnabled={weatherEnabled} onToggleWeather={toggleWeather} historicalMonth={historicalMonth} futureMonth={futureMonth} />}
   </div>;
 }

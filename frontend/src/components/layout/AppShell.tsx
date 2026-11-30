@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import Sidebar from "./Sidebar";
@@ -16,6 +16,8 @@ import { useOnboarding } from "@/src/components/onboarding/OnboardingProvider";
 import { AchievementToast } from "@/src/components/onboarding/AchievementToast";
 import { DateFilterProvider } from "./DateFilterProvider";
 import { FabSuppressionProvider } from "./FabVisibilityProvider";
+import { ImmersiveShellProvider } from "./ImmersiveShellProvider";
+import { canEnterImmersiveShell } from "./immersiveShellPolicy";
 import { markInstant } from "@/src/lib/performance/performanceMarks";
 import { reportPerformanceMetric } from "@/src/lib/performance/performanceReporter";
 
@@ -91,6 +93,17 @@ export default function AppShell({ children, showAICompanionEntry = false }: App
   const { wizardDone, tourDone } = useOnboarding();
   const shellChromeOverlayOpen =
     sidebarOpen || headerAccountOpen || moreMenuOpen;
+  // Only an explicitly opting-in page can request presentation mode.
+  // Auth, onboarding and existing blocking overlays always take precedence.
+  const [immersiveRequested, setImmersiveRequested] = useState(false);
+  const immersiveAvailable = canEnterImmersiveShell({ authenticated: Boolean(user) && !loading, wizardDone, tourDone, chromeOverlayOpen: shellChromeOverlayOpen, aiOpen: aiAgentOpen, fabSuppressed: isGlobalFabSuppressed });
+  const immersive = immersiveRequested && immersiveAvailable;
+  const enterImmersive = useCallback(() => { if (immersiveAvailable) setImmersiveRequested(true); }, [immersiveAvailable]);
+  const exitImmersive = useCallback(() => setImmersiveRequested(false), []);
+  // An external blocking state must revoke the request, not resume it later.
+  useEffect(() => {
+    if (!immersiveAvailable) exitImmersive();
+  }, [immersiveAvailable, exitImmersive]);
 
   useEffect(() => {
     if (!loading && !user) {
@@ -257,15 +270,15 @@ export default function AppShell({ children, showAICompanionEntry = false }: App
 
   return (
     <DateFilterProvider>
-      <div className="finance-shell h-(--app-height) overflow-hidden bg-[var(--finance-page)] text-[var(--finance-text)] [--mobile-bottom-nav-height:4.75rem]">
-        <Sidebar
+      <div data-finance-immersive={immersive ? "true" : undefined} className="finance-shell h-(--app-height) overflow-hidden bg-[var(--finance-page)] text-[var(--finance-text)] [--mobile-bottom-nav-height:4.75rem]">
+        {!immersive && <Sidebar
           isOpen={sidebarOpen}
           onClose={() => setSidebarOpen(false)}
           collapsed={sidebarCollapsed}
           onToggleCollapsed={toggleSidebarCollapsed}
-        />
+        />}
 
-        <div
+        {!immersive && <div
           aria-hidden="true"
           onClick={() => setSidebarOpen(false)}
           className={[
@@ -276,25 +289,25 @@ export default function AppShell({ children, showAICompanionEntry = false }: App
               ? "pointer-events-auto opacity-100"
               : "pointer-events-none opacity-0",
           ].join(" ")}
-        />
+        />}
 
         <div data-finance-content-shell data-sidebar-collapsed={sidebarCollapsed ? "true" : "false"} className={[
             "flex h-full min-w-0 flex-col transition-[padding] duration-300 ease-in-out motion-reduce:transition-none",
             sidebarCollapsed ? "lg:pl-20" : "lg:pl-64",
           ].join(" ")}>
-          <Header
+          {!immersive && <Header
             onMenuOpen={() => setSidebarOpen(true)}
             sidebarOpen={sidebarOpen}
             onAccountMenuOpenChange={setHeaderAccountOpen}
-          />
+          />}
 
           <main
             data-mobile-chrome-overlay-open={shellChromeOverlayOpen ? "true" : undefined}
             className="finance-main min-h-0 flex-1 overflow-x-clip overflow-y-auto data-[mobile-chrome-overlay-open=true]:overflow-y-hidden data-[mobile-chrome-overlay-open=true]:overscroll-none px-3 py-3.5 pb-[calc(var(--mobile-bottom-nav-height)+env(safe-area-inset-bottom)+1rem)] sm:px-6 sm:py-6 lg:px-8 lg:pb-6"
           >
-            <SeasonalWorkspaceAmbientMotion area="page" />
+            {!immersive && <SeasonalWorkspaceAmbientMotion area="page" />}
             <FabSuppressionProvider setSuppressed={setGlobalFabSuppressed}>
-              {showAICompanionEntry && (
+              {!immersive && showAICompanionEntry && (
                 <AICompanionEntry
                   buttonRef={aiCompanionEntryRef}
                   open={aiAgentOpen}
@@ -302,20 +315,22 @@ export default function AppShell({ children, showAICompanionEntry = false }: App
                   onOpen={openAICompanion}
                 />
               )}
-              {children}
+              <ImmersiveShellProvider value={{active:immersive,available:immersiveAvailable,enter:enterImmersive,exit:exitImmersive}}>
+                {children}
+              </ImmersiveShellProvider>
             </FabSuppressionProvider>
           </main>
         </div>
 
         {/* Decorative overlay is a sibling of finance-main, never scroll content. */}
-        {!shellChromeOverlayOpen &&
+        {!immersive && !shellChromeOverlayOpen &&
           !isGlobalFabSuppressed &&
           !aiAgentOpen &&
           wizardDone &&
           tourDone && <SeasonalWorkspaceFlyby />}
-        <MobileBottomNavScrollHide onMoreMenuOpenChange={setMoreMenuOpen} holdVisible={shellChromeOverlayOpen || sidebarOpen} />
+        {!immersive && <MobileBottomNavScrollHide onMoreMenuOpenChange={setMoreMenuOpen} holdVisible={shellChromeOverlayOpen || sidebarOpen} />}
 
-        {SHOW_AI_FLOATING_BUTTON && !aiAgentOpen && !isGlobalFabSuppressed && !shellChromeOverlayOpen && (
+        {!immersive && SHOW_AI_FLOATING_BUTTON && !aiAgentOpen && !isGlobalFabSuppressed && !shellChromeOverlayOpen && (
           <AIFloatingButton onClick={openAICompanion} />
         )}
 
@@ -328,7 +343,7 @@ export default function AppShell({ children, showAICompanionEntry = false }: App
 
         {!wizardDone && <WelcomeWizard />}
         {wizardDone && !tourDone && <ProductTour />}
-        {!aiAgentOpen && !isGlobalFabSuppressed && !shellChromeOverlayOpen && <QuickActionFab />}
+        {!immersive && !aiAgentOpen && !isGlobalFabSuppressed && !shellChromeOverlayOpen && <QuickActionFab />}
         <AchievementToast />
       </div>
     </DateFilterProvider>
