@@ -429,3 +429,14 @@
 .daylightModes { display:flex;flex-wrap:wrap;gap:5px;margin-top:6px; }
 .daylightModes button { min-height:44px;min-width:44px;flex:1 1 auto; }
 .daylightModes button[aria-pressed="true"] { border-color:var(--finance-primary);color:var(--finance-primary);box-shadow:inset 0 0 0 1px var(--finance-primary); }
+
+/* P10.5: use the existing SVG animation policy. No additional scheduler.
+ * Static rain rings remain available when ambient motion is disabled. */
+@media (prefers-reduced-motion: no-preference) {
+  .stage[data-landscape-motion="running"][data-landscape-weather="rain"] .treeCrown { animation-duration:3.7s; }
+  .stage[data-landscape-motion="running"][data-landscape-weather="rain"] .flagWave { animation-duration:1.7s; }
+  .stage[data-landscape-motion="running"][data-landscape-weather="rain"] .cloudDrift { animation-duration:10s; }
+  .stage[data-landscape-motion="running"][data-landscape-weather="rain"] .cloudDriftBack { animation-duration:13.3s; }
+  .stage[data-landscape-motion="running"][data-landscape-weather="cloudy"] .cloudDrift { animation-duration:18s; }
+  .stage[data-landscape-motion="running"][data-landscape-weather="cloudy"] .cloudDriftBack { animation-duration:23.6s; }
+}

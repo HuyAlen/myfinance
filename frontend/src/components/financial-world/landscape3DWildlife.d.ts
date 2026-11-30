@@ -6,6 +6,7 @@ export type WildlifeSnapshot = {
 export function makeLandscapeWildlife(parent:unknown,options?:{compact?:boolean}):{
   animate(seconds:number,ambient:boolean):void;
   setTier(tier:"desktop"|"compact"|"economy"):void;
+  setFlightMotion(strength:number):void;
   setEnabled(enabled:boolean):boolean;
   snapshot():WildlifeSnapshot;
   dispose():void;

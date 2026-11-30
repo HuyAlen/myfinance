@@ -101,6 +101,7 @@ export function createLandscape3D(host, onSelect, onFailure, onInteract = () => 
     world.setCitizenTier(tier);
     world.setTransportTier(tier);
     world.setWildlifeTier(tier);
+    world.setWeatherReactionTier(tier);
     // Three.js recompiles materials after a renderer shadow configuration change.
     world.scene.traverse(obj=>{if(obj.isMesh){for(const m of Array.isArray(obj.material)?obj.material:[obj.material]){if(m)m.needsUpdate=true;}}});
     canvas.setAttribute("data-landscape-render-tier",tier);

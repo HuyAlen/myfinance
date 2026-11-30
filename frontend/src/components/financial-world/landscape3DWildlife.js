@@ -9,7 +9,7 @@ export function makeLandscapeWildlife(parent,{compact=false}={}){
   const bodyCount=counts.bird*2+counts.butterfly+counts.fish+counts.duck*2;
   const wingCount=counts.bird*2+counts.butterfly*2+counts.fish+counts.duck;
   const owned=[],own=object=>{owned.push(object);return object;};
-  let disposed=false,enabled=true,economy=false,moving=false,travel=0,lastTime=0;
+  let disposed=false,enabled=true,economy=false,moving=false,travel=0,lastTime=0,flightMotion=1;
   const dispose=()=>{
     if(disposed)return;disposed=true;
     while(owned.length){
@@ -70,15 +70,20 @@ export function makeLandscapeWildlife(parent,{compact=false}={}){
       moving=active;
       for(const {route,b,w} of actors){
         const p=sampleWildlifePose(route,travel,active);
-        root.position.set(p.x,p.y,p.z);root.rotation.set(0,p.heading,0);root.updateMatrix();
+        const flying=route.kind==="bird"||route.kind==="butterfly";
+        // Attenuate only wing/bob amplitude. Route phase and horizontal speed
+        // stay unchanged, so clearing weather leaves no old motion history.
+        const y=flying?route.y+(p.y-route.y)*flightMotion:p.y;
+        const flap=flying?p.flap*flightMotion:p.flap;
+        root.position.set(p.x,y,p.z);root.rotation.set(0,p.heading,0);root.updateMatrix();
         switch(route.kind){
           case "bird":
             place(bodies,b,0,0,0,.037,.035,.09);
             place(bodies,b+1,0,.021,.077,.029,.028,.034);
-            pair(w,.018,.175,.105,p.flap*.58);break;
+            pair(w,.018,.175,.105,flap*.58);break;
           case "butterfly":
             place(bodies,b,0,0,0,.012,.012,.041);
-            pair(w,.005,.087,.078,.25+p.flap*.60);break;
+            pair(w,.005,.087,.078,.25+flap*.60);break;
           case "fish":
             place(bodies,b,0,0,0,.038,.033,.091);
             place(wings,w,0,.015,-.069,.082,1,.062,Math.PI/2+p.flap*.32);break;
@@ -99,6 +104,12 @@ export function makeLandscapeWildlife(parent,{compact=false}={}){
         if(!enabled||economy)return;
         if(ambient){travel+=dt;if(dt>0||!moving)paint(true);}
         else if(moving)paint(false);
+      },
+      setFlightMotion(strength){
+        if(disposed)return;
+        const next=Number.isFinite(strength)?Math.max(0,Math.min(1,strength)):1;
+        if(next===flightMotion)return;
+        flightMotion=next;if(enabled&&moving&&!economy)paint(true);
       },
       setTier(tier){
         if(disposed)return;

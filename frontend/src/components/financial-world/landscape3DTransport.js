@@ -154,6 +154,13 @@ export function makeLandscapeTransport(parent,river,{compact=false}={}){
         const next=tier==="economy";if(next===economy)return;
         economy=next;if(economy&&moving)paint(false);
       },
+      setWetRoad(wet){
+        if(disposed)return;
+        roadMat.roughness=wet?.37:.95;
+        roadMat.envMapIntensity=wet?1.16:1;
+        roadMat.color.set(wet?"#90979b":"#b3afa3");
+      },
+      roadReactionSnapshot(){return {roughness:roadMat.roughness,reflection:roadMat.envMapIntensity,color:roadMat.color.getHexString()};},
       setNightlight(strength){
         if(disposed)return;
         nightlight=Number.isFinite(strength)?Math.max(0,Math.min(1,strength)):0;

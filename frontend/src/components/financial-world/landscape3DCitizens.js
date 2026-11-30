@@ -8,12 +8,27 @@ const shirts=["#b65d49","#477c95","#d5a44b","#8663a1","#3d8a79","#a85f72","#426b
 const trousers=["#344d5e","#4c5a55","#3d495c","#5b4b52"];
 const faces=["#eac19b","#bd8b66","#f2d0ad","#936342"];
 
+// Eight canopy facets plus eight shaft triangles in one reusable mesh.
+function umbrellaGeometry(){
+  const vertices=[];
+  for(let i=0;i<8;i++){
+    const a=i*Math.PI/4,b=(i+1)*Math.PI/4;
+    vertices.push(0,.54,0,.145*Math.cos(b),.46,.145*Math.sin(b),.145*Math.cos(a),.46,.145*Math.sin(a));
+  }
+  for(let i=0;i<4;i++){
+    const a=i*Math.PI/2,b=(i+1)*Math.PI/2;
+    const x=.008*Math.cos(a),z=.008*Math.sin(a),nx=.008*Math.cos(b),nz=.008*Math.sin(b);
+    vertices.push(x,.25,z,x,.48,z,nx,.48,nz,x,.25,z,nx,.48,nz,nx,.25,nz);
+  }
+  const geo=new THREE.BufferGeometry();geo.setAttribute("position",new THREE.Float32BufferAttribute(vertices,3));geo.computeVertexNormals();return geo;
+}
+
 export function makeLandscapeCitizens(parent,{compact=false}={}){
   const count=compact?CITIZEN_COMPACT_COUNT:CITIZEN_DESKTOP_COUNT;
   const routes=CITIZEN_ROUTES.slice(0,count);
   const owned=[];
   const own=(object)=>{owned.push(object);return object;};
-  let disposed=false,enabled=true,economy=false,seconds=0,walking=false;
+  let disposed=false,enabled=true,economy=false,seconds=0,walking=false,rainGear=false;
   const release=()=>{
     if(disposed)return;disposed=true;
     while(owned.length){
@@ -29,6 +44,12 @@ export function makeLandscapeCitizens(parent,{compact=false}={}){
     const body=own(new THREE.InstancedMesh(block,material,count*5));
     const head=own(new THREE.InstancedMesh(headGeo,material,count));
     const batches=[body,head];
+    const umbrellaGeo=own(umbrellaGeometry());
+    const umbrellaMat=own(new THREE.MeshStandardMaterial({color:"#ffffff",roughness:.72,flatShading:true,side:THREE.DoubleSide}));
+    const umbrellas=own(new THREE.InstancedMesh(umbrellaGeo,umbrellaMat,count));
+    umbrellas.name="landscape-citizen-umbrellas";umbrellas.userData.decorative=true;umbrellas.raycast=()=>{};
+    umbrellas.instanceMatrix.setUsage(THREE.DynamicDrawUsage);umbrellas.frustumCulled=false;
+    umbrellas.castShadow=false;umbrellas.receiveShadow=false;umbrellas.visible=false;parent.add(umbrellas);
     for(const mesh of batches){
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.castShadow=false;mesh.receiveShadow=true;
@@ -47,8 +68,9 @@ export function makeLandscapeCitizens(parent,{compact=false}={}){
       body.setColorAt(base+3,color.set(shirts[i%shirts.length]));
       body.setColorAt(base+4,color.set(shirts[i%shirts.length]));
       head.setColorAt(i,color.set(faces[i%faces.length]));
+      umbrellas.setColorAt(i,color.set(["#d1ad6e","#789db1","#9d86ad","#77998a"][i%4]));
     }
-    body.instanceColor.needsUpdate=true;head.instanceColor.needsUpdate=true;
+    body.instanceColor.needsUpdate=true;head.instanceColor.needsUpdate=true;umbrellas.instanceColor.needsUpdate=true;
     const root=new THREE.Object3D(),part=new THREE.Object3D(),matrix=new THREE.Matrix4();
     const place=(mesh,index,x,y,z,sx,sy,sz,rotation=0)=>{
       part.position.set(x,y,z);part.scale.set(sx,sy,sz);
@@ -58,6 +80,21 @@ export function makeLandscapeCitizens(parent,{compact=false}={}){
     const limb=(index,x,pivotY,length,width,angle)=>{
       const half=length/2;
       place(body,index,x,pivotY-Math.cos(angle)*half,-Math.sin(angle)*half,width,length,width,angle);
+    };
+    const paintUmbrellas=()=>{
+      if(!umbrellas.visible)return;
+      for(let i=0;i<count;i++){
+        const pose=sampleCitizenPose(routes[i],seconds,walking);
+        root.position.set(pose.x,pose.y+pose.bob,pose.z);root.rotation.set(0,pose.heading,0);root.updateMatrix();
+        place(umbrellas,i,.075,0,.018,1,1,1);
+      }
+      umbrellas.instanceMatrix.needsUpdate=true;
+    };
+    const syncRainGear=()=>{
+      const visible=enabled&&rainGear&&!disposed;
+      if(umbrellas.visible===visible)return;
+      umbrellas.visible=visible;
+      if(visible)paintUmbrellas();else{umbrellas.instanceMatrix.array.fill(0);umbrellas.instanceMatrix.needsUpdate=true;}
     };
     const paint=(t,walk)=>{
       seconds=t;walking=walk;
@@ -72,7 +109,9 @@ export function makeLandscapeCitizens(parent,{compact=false}={}){
         place(head,i,0,.362,0,.058,.064,.056);
       }
       body.instanceMatrix.needsUpdate=true;head.instanceMatrix.needsUpdate=true;
+      paintUmbrellas();
     };
+    umbrellas.instanceMatrix.array.fill(0);umbrellas.instanceMatrix.needsUpdate=true;
     paint(0,false);
     return {
       animate(t,ambient){
@@ -88,11 +127,16 @@ export function makeLandscapeCitizens(parent,{compact=false}={}){
         economy=next;
         if(economy&&walking)paint(seconds,false);
       },
+      setRainGear(next){
+        if(disposed||rainGear===Boolean(next))return;
+        rainGear=Boolean(next);syncRainGear();
+      },
+      rainGearSnapshot(){return {visible:umbrellas.visible&&!disposed,count,triangles:count*16,matrices:Array.from(umbrellas.instanceMatrix.array)};},
       setEnabled(next){
         if(disposed||enabled===Boolean(next))return false;
         enabled=Boolean(next);
         for(const mesh of batches)mesh.visible=enabled;
-        return true;
+        syncRainGear();return true;
       },
       snapshot(){
         return {count,batches:2,triangles:count*80,visible:enabled&&!disposed,economy,walking,

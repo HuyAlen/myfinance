@@ -174,7 +174,7 @@ export function FinancialLandscapeView({ state, period, hidden, selected, onSele
   const activeMetric = visibleMetric(active.id);
 
   return (
-    <div data-financial-world="true" data-financial-landscape="true" data-landscape-version="p4" data-landscape-quality="p4.1" data-landscape-interaction="p4.2" data-landscape-weather-version="p5" data-landscape-history-version="p6" data-landscape-mobile-version="p8" data-landscape-audit-version="p9" data-landscape-citizens-version="p10.1" data-landscape-transport-version="p10.2" data-landscape-wildlife-version="p10.3" data-landscape-daylight-version="p10.4" data-landscape-time-mode={historical ? "history" : "live"} className={styles.viewport}>
+    <div data-financial-world="true" data-financial-landscape="true" data-landscape-version="p4" data-landscape-quality="p4.1" data-landscape-interaction="p4.2" data-landscape-weather-version="p5" data-landscape-history-version="p6" data-landscape-mobile-version="p8" data-landscape-audit-version="p9" data-landscape-citizens-version="p10.1" data-landscape-transport-version="p10.2" data-landscape-wildlife-version="p10.3" data-landscape-daylight-version="p10.4" data-landscape-weather-reactions-version="p10.5" data-landscape-time-mode={historical ? "history" : "live"} className={styles.viewport}>
       <header className={styles.viewportHeader + " flex flex-wrap items-center justify-between gap-2 px-1"}>
         <div className="min-w-0">
           <h1 className="flex items-center gap-2 text-lg font-black text-[var(--finance-text)]"><MapIcon size={18} aria-hidden="true" className="text-[var(--finance-primary)]" /> Bức tranh tài chính</h1>
@@ -256,6 +256,7 @@ export function FinancialLandscapeView({ state, period, hidden, selected, onSele
                 <p className="text-xs leading-5 text-[var(--finance-text-secondary)]">Hiện tại: <strong data-landscape-daylight-label="true">{DAYLIGHT_PHASE_LABELS[daylight.phase]}</strong>. Tự động theo giờ trên thiết bị, không theo tháng đang xem và không biểu thị tình trạng tài chính.</p>
                 <div className={styles.daylightModes}>{DAYLIGHT_MODES.map(mode=><button key={mode} type="button" className={buttonClass} aria-pressed={daylightMode===mode} data-landscape-daylight-mode={mode} onClick={()=>onDaylightMode(mode)}>{DAYLIGHT_MODE_LABELS[mode]}</button>)}</div>
               </fieldset>}
+              <p data-landscape-weather-reactions-help="true" className="mt-2 text-xs leading-5 text-[var(--finance-text-secondary)]">Thời tiết phản ứng theo dấu dòng tiền: mưa có vòng gợn trên hồ, đường ẩm và ô che mưa; gió làm cây, cờ và mây lay động; nắng tăng độ phản chiếu mặt nước. Đây là minh họa, không phải dự báo. Khi ẩn số liệu hoặc tắt thời tiết, mọi hiệu ứng theo dòng tiền trở về trung tính.</p>
               {onToggleWeather && <button type="button" aria-label="Thời tiết tài chính" aria-pressed={weatherEnabled} data-landscape-weather-toggle="true" onClick={onToggleWeather} className={buttonClass + " mt-2 inline-flex items-center gap-2"}><CloudSun size={15} aria-hidden="true" />{weatherEnabled ? "Tắt thời tiết" : "Bật thời tiết"}</button>}
               <nav aria-label="Các chức năng tài chính" className="mt-2 flex flex-wrap gap-2">
                 <Link href="/recurring" prefetch={false} className={buttonClass}>Định kỳ</Link>

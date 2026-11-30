@@ -3,6 +3,7 @@ import { filledLandscapeSlots, type LandscapeVisual } from "./financialLandscape
 import type { LandscapeWeather } from "./financialLandscapeWeather";
 import { DAYLIGHT_NOON, getLandscapeDaylightPalette, mixDaylightColor } from "./landscapeDaylight";
 import LandscapeNightSky from "./LandscapeNightSky";
+import { getLandscapeWeatherReaction } from "./landscapeWeatherReactions";
 import { FINANCIAL_WORLD_ZONES, type FinancialWorldZoneId } from "./financialWorldZones";
 import styles from "./FinancialLandscape.module.css";
 
@@ -67,6 +68,7 @@ function InvestmentTile({ x, y, filled }: { x: number; y: number; filled: boolea
 export default function FinancialLandscapeScene({ visual, selected = "overview", weather = "neutral", daylightMinute = DAYLIGHT_NOON }: SceneProps) {
   const id = useId();
   const palette = getLandscapeDaylightPalette(weather,daylightMinute);
+  const reaction = getLandscapeWeatherReaction(weather);
   const river = visual.flow === "negative" ? "#C28C70" : visual.flow === "positive" ? "#5CAFAF" : "#9CB5C1";
   const forest = filledLandscapeSlots(visual.savingShare);
   const garden = filledLandscapeSlots(visual.investmentShare);
@@ -118,6 +120,10 @@ export default function FinancialLandscapeScene({ visual, selected = "overview",
       <ellipse cx="332" cy="237" rx="72" ry="29" fill={`url(#${id}-water)`} />
       <path d="M287 230q22-12 47-11m8 32q16-1 31-7" fill="none" stroke="#EBFAF4" strokeWidth="3" opacity=".85" strokeLinecap="round" />
       <g fill="none" stroke="#F1FCF4" strokeWidth="1.5"><ellipse cx="332" cy="237" rx="26" ry="10" className={styles.waterRipple} /><ellipse cx="332" cy="237" rx="26" ry="10" className={styles.waterRippleDelayed} /></g>
+      {reaction.wet && <g data-landscape-weather-splashes="true" fill="none" stroke="#e8faff" strokeWidth="1.3" opacity=".8">
+        {[[300,232],[340,222],[356,242],[317,251]].map(([x,y],i)=><ellipse key={i} cx={x} cy={y} rx={6+i%2*3} ry={2+i%2}/>) }
+      </g>}
+      {weather==="sunny" && <path data-landscape-water-reflection="true" d="M306 238q17-5 31-4m6 8 13-2" fill="none" stroke="#fff3c8" strokeWidth="2" strokeLinecap="round" opacity={palette.day*.72}/>}
       {/* Lake gauge: height is a share of total assets, not an emergency target. */}
       <g transform="translate(389 218)">
         <rect width="14" height="47" fill="#E8F2EC" stroke="#6F9A9A" strokeWidth="1.2" rx="3" />
