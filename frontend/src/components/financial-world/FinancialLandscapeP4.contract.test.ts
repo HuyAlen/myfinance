@@ -29,7 +29,9 @@ describe("P4 WebGL fallback and lifecycle",()=>{
   it("disposes resources, caps GPU cost and avoids background animation",()=>{
     expect(engine).toContain("cancelAnimationFrame(frame)");
     expect(engine).toContain('document.visibilityState!=="visible"');
-    expect(engine).toContain("compact?50:33");
+    expect(engine).toContain("now-lastFrame>=budget.intervalMs");
+    expect(read("landscapeMobilePolicy.ts")).toContain("intervalMs:50");
+    expect(read("landscapeMobilePolicy.ts")).toContain("intervalMs:33");
     expect(engine).toContain("compact?512:1024");
     expect(engine).toContain("renderer.dispose()");
     expect(engine).toContain("world.dispose()");
@@ -42,6 +44,9 @@ describe("P4 WebGL fallback and lifecycle",()=>{
     expect(page).toContain('aria-label="Phóng to"');
     expect(engine).toContain("if(!e.ctrlKey&&!e.metaKey)return");
     expect(engine).toContain('e.pointerType==="touch"');
+    expect(engine).toContain("if(!touchEnabled||drag");
+    expect(css).toContain("touch-action: pan-y pinch-zoom");
+    expect(css).toContain('.webglHost[data-landscape-touch="true"] canvas { touch-action: none; }');
     expect(css).toContain("touch-action: pan-y");
     expect(engine).toContain("raycaster.intersectObjects");
     expect(engine).toContain(".project(camera)");

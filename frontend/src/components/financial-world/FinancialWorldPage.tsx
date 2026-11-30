@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import Link from "next/link";
-import { ArrowRight, Eye, EyeOff, Map as MapIcon, Pause, Play, RotateCcw, Box, Minus, Plus, ChevronLeft, ChevronRight, Layers, Wallet, PiggyBank, TrendingUp, Waves, House, Link2, Flag, Sun, Cloud, CloudRain, CloudSun } from "lucide-react";
+import { ArrowRight, Eye, EyeOff, Map as MapIcon, Pause, Play, RotateCcw, Box, Minus, Plus, ChevronLeft, ChevronRight, Layers, Wallet, PiggyBank, TrendingUp, Waves, House, Link2, Flag, Sun, Cloud, CloudRain, CloudSun, Hand } from "lucide-react";
 import { useAuth } from "@/src/components/auth/AuthProvider";
 import { useHousehold } from "@/src/components/household/HouseholdProvider";
 import { useDateFilter } from "@/src/components/layout/DateFilterProvider";
@@ -91,6 +91,7 @@ export function FinancialLandscapeView({ state, period, hidden, selected, onSele
   const stageRef = useRef<HTMLDivElement>(null);
   const running = useLandscapeMotion(motionEnabled, stageRef);
   const [prefer3D, setPrefer3D] = useState(true);
+  const [touchEnabled,setTouchEnabled]=useState(false);
   const [webglStatus, setWebglStatus] = useState<WebGLStatus>("loading");
   const [cameraCommand, setCameraCommand] = useState<CameraCommand>({ action: "reset", sequence: 0 });
   const active3D = prefer3D && webglStatus === "ready";
@@ -159,14 +160,14 @@ export function FinancialLandscapeView({ state, period, hidden, selected, onSele
   const activeMetric = visibleMetric(active.id);
 
   return (
-    <div data-financial-world="true" data-financial-landscape="true" data-landscape-version="p4" data-landscape-quality="p4.1" data-landscape-interaction="p4.2" data-landscape-weather-version="p5" data-landscape-history-version="p6" data-landscape-time-mode={historical ? "history" : "live"} className={styles.viewport}>
+    <div data-financial-world="true" data-financial-landscape="true" data-landscape-version="p4" data-landscape-quality="p4.1" data-landscape-interaction="p4.2" data-landscape-weather-version="p5" data-landscape-history-version="p6" data-landscape-mobile-version="p8" data-landscape-time-mode={historical ? "history" : "live"} className={styles.viewport}>
       <header className={styles.viewportHeader + " flex flex-wrap items-center justify-between gap-2 px-1"}>
         <div className="min-w-0">
           <h1 className="flex items-center gap-2 text-lg font-black text-[var(--finance-text)]"><MapIcon size={18} aria-hidden="true" className="text-[var(--finance-primary)]" /> Bức tranh tài chính</h1>
           <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--finance-text-secondary)]">{snapshotText} · Dòng tiền {period}<span className={styles.weatherStatus} aria-live="polite" data-landscape-weather-label="true"><WeatherIcon size={13} aria-hidden="true" />{LANDSCAPE_WEATHER_LABELS[weather]}</span></p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button type="button" data-landscape-renderer-toggle="true" aria-pressed={active3D} onClick={() => { resetTilt(); stopTour(); if (prefer3D && webglStatus !== "failed") setPrefer3D(false); else { setWebglStatus("loading"); setPrefer3D(true); } }} className={buttonClass + " inline-flex items-center gap-2"}><Box size={15} aria-hidden="true" />{active3D ? "3D đang bật" : prefer3D && webglStatus === "loading" ? "Đang tải 3D…" : "Bật 3D"}</button>
+        <div className={styles.viewportTools+" flex flex-wrap items-center gap-2"}>
+          <button type="button" data-landscape-renderer-toggle="true" aria-pressed={active3D} onClick={() => { resetTilt(); stopTour(); setTouchEnabled(false); if (prefer3D && webglStatus !== "failed") setPrefer3D(false); else { setWebglStatus("loading"); setPrefer3D(true); } }} className={buttonClass + " inline-flex items-center gap-2"}><Box size={15} aria-hidden="true" />{active3D ? "3D đang bật" : prefer3D && webglStatus === "loading" ? "Đang tải 3D…" : "Bật 3D"}</button>
           {active3D && <button type="button" data-landscape-tour="true" aria-pressed={tourStep !== null} disabled={!tourAllowed && tourStep === null} title={!tourAllowed && tourStep === null ? "Cần bật chuyển động và tải xong dữ liệu" : undefined} onClick={toggleTour} className={buttonClass + " inline-flex items-center gap-2 disabled:opacity-50"}>{tourStep === null ? <Play size={15} aria-hidden="true" /> : <Pause size={15} aria-hidden="true" />}{tourStep === null ? "Tham quan 3D" : "Dừng tham quan"}</button>}
           {active3D && <button type="button" data-landscape-reset-camera="true" onClick={() => sendCamera("reset")} className={buttonClass + " inline-flex items-center gap-2"}><RotateCcw size={15} aria-hidden="true" /> Góc nhìn gốc</button>}
           <button type="button" aria-label="Chuyển động 3D" aria-pressed={motionEnabled} data-landscape-motion-toggle="true" onClick={() => { resetTilt(); stopTour(); onToggleMotion(); }} className={buttonClass + " inline-flex items-center gap-2"}>{motionEnabled ? <Pause size={15} aria-hidden="true" /> : <Play size={15} aria-hidden="true" />}{motionEnabled ? "Tắt chuyển động" : "Bật chuyển động"}</button>
@@ -181,7 +182,7 @@ export function FinancialLandscapeView({ state, period, hidden, selected, onSele
           <div className={styles.depthPlane}>
           <div className={styles.artFrame}>
             <FinancialLandscapeScene visual={visual} selected={selected} weather={weather} />
-            {prefer3D && webglStatus !== "failed" && <FinancialLandscapeWebGL visual={visual} weather={weather} selected={selected} running={running} ready={active3D} command={cameraCommand} onStatus={setWebglStatus} onSelect={onSelect} onInteract={stopTour} />}
+            {prefer3D && webglStatus !== "failed" && <FinancialLandscapeWebGL visual={visual} weather={weather} selected={selected} running={running} ready={active3D} command={cameraCommand} touchEnabled={touchEnabled&&active3D} onStatus={setWebglStatus} onSelect={onSelect} onInteract={stopTour} />}
           </div>
           <div role="group" aria-label="Chỉ số tài chính" className={styles.labels}>
             {FINANCIAL_WORLD_ZONES.map((zone) => {
@@ -207,7 +208,9 @@ export function FinancialLandscapeView({ state, period, hidden, selected, onSele
           <button type="button" aria-label="Xoay phải" onClick={() => sendCamera("right")} className={buttonClass}><ChevronRight size={17} aria-hidden="true" /></button>
           <button type="button" aria-label="Thu nhỏ" onClick={() => sendCamera("out")} className={buttonClass}><Minus size={17} aria-hidden="true" /></button>
           <button type="button" aria-label="Phóng to" onClick={() => sendCamera("in")} className={buttonClass}><Plus size={17} aria-hidden="true" /></button>
-          <span className={styles.cameraHint}>Kéo để xoay · Ctrl + cuộn để zoom</span>
+          <button type="button" data-landscape-touch-toggle="true" aria-label="Điều khiển bằng cảm ứng" aria-pressed={touchEnabled} onClick={()=>{stopTour();setTouchEnabled(value=>!value);}} className={buttonClass+" "+styles.touchControl}><Hand size={17} aria-hidden="true"/><span>{touchEnabled?"Trở về cuộn trang":"Điều khiển cảm ứng"}</span></button>
+          <span className={styles.cameraHint}>Kéo để xoay · Ctrl + cuộn để phóng to</span>
+          <span className={styles.touchHint}>{touchEnabled?"Kéo một ngón để xoay, chụm hai ngón để phóng to. Tắt điều khiển để cuộn qua cảnh.":"Cuộn trang bình thường. Bật điều khiển để xoay và chụm ngón tay."}</span>
         </div>}
         </div>
         </div>
@@ -227,6 +230,7 @@ export function FinancialLandscapeView({ state, period, hidden, selected, onSele
               <p className="text-xs leading-5 text-[var(--finance-text-secondary)]">Mực thước hồ, 10 vị trí cây và 10 ô đầu tư biểu diễn tỷ trọng trên tổng tài sản (cây/ô làm tròn theo từng 10%). Sông xanh: dòng tiền dương; cam: âm; trung tính: bằng 0 hoặc chưa có dữ liệu. Đèn: ngân sách vượt mức. Núi và địa hình chỉ minh họa. {active3D ? " Chọn vật thể bằng chuột hoặc nhãn để xem chi tiết." : " Di chuột trên máy tính để nghiêng nhẹ cảnh quan."} Chuyển động tự dừng khi khuất màn hình hoặc thiết bị yêu cầu giảm chuyển động.</p>
               <p className="mt-2 text-xs leading-5 text-[var(--finance-text-secondary)]">Thời tiết chỉ minh họa dấu của dòng tiền hoạt động ròng trong kỳ: nắng khi dương, có mây khi bằng 0, mưa nhẹ khi âm. Không phải điểm sức khỏe tài chính hoặc dự báo. Khi ẩn số liệu, chưa có dữ liệu hoặc tắt hiệu ứng, cảnh quan dùng thời tiết trung tính.</p>
               <p className="mt-2 text-xs leading-5 text-[var(--finance-text-secondary)]">Lịch sử sử dụng bản ghi số dư đã lưu. Thời điểm ghi nhận hiển thị theo giờ Việt Nam. Không phải số dư cuối tháng nếu chưa có lần chụp cuối tháng. Dòng tiền và ngân sách tính lại từ sổ hiện có của tháng đó. Ví & tài khoản là tổng ví, không phải thanh khoản; tiến độ mục tiêu, quỹ dự phòng và thanh khoản lịch sử chưa được lưu. Tháng chưa có bản ghi không sử dụng số dư hiện tại thay thế. Khi mở chức năng khác, số dư có thể là hiện tại. Quý/năm/khoảng tùy chỉnh vẫn hiển thị tài sản hiện tại và dòng tiền kỳ chọn.</p>
+              <p className="mt-2 text-xs leading-5 text-[var(--finance-text-secondary)]">Thiết bị có màn hình nhỏ hoặc cảm ứng dùng đồ họa gọn. Khi tải vẽ kéo dài, độ phân giải và đổ bóng giảm tự động. Sau 8 giây không thao tác, chuyển động nền dừng cho đến khi bạn điều khiển cảnh hoặc tham quan. Nếu 3D gặp lỗi, bức tranh 2.5D vẫn giữ nguyên số liệu. Có thể bật lại 3D bằng nút ở đầu trang.</p>
               {onToggleWeather && <button type="button" aria-label="Thời tiết tài chính" aria-pressed={weatherEnabled} data-landscape-weather-toggle="true" onClick={onToggleWeather} className={buttonClass + " mt-2 inline-flex items-center gap-2"}><CloudSun size={15} aria-hidden="true" />{weatherEnabled ? "Tắt thời tiết" : "Bật thời tiết"}</button>}
               <nav aria-label="Các chức năng tài chính" className="mt-2 flex flex-wrap gap-2">
                 <Link href="/recurring" prefetch={false} className={buttonClass}>Định kỳ</Link>
