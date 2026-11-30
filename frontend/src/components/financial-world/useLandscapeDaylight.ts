@@ -11,7 +11,7 @@ const noon=()=>DAYLIGHT_NOON;
 const noSubscription=()=>()=>{};
 
 /** One minute-boundary notification only in auto mode and visible tabs.
- * No extra animation loop, no GPU wake loop, no geolocation or persisted data.
+ * No extra animation loop, GPU wake loop, location access, or persisted data.
  * Visibility/focus also refresh after clock or time-zone changes. */
 export function subscribeLandscapeMinute(notify:()=>void){
   let timer:ReturnType<typeof setTimeout>|undefined;
