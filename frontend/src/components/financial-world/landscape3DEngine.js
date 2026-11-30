@@ -99,6 +99,7 @@ export function createLandscape3D(host, onSelect, onFailure, onInteract = () => 
     renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,budget.pixelRatio));
     renderer.shadowMap.enabled=budget.shadows;
     world.setCitizenTier(tier);
+    world.setTransportTier(tier);
     // Three.js recompiles materials after a renderer shadow configuration change.
     world.scene.traverse(obj=>{if(obj.isMesh){for(const m of Array.isArray(obj.material)?obj.material:[obj.material]){if(m)m.needsUpdate=true;}}});
     canvas.setAttribute("data-landscape-render-tier",tier);
@@ -279,6 +280,10 @@ export function createLandscape3D(host, onSelect, onFailure, onInteract = () => 
     setCitizensEnabled(enabled){
       if(disposed||failed)return;
       if(world.setCitizensEnabled(enabled))draw();
+    },
+    setTransportEnabled(enabled){
+      if(disposed||failed)return;
+      if(world.setTransportEnabled(enabled))draw();
     },
     command(action,zone){
       if(disposed||failed)return;
