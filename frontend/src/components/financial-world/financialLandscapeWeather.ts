@@ -8,11 +8,12 @@ export function getFinancialWeather(netCashFlow: number | null, hidden: boolean,
   return netCashFlow > 0 ? "sunny" : netCashFlow < 0 ? "rain" : "cloudy";
 }
 
+/** Describe the financial signal independently of the local daylight phase. */
 export const LANDSCAPE_WEATHER_LABELS: Record<LandscapeWeather, string> = {
   neutral: "Thời tiết trung tính",
-  sunny: "Nắng · Dòng tiền dương",
-  cloudy: "Có mây · Dòng tiền bằng 0",
-  rain: "Mưa nhẹ · Dòng tiền âm",
+  sunny: "Dòng tiền dương",
+  cloudy: "Dòng tiền bằng 0",
+  rain: "Dòng tiền âm",
 };
 
 /** Fixed, bounded palettes. Only a categorical weather state is passed to

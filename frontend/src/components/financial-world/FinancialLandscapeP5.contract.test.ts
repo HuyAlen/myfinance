@@ -24,7 +24,7 @@ describe("P5 presentation contracts",()=>{
     const html=view({kind:"ready",data});
     expect(html).toContain('data-landscape-weather-version="p5"');
     expect(html).toContain('data-landscape-weather="rain"');
-    expect(html).toContain("Mưa nhẹ · Dòng tiền âm");
+    expect(html).toContain("Ban ngày · Dòng tiền âm");
     expect(html).toContain('data-landscape-weather-rain="true"');
     expect(html.match(/data-financial-world-zone="/g)).toHaveLength(8);
     expect(html).toContain('data-landscape-renderer="svg"');
@@ -37,7 +37,7 @@ describe("P5 presentation contracts",()=>{
       expect(html).toContain('data-landscape-weather="neutral"');
       expect(html).toContain("Thời tiết trung tính");
       expect(html).not.toContain('data-landscape-weather-rain="true"');
-      expect(html).not.toContain("Mưa nhẹ · Dòng tiền âm");
+      expect(html).not.toContain("Dòng tiền âm");
     }
   });
   it("provides all four palettes on the SVG fallback without an extra animation loop",()=>{

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import Link from "next/link";
-import { ArrowRight, Eye, EyeOff, Map as MapIcon, Pause, Play, RotateCcw, Box, Minus, Plus, ChevronLeft, ChevronRight, Layers, Wallet, PiggyBank, TrendingUp, Waves, House, Link2, Flag, Sun, Cloud, CloudRain, CloudSun, Hand, Users, Car, Bird, Settings2, Compass } from "lucide-react";
+import { ArrowRight, Eye, EyeOff, Map as MapIcon, Pause, Play, RotateCcw, Box, Minus, Plus, ChevronLeft, ChevronRight, Layers, Wallet, PiggyBank, TrendingUp, Waves, House, Link2, Flag, Sun, Moon, Sunrise, Sunset, CloudSun, Hand, Users, Car, Bird, Settings2, Compass } from "lucide-react";
 import { useAuth } from "@/src/components/auth/AuthProvider";
 import { useHousehold } from "@/src/components/household/HouseholdProvider";
 import { useDateFilter } from "@/src/components/layout/DateFilterProvider";
@@ -72,7 +72,7 @@ function getHistoricalMetrics(history: HistoricalLandscape, id: FinancialWorldZo
   }
 }
 
-const weatherIcons = { neutral: CloudSun, sunny: Sun, cloudy: Cloud, rain: CloudRain };
+const daylightIcons = { dawn: Sunrise, day: Sun, dusk: Sunset, night: Moon };
 
 const regionIcons = { overview: Layers, wallets: Wallet, savings: PiggyBank, investments: TrendingUp, cashflow: Waves, budgets: House, debts: Link2, goals: Flag };
 
@@ -166,8 +166,8 @@ export function FinancialLandscapeView({ state, period, hidden, selected, onSele
   const visual = historical ? getHistoricalLandscapeVisual(history,hidden) : getLandscapeVisual(data, hidden);
   const weather = historical ? getFinancialWeather(history?.flow?.operatingNetCashFlow ?? null, hidden, weatherEnabled) : getFinancialWeather(data?.flow.operatingNetCashFlow ?? null, hidden, weatherEnabled);
   const snapshotText = !historical ? "Tài sản hiện tại" : futureMonth ? "Tháng chưa đến" : hidden ? "Lịch sử · Đã ẩn số liệu" : history?.snapshot ? "Ghi nhận lúc "+new Intl.DateTimeFormat("vi-VN",{dateStyle:"short",timeStyle:"short",timeZone:"Asia/Ho_Chi_Minh"}).format(new Date(history.snapshot.capturedAt)) : history ? "Chưa có bản ghi tháng này" : "Lịch sử theo tháng";
-  const WeatherIcon = weatherIcons[weather];
   const daylight=getLandscapeDaylight(daylightMinute);
+  const DaylightIcon = daylightIcons[daylight.phase];
   const shares = { wallets: visual.liquidShare, savings: visual.savingShare, investments: visual.investmentShare };
   const visibleMetric = (id: FinancialWorldZoneId): Metric => {
     if (hidden) return { value: "••••••", sub: "Đã ẩn số liệu" };
@@ -197,7 +197,7 @@ export function FinancialLandscapeView({ state, period, hidden, selected, onSele
             </div>
           </details>
         </div>
-        <p className={styles.sceneStatus + " flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--finance-text-secondary)]"}>{snapshotText} · Dòng tiền {period}<span className={styles.weatherStatus} aria-live="polite" data-landscape-weather-label="true"><WeatherIcon size={13} aria-hidden="true" />{LANDSCAPE_WEATHER_LABELS[weather]}</span></p>
+        <p className={styles.sceneStatus + " flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--finance-text-secondary)]"}>{snapshotText} · Dòng tiền {period}<span className={styles.weatherStatus} aria-live="polite" data-landscape-weather-label="true"><DaylightIcon size={13} aria-hidden="true" />{DAYLIGHT_PHASE_LABELS[daylight.phase]} · {LANDSCAPE_WEATHER_LABELS[weather]}</span></p>
       </header>
       {(state.kind === "loading" || state.kind === "error") && <p role="status" className="rounded-xl border border-[var(--finance-border)] bg-[var(--finance-surface)] p-3 text-sm text-[var(--finance-text-secondary)]">{state.kind === "error" ? "Chưa tải được bức tranh tài chính. Kiểm tra kết nối và chọn Làm mới." : "Đang tải dữ liệu tài chính…"}</p>}
       <section aria-label="Bức tranh tài chính 3D" aria-busy={state.kind === "loading"} className={styles.frame + " rounded-3xl border border-[var(--finance-border)] bg-[var(--finance-surface-soft)] p-2 sm:p-3"}>
@@ -262,7 +262,7 @@ export function FinancialLandscapeView({ state, period, hidden, selected, onSele
                 <p className="mt-2 text-xs leading-5 text-[var(--finance-text-secondary)]">Tự động theo thiết bị. Chất lượng cao vẫn giới hạn trên thiết bị gọn; Cân bằng giảm độ phân giải và dừng chuyển động khi không thao tác; Tiết kiệm giữ cảnh tĩnh, vẫn xem số liệu và điều khiển camera. Nếu tự giảm chất lượng do quá tải, giới hạn được giữ đến khi bật lại 3D.</p>
               </fieldset>}
               <p className="text-xs leading-5 text-[var(--finance-text-secondary)]">Mực thước hồ, 10 vị trí cây và 10 ô đầu tư biểu diễn tỷ trọng trên tổng tài sản (cây/ô làm tròn theo từng 10%). Sông xanh: dòng tiền dương; cam: âm; trung tính: bằng 0 hoặc chưa có dữ liệu. Đèn: ngân sách vượt mức. Núi và địa hình chỉ minh họa. {active3D ? " Chọn vật thể bằng chuột hoặc nhãn để xem chi tiết." : " Di chuột trên máy tính để nghiêng nhẹ cảnh quan."} Chuyển động tự dừng khi khuất màn hình hoặc thiết bị yêu cầu giảm chuyển động.</p>
-              <p className="mt-2 text-xs leading-5 text-[var(--finance-text-secondary)]">Thời tiết chỉ minh họa dấu của dòng tiền hoạt động ròng trong kỳ: nắng khi dương, có mây khi bằng 0, mưa nhẹ khi âm. Không phải điểm sức khỏe tài chính hoặc dự báo. Khi ẩn số liệu, chưa có dữ liệu hoặc tắt hiệu ứng, cảnh quan dùng thời tiết trung tính.</p>
+              <p className="mt-2 text-xs leading-5 text-[var(--finance-text-secondary)]">Thời tiết chỉ minh họa dấu của dòng tiền hoạt động ròng trong kỳ: trời quang (nắng ban ngày, trăng và sao ban đêm) khi dương, có mây khi bằng 0, mưa nhẹ khi âm. Ánh sáng ngày/đêm độc lập với dòng tiền. Không phải điểm sức khỏe tài chính hoặc dự báo. Khi ẩn số liệu, chưa có dữ liệu hoặc tắt hiệu ứng, cảnh quan dùng thời tiết trung tính.</p>
               <p className="mt-2 text-xs leading-5 text-[var(--finance-text-secondary)]">Lịch sử sử dụng bản ghi số dư đã lưu. Thời điểm ghi nhận hiển thị theo giờ Việt Nam. Không phải số dư cuối tháng nếu chưa có lần chụp cuối tháng. Dòng tiền và ngân sách tính lại từ sổ hiện có của tháng đó. Ví & tài khoản là tổng ví, không phải thanh khoản; tiến độ mục tiêu, quỹ dự phòng và thanh khoản lịch sử chưa được lưu. Tháng chưa có bản ghi không sử dụng số dư hiện tại thay thế. Khi mở chức năng khác, số dư có thể là hiện tại. Quý/năm/khoảng tùy chỉnh vẫn hiển thị tài sản hiện tại và dòng tiền kỳ chọn.</p>
               <p className="mt-2 text-xs leading-5 text-[var(--finance-text-secondary)]">Thiết bị có màn hình nhỏ hoặc cảm ứng dùng đồ họa gọn. Khi tải vẽ kéo dài, độ phân giải và đổ bóng giảm tự động. Sau 8 giây không thao tác, chuyển động nền dừng cho đến khi bạn điều khiển cảnh hoặc tham quan. Nếu 3D gặp lỗi, bức tranh 2.5D vẫn giữ nguyên số liệu. Có thể bật lại 3D bằng nút ở đầu trang.</p>
               <fieldset className={styles.effectPanel} data-landscape-effects-panel="true">
@@ -274,7 +274,7 @@ export function FinancialLandscapeView({ state, period, hidden, selected, onSele
                   {onToggleWeather && <button type="button" aria-label="Thời tiết tài chính" aria-pressed={weatherEnabled} data-landscape-weather-toggle="true" onClick={onToggleWeather} className={buttonClass + " inline-flex items-center justify-center gap-2"}><CloudSun size={15} aria-hidden="true" />{weatherEnabled ? "Tắt thời tiết" : "Bật thời tiết"}</button>}
                 </div>
                 <p className="mt-2 text-xs leading-5 text-[var(--finance-text-secondary)]">Nhân vật, phương tiện và động vật là chi tiết trang trí: số lượng không biểu thị giao dịch, tài sản và không biểu thị sức khỏe tài chính. 2.5D không có các nhân vật này. Tắt phương tiện không ẩn đường đi.</p>
-              <p data-landscape-weather-reactions-help="true" className="mt-2 text-xs leading-5 text-[var(--finance-text-secondary)]">Thời tiết phản ứng theo dấu dòng tiền: mưa có vòng gợn trên hồ, đường ẩm và ô che mưa; gió làm cây, cờ và mây lay động; nắng tăng độ phản chiếu mặt nước. Đây là minh họa, không phải dự báo. Khi ẩn số liệu hoặc tắt thời tiết, mọi hiệu ứng theo dòng tiền trở về trung tính.</p>
+              <p data-landscape-weather-reactions-help="true" className="mt-2 text-xs leading-5 text-[var(--finance-text-secondary)]">Thời tiết phản ứng theo dấu dòng tiền: mưa có vòng gợn trên hồ, đường ẩm và ô che mưa; gió làm cây, cờ và mây lay động; trời quang tăng độ phản chiếu mặt nước. Đây là minh họa, không phải dự báo. Khi ẩn số liệu hoặc tắt thời tiết, mọi hiệu ứng theo dòng tiền trở về trung tính.</p>
               </fieldset>
               {onDaylightMode && <fieldset className={styles.daylightControls} data-landscape-daylight-controls="true">
                 <legend className="text-xs font-semibold">Ánh sáng trong ngày</legend>
