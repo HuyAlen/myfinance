@@ -28,7 +28,7 @@ export function makeLandscapeCitizens(parent,{compact=false}={}){
   const routes=CITIZEN_ROUTES.slice(0,count);
   const owned=[];
   const own=(object)=>{owned.push(object);return object;};
-  let disposed=false,enabled=true,economy=false,seconds=0,walking=false,rainGear=false;
+  let disposed=false,enabled=true,economy=false,seconds=0,walking=false,rainGear=false,lastTime=0;
   const release=()=>{
     if(disposed)return;disposed=true;
     while(owned.length){
@@ -107,17 +107,21 @@ export function makeLandscapeCitizens(parent,{compact=false}={}){
         limb(base+3,-.075,.30,.135,.032,-pose.swing*.72);
         limb(base+4,.075,.30,.135,.032,pose.swing*.72);
         place(head,i,0,.362,0,.058,.064,.056);
+        if(umbrellas.visible)place(umbrellas,i,.075,0,.018,1,1,1);
       }
       body.instanceMatrix.needsUpdate=true;head.instanceMatrix.needsUpdate=true;
-      paintUmbrellas();
+      if(umbrellas.visible)umbrellas.instanceMatrix.needsUpdate=true;
     };
     umbrellas.instanceMatrix.array.fill(0);umbrellas.instanceMatrix.needsUpdate=true;
     paint(0,false);
     return {
       animate(t,ambient){
+        if(disposed)return;
+        const now=Number.isFinite(t)&&t>=0?t:lastTime;
+        const dt=Math.max(0,Math.min(.12,now-lastTime));lastTime=now;
         if(disposed||!enabled||economy)return;
-        if(ambient&&Number.isFinite(t)&&t>=0){
-          if(t!==seconds||!walking)paint(t,true);
+        if(ambient){
+          if(dt>0||!walking)paint(seconds+dt,true);
         }else if(walking){paint(seconds,false);}
       },
       setTier(tier){
@@ -134,7 +138,7 @@ export function makeLandscapeCitizens(parent,{compact=false}={}){
       rainGearSnapshot(){return {visible:umbrellas.visible&&!disposed,count,triangles:count*16,matrices:Array.from(umbrellas.instanceMatrix.array)};},
       setEnabled(next){
         if(disposed||enabled===Boolean(next))return false;
-        enabled=Boolean(next);
+        enabled=Boolean(next);if(!enabled&&walking)paint(seconds,false);
         for(const mesh of batches)mesh.visible=enabled;
         syncRainGear();return true;
       },

@@ -3,7 +3,7 @@ import { makeLandscapeDiorama, REGION_POINTS } from "./landscape3DGeometry";
 import { makeLandscapeEnvironment } from "./landscape3DDetail";
 import { INITIAL_CAMERA_POSE, CAMERA_TRANSITION_SECONDS, clampOrbit, changeLandscapePose, focusLandscapePose, interpolateLandscapePose } from "./landscape3DCamera";
 import { FINANCIAL_WORLD_ZONES } from "./financialWorldZones";
-import { COMPACT_IDLE_MS, isCompactLandscape, landscapeRenderBudget, sampleLandscapePressure, shouldRenderLandscapeFrame } from "./landscapeMobilePolicy";
+import { COMPACT_IDLE_MS, isCompactLandscape, landscapeRenderBudget, sampleLandscapePressure, shouldRenderLandscapeFrame, resolveLandscapeQuality, canAnimateLandscapeTier, LANDSCAPE_QUALITY_MODES } from "./landscapeMobilePolicy";
 import { applyLandscapeTouch, emptyLandscapeTouch } from "./landscapeTouch";
 import { sameLandscapeVisual } from "./financialLandscapeVisual";
 
@@ -13,7 +13,8 @@ const NS="http://www.w3.org/2000/svg";
 // This module is loaded only by the mounted financial-landscape renderer.
 export function createLandscape3D(host, onSelect, onFailure, onInteract = () => {}) {
   const compact=isCompactLandscape(window.matchMedia("(any-pointer: coarse)").matches,host.clientWidth,navigator.deviceMemory);
-  let tier=compact?"compact":"desktop",budget=landscapeRenderBudget(tier),slowFrames=0;
+  let qualityMode="auto",pressureLimited=false;
+  let tier=resolveLandscapeQuality(qualityMode,compact,pressureLimited),budget=landscapeRenderBudget(tier),slowFrames=0;
   let activeUntil=0,manualDirty=false,warmupFrames=3;
   let touchEnabled=false,touch=emptyLandscapeTouch();
   const cleanup=[];
@@ -46,6 +47,7 @@ export function createLandscape3D(host, onSelect, onFailure, onInteract = () => 
   const projection=new THREE.Vector3();
   let pose=changeLandscapePose(INITIAL_CAMERA_POSE,"reset"),transition=null,selectedRegion="overview";
   let lastVisual=neutral,lastWeather="neutral";
+  let lastCameraPose=null,lastLeaderRegion=null,projectionDirty=true,lastWidth=0,lastHeight=0;
   let running=false,frame=0,disposed=false,failed=false,lastFrame=0,elapsed=0,drag=null;
   const leaders=document.createElementNS(NS,"svg");
   leaders.setAttribute("viewBox","0 0 1000 520");
@@ -90,11 +92,20 @@ export function createLandscape3D(host, onSelect, onFailure, onInteract = () => 
   const draw=()=>{
     if(disposed||failed||document.visibilityState!=="visible")return null;
     const start=performance.now();
-    try{updateCamera();renderer.render(world.scene,camera);updateLeaders();return performance.now()-start;}catch{fail();return null;}
+    try{
+      const cameraChanged=projectionDirty||lastCameraPose!==pose;
+      if(cameraChanged){updateCamera();lastCameraPose=pose;projectionDirty=false;}
+      renderer.render(world.scene,camera);
+      // Scene animation cannot move the fixed landmark anchors. Only camera,
+      // aspect or selection changes need DOM projection/attribute writes.
+      if(cameraChanged||lastLeaderRegion!==selectedRegion){updateLeaders();lastLeaderRegion=selectedRegion;}
+      return performance.now()-start;
+    }catch{fail();return null;}
   };
   const applyTier=(next)=>{
     if(next===tier)return;
     try {
+    const previousShadows=budget.shadows;
     tier=next;budget=landscapeRenderBudget(tier);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,budget.pixelRatio));
     renderer.shadowMap.enabled=budget.shadows;
@@ -102,8 +113,16 @@ export function createLandscape3D(host, onSelect, onFailure, onInteract = () => 
     world.setTransportTier(tier);
     world.setWildlifeTier(tier);
     world.setWeatherReactionTier(tier);
-    // Three.js recompiles materials after a renderer shadow configuration change.
-    world.scene.traverse(obj=>{if(obj.isMesh){for(const m of Array.isArray(obj.material)?obj.material:[obj.material]){if(m)m.needsUpdate=true;}}});
+    // Shared materials are invalidated once, only when shadow configuration changes.
+    if(previousShadows!==budget.shadows){
+      const materials=new Set();
+      world.scene.traverse(obj=>{if(obj.isMesh){for(const m of Array.isArray(obj.material)?obj.material:[obj.material]){if(m)materials.add(m);}}});
+      for(const material of materials)material.needsUpdate=true;
+    }
+    if(!canAnimateLandscapeTier(tier)){
+      if(transition){pose=transition.to;transition=null;}
+      world.animate(elapsed,false);
+    }
     canvas.setAttribute("data-landscape-render-tier",tier);
     // setPixelRatio reallocates the backing canvas. Repaint immediately,
     // including when this downgrade happens on the last active frame.
@@ -113,7 +132,8 @@ export function createLandscape3D(host, onSelect, onFailure, onInteract = () => 
   const resize=()=>{
     if(disposed||failed)return;
     const w=host.clientWidth,h=host.clientHeight;
-    if(w<2||h<2)return;
+    if(w<2||h<2||(w===lastWidth&&h===lastHeight))return;
+    lastWidth=w;lastHeight=h;projectionDirty=true;
     camera.aspect=w/h;
     // Keep the entire island in frame at narrower aspect ratios.
     camera.fov=w/h<1.5?48:39;camera.updateProjectionMatrix();
@@ -122,6 +142,7 @@ export function createLandscape3D(host, onSelect, onFailure, onInteract = () => 
   // Reuse the existing visibility-gated animation loop; no second RAF chain.
   const transitionTo=(next)=>{
     if(disposed||failed)return;
+    if(!canAnimateLandscapeTier(tier)){pose=next;transition=null;draw();return;}
     if(!running||document.visibilityState!=="visible"){
       pose=next;transition=null;draw();return;
     }
@@ -136,29 +157,29 @@ export function createLandscape3D(host, onSelect, onFailure, onInteract = () => 
   };
   const stopCamera=()=>{transition=null;onInteract();};
   const wantsFrame=(now)=>shouldRenderLandscapeFrame({
-    disposed,failed,visible:document.visibilityState==="visible",running,compact,now,activeUntil,transitioning:transition!==null,dirty:manualDirty,
+    disposed,failed,visible:document.visibilityState==="visible",running:running&&canAnimateLandscapeTier(tier),compact:tier!=="desktop",now,activeUntil,transitioning:transition!==null,dirty:manualDirty,
   });
   // A single scheduled frame owner for ambient animation, transitions and
   // coalesced touch paints. Idle compact scenes schedule no frames at all.
   const schedule=()=>{if(!frame&&wantsFrame(performance.now()))frame=requestAnimationFrame(tick);};
-  const wake=()=>{if(compact)activeUntil=performance.now()+COMPACT_IDLE_MS;schedule();};
+  const wake=()=>{if(tier!=="desktop")activeUntil=performance.now()+COMPACT_IDLE_MS;schedule();};
   const queueTouchPaint=()=>{manualDirty=true;wake();};
   const tick=(now)=>{
     frame=0;
     if(!wantsFrame(now)){lastFrame=0;return;}
-    const animated=running&&(!compact||transition!==null||now<activeUntil);
+    const animated=running&&canAnimateLandscapeTier(tier)&&(tier==="desktop"||transition!==null||now<activeUntil);
     if(!lastFrame||now-lastFrame>=budget.intervalMs){
       const gap=lastFrame?now-lastFrame:0;
       const dt=lastFrame?Math.min(.08,gap/1000):0;
       if(animated){elapsed+=dt;advanceCamera(dt);world.animate(elapsed,true);}
       manualDirty=false;
       const submit=draw();
-      if(animated&&compact&&gap>0&&submit!==null&&!failed){
+      if(animated&&tier==="compact"&&gap>0&&submit!==null&&!failed){
         if(warmupFrames>0)warmupFrames--;
         else {
           const sampled=sampleLandscapePressure(tier,slowFrames,gap,submit);
           slowFrames=sampled.streak;
-          if(sampled.tier!==tier)applyTier(sampled.tier);
+          if(sampled.tier!==tier){pressureLimited=true;applyTier(sampled.tier);}
         }
       }
       lastFrame=now;
@@ -278,6 +299,15 @@ export function createLandscape3D(host, onSelect, onFailure, onInteract = () => 
       world.update(visual,selected,weather);draw();
     },
     setRunning,
+    setQuality(mode){
+      if(disposed||failed||!LANDSCAPE_QUALITY_MODES.includes(mode)||mode===qualityMode)return;
+      qualityMode=mode;
+      const next=resolveLandscapeQuality(mode,compact,pressureLimited);
+      if(next===tier)return;
+      cancel();lastFrame=0;slowFrames=0;warmupFrames=3;
+      applyTier(next);
+      if(running||manualDirty)wake();
+    },
     setTouchEnabled,
     setCitizensEnabled(enabled){
       if(disposed||failed)return;

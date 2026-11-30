@@ -31,6 +31,7 @@ export function makeLandscapeDiorama({ compact = false } = {}) {
   scene.add(island);
   const ownedGeometries = new Set();
   const ownedMaterials = new Set();
+  const ownedInstances = new Set();
   const zoneMeshes = [];
   const mats = {
     meadow: material("#ffffff", { vertexColors: true }), alpine: material("#ffffff", { vertexColors: true, flatShading: true }),
@@ -86,7 +87,7 @@ export function makeLandscapeDiorama({ compact = false } = {}) {
   const soil=make(landGeo,mats.soil,0,-.58,0,1,.98,.52);soil.rotation.x=-Math.PI/2;
   make(makeMeadow(outline,compact),mats.meadow,0,0,0);
   // Cliff facets use deterministic variation, no randomness/historical inference.
-  const cliffCount=compact?4:8;
+  const cliffCount=compact?4:8,cliffGroups=new Map();
   outline.forEach(([x,z],i)=>{
     const next=outline[(i+1)%outline.length];
     for(let j=0;j<cliffCount;j++){
@@ -94,10 +95,23 @@ export function makeLandscapeDiorama({ compact = false } = {}) {
       const px=x+(next[0]-x)*t,pz=z+(next[1]-z)*t;
       // Keep the front river outlet free of rocks.
       if(Math.abs(px-.2)<.65&&pz>4.1)continue;
-      const rock=make(jagged,i%3?mats.cliffStone:mats.rock,px,-.74-n*.14,pz,.29+n*.22,.52+n*.34,.32+n*.16);
-      rock.rotation.set(n*.18,j*.6,(n-.5)*.46);
+      const mat=i%3?mats.cliffStone:mats.rock;
+      if(!cliffGroups.has(mat))cliffGroups.set(mat,[]);
+      cliffGroups.get(mat).push([px,-.74-n*.14,pz,.29+n*.22,.52+n*.34,.32+n*.16,n*.18,j*.6,(n-.5)*.46]);
     }
   });
+  // Exactly the original rock transforms and materials, batched per material.
+  let cliffInstances=0;
+  for(const [mat,positions] of cliffGroups){
+    const batch=new THREE.InstancedMesh(jagged,mat,positions.length);ownedInstances.add(batch);
+    const dummy=new THREE.Object3D();
+    positions.forEach(([x,y,z,sx,sy,sz,rx,ry,rz],i)=>{
+      dummy.position.set(x,y,z);dummy.scale.set(sx,sy,sz);dummy.rotation.set(rx,ry,rz);dummy.updateMatrix();batch.setMatrixAt(i,dummy.matrix);
+    });
+    batch.name="landscape-static-cliff";batch.userData.decorative=true;batch.raycast=()=>{};
+    batch.castShadow=true;batch.receiveShadow=true;batch.instanceMatrix.needsUpdate=true;batch.computeBoundingSphere();island.add(batch);
+    cliffInstances+=positions.length;
+  }
   // Ridged alpine geometry; height is decorative, never a wealth score.
   let mountainTriangles=0;
   const peak=(x,z,r,h,seed)=>{
@@ -155,7 +169,7 @@ export function makeLandscapeDiorama({ compact = false } = {}) {
   const glints=Array.from({length:9},(_,i)=>{
     const glint=box(mats.foam,0,.19,0,.045,.012,.24);
     glint.castShadow=false;glint.receiveShadow=false;
-    glint.userData.phase=i/9;
+    glint.name="landscape-flow-glint";glint.userData.phase=i/9;
     return glint;
   });
   // Ten fixed tree and plot slots. Tint is the only quantity encoding.
@@ -233,13 +247,14 @@ export function makeLandscapeDiorama({ compact = false } = {}) {
   // Decorative groundcover is instanced and fixed across all finance states.
   let detailInstances=0;
   const instanceBatch=(m,positions)=>{
-    const batch=new THREE.InstancedMesh(jagged,m,positions.length);
+    const batch=new THREE.InstancedMesh(jagged,m,positions.length);ownedInstances.add(batch);
+    batch.name="landscape-static-detail";batch.userData.decorative=true;batch.raycast=()=>{};
     const dummy=new THREE.Object3D();
     positions.forEach(([x,y,z,sx,sy,sz,a],i)=>{
       dummy.position.set(x,y,z);dummy.scale.set(sx,sy,sz);dummy.rotation.set(0,a,0);dummy.updateMatrix();
       batch.setMatrixAt(i,dummy.matrix);
     });
-    batch.instanceMatrix.needsUpdate=true;batch.receiveShadow=true;batch.castShadow=false;island.add(batch);
+    batch.instanceMatrix.needsUpdate=true;batch.receiveShadow=true;batch.castShadow=false;batch.computeBoundingSphere();island.add(batch);
     detailInstances+=positions.length;return batch;
   };
   const gardenEdge=[],flowers=[],boulders=[];
@@ -314,15 +329,22 @@ export function makeLandscapeDiorama({ compact = false } = {}) {
     pole.userData.decorative=lamp.userData.decorative=true;
   }
   // Decorative citizens are deliberately absent from zoneMeshes and update().
-  const citizens=makeLandscapeCitizens(island,{compact});
-  const transport=makeLandscapeTransport(island,riverCurve,{compact});
-  // New decorative allocation must not strand the existing scene on failure.
+  // Instance buffers require their own dispose, independent of shared geometry.
+  let baseDisposed=false;
   const disposeBase=()=>{
-    key.shadow.dispose();
-    ownedGeometries.forEach(g=>g.dispose());ownedMaterials.forEach(m=>m.dispose());
+    if(baseDisposed)return;baseDisposed=true;
+    const release=fn=>{try{fn();}catch{/* continue independent releases */}};
+    release(()=>key.shadow.dispose());
+    ownedInstances.forEach(batch=>{release(()=>batch.removeFromParent());release(()=>batch.dispose());});
+    ownedGeometries.forEach(g=>release(()=>g.dispose()));ownedMaterials.forEach(m=>release(()=>m.dispose()));
+    ownedInstances.clear();ownedGeometries.clear();ownedMaterials.clear();
     scene.clear();
   };
-  let wildlife;
+  let citizens,transport,wildlife;
+  try{citizens=makeLandscapeCitizens(island,{compact});}
+  catch(error){disposeBase();throw error;}
+  try{transport=makeLandscapeTransport(island,riverCurve,{compact});}
+  catch(error){citizens.dispose();disposeBase();throw error;}
   try{wildlife=makeLandscapeWildlife(island,{compact});}
   catch(error){transport.dispose();citizens.dispose();disposeBase();throw error;}
   let weather="neutral",flow="neutral",daylightMinute=DAYLIGHT_NOON;
@@ -351,7 +373,10 @@ export function makeLandscapeDiorama({ compact = false } = {}) {
     }
     rainAttribute.needsUpdate=true;
   };
+  let appliedWeather=null,appliedMinute=-1;
   const setWeather=(next)=>{
+    if(appliedWeather===next&&appliedMinute===daylightMinute)return;
+    appliedWeather=next;appliedMinute=daylightMinute;
     // Apply privacy/off/loading changes immediately, never blend old signals.
     const palette=getLandscapeDaylightPalette(next,daylightMinute);
     lighting=palette;weather=next;reaction=getLandscapeWeatherReaction(next);
@@ -380,6 +405,19 @@ export function makeLandscapeDiorama({ compact = false } = {}) {
     if(normalized===daylightMinute)return false;
     daylightMinute=normalized;setWeather(weather);return true;
   };
+  const flowPoint=new THREE.Vector3(),flowTangent=new THREE.Vector3();
+  const paintFlow=(seconds,ambient)=>{
+    if(flow==="neutral")return;
+    glints.forEach(mesh=>{
+      const t=(mesh.userData.phase+(ambient?seconds*.16:0))%1;
+      riverCurve.getPoint(t,flowPoint);riverCurve.getTangent(t,flowTangent);
+      mesh.position.set(flowPoint.x,.19,flowPoint.z);mesh.rotation.y=Math.atan2(flowTangent.x,flowTangent.z);
+    });
+    waterfallFoam.forEach((mesh,i)=>{
+      const t=(i*.2+(ambient?seconds*.53:0))%1;
+      mesh.position.y=.07-t*1.58;mesh.position.z=4.49+t*.34;
+    });
+  };
   const update=(visual,selected,nextWeather="neutral")=>{
     setWeather(nextWeather);
     const forest=filledLandscapeSlots(visual.savingShare),garden=filledLandscapeSlots(visual.investmentShare);
@@ -391,10 +429,11 @@ export function makeLandscapeDiorama({ compact = false } = {}) {
     goalBar.visible=visual.goalProgress!==null&&visual.goalProgress>0;
     if(visual.goalProgress!==null){goalBar.scale.x=Math.max(.001,visual.goalProgress);goalBar.position.x=2.3+visual.goalProgress*.5;}
     beacon.visible=glow.visible=visual.budgetWarning;
-    flow=visual.flow;
+    const previousFlow=flow;flow=visual.flow;
     mats.river.color.set(flow==="negative"?"#bc8166":flow==="positive"?"#46adba":"#8faebc");
     glints.forEach(mesh=>{mesh.visible=flow!=="neutral";});
     waterfallFoam.forEach(mesh=>{mesh.visible=flow!=="neutral";});
+    if(previousFlow!==flow)paintFlow(weatherSeconds,weatherAmbient&&!weatherEconomy);
     const point=REGION_POINTS[selected]??REGION_POINTS.overview;
     selectedMarker.position.set(point[0],point[1]+.08,point[2]);
     markerHalo.position.copy(selectedMarker.position);
@@ -406,25 +445,17 @@ export function makeLandscapeDiorama({ compact = false } = {}) {
     weatherSeconds=Number.isFinite(seconds)?Math.max(0,seconds):0;weatherAmbient=Boolean(ambient);
     paintWeatherMotion(weatherSeconds,weatherAmbient);
     animateRain(seconds,ambient);
-    glints.forEach(mesh=>{
-      const t=(mesh.userData.phase+(ambient?seconds*.16:0))%1;
-      const p=riverCurve.getPoint(t),tangent=riverCurve.getTangent(t);
-      mesh.position.set(p.x,.19,p.z);mesh.rotation.y=Math.atan2(tangent.x,tangent.z);
-    });
-    waterfallFoam.forEach((mesh,i)=>{
-      const t=(i*.2+(ambient?seconds*.53:0))%1;
-      mesh.position.y=.07-t*1.58;mesh.position.z=4.49+t*.34;
-    });
+    paintFlow(weatherSeconds,weatherAmbient&&!weatherEconomy);
     const wave=ambient?Math.sin(seconds*1.8):0;
     const markerSize=.36+(ambient?(wave+1)*.075:0);
     markerHalo.scale.set(markerSize,markerSize,1);
     haloMat.opacity=ambient?.32+(wave+1)*.14:.48;
     rippleA.scale.set(.68+wave*.10,(.68+wave*.10)*.68,1);
     rippleB.scale.set(.96+wave*.065,(.96+wave*.065)*.68,1);
-    glow.scale.setScalar(.27+(ambient?(Math.sin(seconds*2)+1)*.035:0));
+    if(glow.visible)glow.scale.setScalar(.27+(ambient?(Math.sin(seconds*2)+1)*.035:0));
   };
   const snapshot=()=>({
-    mountainTriangles,detailInstances,citizens:citizens.snapshot(),transport:transport.snapshot(),wildlife:wildlife.snapshot(),
+    mountainTriangles,detailInstances,cliffInstances,cliffBatches:cliffGroups.size,citizens:citizens.snapshot(),transport:transport.snapshot(),wildlife:wildlife.snapshot(),
     weatherReaction:{wind:reaction.wind,windRate:reaction.windRate,wet:reaction.wet,flightMotion:reaction.flightMotion,economy:weatherEconomy,
       splashCount:rainRippleCount(compact),splashesVisible:splashes.visible,splashes:Array.from(splashPositions),
       umbrellas:citizens.rainGearSnapshot(),road:transport.roadReactionSnapshot(),

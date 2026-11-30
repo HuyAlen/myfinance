@@ -9,11 +9,12 @@ import type { CameraCommandAction } from "./landscape3DCamera";
 import styles from "./FinancialLandscape.module.css";
 import { DAYLIGHT_NOON, getLandscapeDaylightPalette } from "./landscapeDaylight";
 import LandscapeNightSky from "./LandscapeNightSky";
+import type { LandscapeQualityMode } from "./landscapeMobilePolicy";
 
 export type WebGLStatus = "loading" | "ready" | "failed";
 export type CameraCommand = { action: CameraCommandAction; sequence: number; zone?: FinancialWorldZoneId };
 
-export default function FinancialLandscapeWebGL({ visual, weather, selected, running, ready, command, touchEnabled=false, citizensEnabled=true, transportEnabled=true, wildlifeEnabled=true, daylightMinute=DAYLIGHT_NOON, onStatus, onSelect, onInteract }: {
+export default function FinancialLandscapeWebGL({ visual, weather, selected, running, ready, command, touchEnabled=false, citizensEnabled=true, transportEnabled=true, wildlifeEnabled=true, daylightMinute=DAYLIGHT_NOON, qualityMode="auto", onStatus, onSelect, onInteract }: {
   visual: LandscapeVisual;
   weather: LandscapeWeather;
   selected: FinancialWorldZoneId;
@@ -25,22 +26,24 @@ export default function FinancialLandscapeWebGL({ visual, weather, selected, run
   transportEnabled?: boolean;
   wildlifeEnabled?: boolean;
   daylightMinute?: number;
+  qualityMode?: LandscapeQualityMode;
   onStatus: (status: WebGLStatus) => void;
   onSelect: (zone: FinancialWorldZoneId) => void;
   onInteract: () => void;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const engineRef = useRef<Landscape3DEngine | null>(null);
-  const latest = useRef({ visual, weather, selected, running, touchEnabled, citizensEnabled, transportEnabled, wildlifeEnabled, daylightMinute, onSelect, onInteract });
+  const latest = useRef({ visual, weather, selected, running, touchEnabled, citizensEnabled, transportEnabled, wildlifeEnabled, daylightMinute, qualityMode, onSelect, onInteract });
   useLayoutEffect(() => {
-    latest.current = { visual, weather, selected, running, touchEnabled, citizensEnabled, transportEnabled, wildlifeEnabled, daylightMinute, onSelect, onInteract };
+    latest.current = { visual, weather, selected, running, touchEnabled, citizensEnabled, transportEnabled, wildlifeEnabled, daylightMinute, qualityMode, onSelect, onInteract };
     engineRef.current?.setTouchEnabled(touchEnabled);
     engineRef.current?.setCitizensEnabled(citizensEnabled);
     engineRef.current?.setTransportEnabled(transportEnabled);
     engineRef.current?.setWildlifeEnabled(wildlifeEnabled);
     engineRef.current?.update(visual, selected, weather);
     engineRef.current?.setDaylight(daylightMinute);
-  }, [visual, weather, selected, running, touchEnabled, citizensEnabled, transportEnabled, wildlifeEnabled, daylightMinute, onSelect, onInteract]);
+    engineRef.current?.setQuality(qualityMode);
+  }, [visual, weather, selected, running, touchEnabled, citizensEnabled, transportEnabled, wildlifeEnabled, daylightMinute, qualityMode, onSelect, onInteract]);
   useEffect(() => {
     engineRef.current?.setRunning(running);
   }, [running]);
@@ -71,6 +74,7 @@ export default function FinancialLandscapeWebGL({ visual, weather, selected, run
       instance.setCitizensEnabled(latest.current.citizensEnabled);
       instance.setTransportEnabled(latest.current.transportEnabled);
       instance.setWildlifeEnabled(latest.current.wildlifeEnabled);
+      instance.setQuality(latest.current.qualityMode);
       instance.setRunning(latest.current.running);
       if (!failure) onStatus("ready");
     }).catch(fail);
@@ -84,7 +88,7 @@ export default function FinancialLandscapeWebGL({ visual, weather, selected, run
   const palette=getLandscapeDaylightPalette(weather,daylightMinute);
   const backgroundImage=palette.day===1?undefined:
     `radial-gradient(circle at 72% 15%,rgba(255,239,190,${palette.sunOpacity}) 0%,transparent 14%),linear-gradient(160deg,${palette.sky[0]},${palette.sky[1]} 54%,${palette.sky[2]})`;
-  return <div ref={hostRef} data-landscape-webgl-host="true" data-webgl-ready={ready ? "true" : "false"} data-landscape-touch={touchEnabled&&ready?"true":"false"} data-landscape-citizens={citizensEnabled&&ready?"visible":"hidden"} data-landscape-transport={transportEnabled&&ready?"visible":"hidden"} data-landscape-wildlife={wildlifeEnabled&&ready?"visible":"hidden"} data-landscape-daylight={palette.phase} style={{backgroundImage}} className={styles.webglHost} aria-hidden="true">
+  return <div ref={hostRef} data-landscape-webgl-host="true" data-webgl-ready={ready ? "true" : "false"} data-landscape-touch={touchEnabled&&ready?"true":"false"} data-landscape-citizens={citizensEnabled&&ready?"visible":"hidden"} data-landscape-transport={transportEnabled&&ready?"visible":"hidden"} data-landscape-wildlife={wildlifeEnabled&&ready?"visible":"hidden"} data-landscape-daylight={palette.phase} data-landscape-quality-mode={qualityMode} style={{backgroundImage}} className={styles.webglHost} aria-hidden="true">
     {palette.night>0&&<svg viewBox="0 0 1000 520" className={styles.nightSky} aria-hidden="true" focusable="false"><LandscapeNightSky moonOpacity={palette.moonOpacity} starOpacity={palette.starOpacity}/></svg>}
   </div>;
 }
