@@ -1,5 +1,5 @@
 import { supabase } from "@/src/lib/supabase";
-import { getCachedFinanceOwnerUserId } from "@/src/services/finance/householdService";
+import { getCachedFinanceOwnerUserId, getFinanceScopeRevision } from "@/src/services/finance/householdService";
 import { getBudgets, getCategories, getDebts, getForexAccounts, getForexCashTransactions, getGoalFundingTransactions, getGoals, getInvestments, getSavings, getSavingTransactionsInRange, getTransactionsInRange, getWallets, getNetWorthSnapshotsInRange, getForexCashTransactionsInRange } from "@/src/services/finance/financeStorage";
 import { buildFinancialLandscape } from "./financialLandscapeModel";
 import { getMonthDateRange } from "@/src/lib/date/calendarDate";
@@ -15,17 +15,25 @@ async function verifyScope(userId: string, ownerId: string) {
   }
 }
 
+/** Reject mixed responses even if the workspace returns to the same owner. */
+function verifyScopeRevision(revision: number) {
+  if (!LOCAL_UI_MODE && getFinanceScopeRevision() !== revision) throw new Error("Finance workspace changed");
+}
+
 /** Only existing authenticated, owner-scoped, complete-row reads. No writes. */
 export async function loadFinancialLandscape({ userId, ownerId, start, end, budgetMonth }: {
   userId: string; ownerId: string; start: string; end: string; budgetMonth: string | null;
 }) {
+  const revision = getFinanceScopeRevision();
   await verifyScope(userId, ownerId);
+  verifyScopeRevision(revision);
   const [wallets, savings, investments, debts, goals, goalFundingTransactions, forexAccounts, forexCashTransactions, transactions, categories, savingRows, budgets] = await Promise.all([
     getWallets(), getSavings(), getInvestments(), getDebts(), getGoals(), getGoalFundingTransactions(),
     getForexAccounts(), getForexCashTransactions(), getTransactionsInRange(start, end), getCategories(),
     getSavingTransactionsInRange(start, end), budgetMonth === null ? Promise.resolve([]) : getBudgets(),
   ]);
   await verifyScope(userId, ownerId);
+  verifyScopeRevision(revision);
   return buildFinancialLandscape({
     wallets, savings, investments, debts, goals, goalFundingTransactions, forexAccounts, forexCashTransactions, transactions, categories, budgets,
     savingMovements: savingRows.map((row) => ({ type: row.type, amount: Number(row.amount), date: row.transaction_date, walletId: row.wallet_id })),
@@ -40,7 +48,9 @@ export async function loadHistoricalFinancialLandscape({userId,ownerId,month,cur
 }): Promise<HistoricalLandscape> {
   const range=getMonthDateRange(month);
   if(!range||month>=currentMonth)throw new Error("Invalid historical month");
+  const revision = getFinanceScopeRevision();
   await verifyScope(userId,ownerId);
+  verifyScopeRevision(revision);
   const previous=shiftLandscapeMonth(month,-1)??month;
   const [snapshots,transactions,categories,savingRows,forexCashTransactions,budgets]=await Promise.all([
     getNetWorthSnapshotsInRange(previous+"-01",month+"-01"),
@@ -51,6 +61,7 @@ export async function loadHistoricalFinancialLandscape({userId,ownerId,month,cur
     getBudgets(),
   ]);
   await verifyScope(userId,ownerId);
+  verifyScopeRevision(revision);
   return buildHistoricalLandscape(month,snapshots,{
     transactions,categories,forexCashTransactions,budgets,
     savingMovements:savingRows.map(row=>({type:row.type,amount:Number(row.amount),date:row.transaction_date,walletId:row.wallet_id})),

@@ -110,6 +110,15 @@ const LOCAL_CONTEXT: HouseholdContext = {
 let scopeCache:
   | { authUserId: string; financeOwnerUserId: string }
   | null = null;
+let scopeRevision = 0;
+
+/** Monotonic in-memory fence for multi-read consumers; no user data exposed. */
+export function getFinanceScopeRevision(): number { return scopeRevision; }
+
+function primeFinanceScope(authUserId: string, financeOwnerUserId: string) {
+  if (scopeCache?.authUserId !== authUserId || scopeCache.financeOwnerUserId !== financeOwnerUserId) scopeRevision++;
+  scopeCache = { authUserId, financeOwnerUserId };
+}
 
 export function getCachedFinanceOwnerUserId(authUserId: string): string | null {
   return scopeCache?.authUserId === authUserId
@@ -307,6 +316,7 @@ function mapHouseholdError(error: { code?: string; message?: string }): string {
 }
 
 export function invalidateFinanceScopeCache() {
+  scopeRevision++;
   scopeCache = null;
 }
 
@@ -318,7 +328,7 @@ export async function getFinanceOwnerUserId(): Promise<string | null> {
   } = await supabase.auth.getSession();
   const authUserId = session?.user?.id ?? null;
   if (!authUserId) {
-    scopeCache = null;
+    invalidateFinanceScopeCache();
     return null;
   }
   if (scopeCache?.authUserId === authUserId) {
@@ -335,7 +345,7 @@ export async function getFinanceOwnerUserId(): Promise<string | null> {
     throw new Error("Không xác định được phạm vi dữ liệu tài chính hiện tại.");
   }
 
-  scopeCache = { authUserId, financeOwnerUserId: data };
+  primeFinanceScope(authUserId, data);
   return data;
 }
 
@@ -363,10 +373,7 @@ export async function getHouseholdContext(): Promise<HouseholdContext> {
     throw new Error("Phiên đăng nhập đã thay đổi. Đang nạp lại không gian tài chính.");
   }
 
-  scopeCache = {
-    authUserId,
-    financeOwnerUserId: context.financeOwnerUserId,
-  };
+  primeFinanceScope(authUserId, context.financeOwnerUserId);
   return context;
 }
 

@@ -13,6 +13,7 @@ vi.mock("@/src/lib/supabase", () => ({
 const {
   acceptCurrentHouseholdInvite,
   getCachedFinanceOwnerUserId,
+  getFinanceScopeRevision,
   getFinanceOwnerUserId,
   getHouseholdContext,
   invalidateFinanceScopeCache,
@@ -105,5 +106,34 @@ describe("HOUSEHOLD-IDENTITY-1 invite acceptance", () => {
     mockRpc.mockResolvedValue({ data: null, error: null });
 
     await expect(acceptCurrentHouseholdInvite()).rejects.toThrow(/ch\u01b0a x\u00e1c nh\u1eadn/i);
+  });
+});
+
+describe("P9 scope revision fence", () => {
+  it("does not invalidate an unchanged scope on a background context refresh", async () => {
+    mockRpc.mockResolvedValue({ data: HOUSEHOLD_CONTEXT, error: null });
+    await getHouseholdContext();
+    const revision=getFinanceScopeRevision();
+    await getHouseholdContext();
+    expect(getFinanceScopeRevision()).toBe(revision);
+  });
+  it("detects a changed owner even when the original owner returns", async () => {
+    mockRpc.mockResolvedValue({ data: HOUSEHOLD_CONTEXT, error: null });
+    await getHouseholdContext();
+    const revision=getFinanceScopeRevision();
+    mockRpc.mockResolvedValueOnce({data:{...HOUSEHOLD_CONTEXT,finance_owner_user_id:"another-owner"},error:null});
+    await getHouseholdContext();
+    expect(getCachedFinanceOwnerUserId(AUTH_USER_ID)).toBe("another-owner");
+    await getHouseholdContext();
+    expect(getCachedFinanceOwnerUserId(AUTH_USER_ID)).toBe(FINANCE_OWNER_ID);
+    expect(getFinanceScopeRevision()).toBeGreaterThan(revision);
+  });
+  it("invalidates in-flight readers even when the same owner is re-primed", async () => {
+    mockRpc.mockResolvedValue({data:HOUSEHOLD_CONTEXT,error:null});
+    await getHouseholdContext();
+    const revision=getFinanceScopeRevision();
+    invalidateFinanceScopeCache();
+    await getHouseholdContext();
+    expect(getFinanceScopeRevision()).toBeGreaterThan(revision);
   });
 });

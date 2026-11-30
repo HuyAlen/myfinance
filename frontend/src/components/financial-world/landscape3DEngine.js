@@ -5,6 +5,7 @@ import { INITIAL_CAMERA_POSE, CAMERA_TRANSITION_SECONDS, clampOrbit, changeLands
 import { FINANCIAL_WORLD_ZONES } from "./financialWorldZones";
 import { COMPACT_IDLE_MS, isCompactLandscape, landscapeRenderBudget, sampleLandscapePressure, shouldRenderLandscapeFrame } from "./landscapeMobilePolicy";
 import { applyLandscapeTouch, emptyLandscapeTouch } from "./landscapeTouch";
+import { sameLandscapeVisual } from "./financialLandscapeVisual";
 
 const neutral={liquidShare:null,savingShare:null,investmentShare:null,goalProgress:null,flow:"neutral",budgetWarning:false};
 const NS="http://www.w3.org/2000/svg";
@@ -15,14 +16,19 @@ export function createLandscape3D(host, onSelect, onFailure, onInteract = () => 
   let tier=compact?"compact":"desktop",budget=landscapeRenderBudget(tier),slowFrames=0;
   let activeUntil=0,manualDirty=false,warmupFrames=3;
   let touchEnabled=false,touch=emptyLandscapeTouch();
-  const renderer=new THREE.WebGLRenderer({antialias:!compact,alpha:true,powerPreference:"low-power",failIfMajorPerformanceCaveat:true});
-  let world,environment;
+  const cleanup=[];
+  // Unwind partial initialization, including DOM/listener/observer failures.
+  // Independent cleanups ensure one failing release cannot strand the others.
+  const own=release=>cleanup.push(release);
+  const disposeResources=()=>{while(cleanup.length){try{cleanup.pop()();}catch{/* best-effort independent release */}}};
   try {
-    world=makeLandscapeDiorama({compact});
-    environment=makeLandscapeEnvironment();
-    world.scene.environment=environment;
-    world.scene.environmentIntensity=.72;
-  } catch(error) {environment?.dispose();world?.dispose();renderer.dispose();renderer.forceContextLoss();throw error;}
+  const renderer=new THREE.WebGLRenderer({antialias:!compact,alpha:true,powerPreference:"low-power",failIfMajorPerformanceCaveat:true});
+  own(()=>renderer.forceContextLoss());own(()=>renderer.dispose());
+  const world=makeLandscapeDiorama({compact});own(()=>world.dispose());
+  const environment=makeLandscapeEnvironment();own(()=>environment.dispose());
+  world.scene.environment=environment;
+  own(()=>{world.scene.environment=null;});
+  world.scene.environmentIntensity=.72;
   const canvas=renderer.domElement;
   canvas.setAttribute("aria-hidden","true");
   canvas.setAttribute("data-landscape-webgl-canvas","true");
@@ -39,6 +45,7 @@ export function createLandscape3D(host, onSelect, onFailure, onInteract = () => 
   const pointer=new THREE.Vector2();
   const projection=new THREE.Vector3();
   let pose=changeLandscapePose(INITIAL_CAMERA_POSE,"reset"),transition=null,selectedRegion="overview";
+  let lastVisual=neutral,lastWeather="neutral";
   let running=false,frame=0,disposed=false,failed=false,lastFrame=0,elapsed=0,drag=null;
   const leaders=document.createElementNS(NS,"svg");
   leaders.setAttribute("viewBox","0 0 1000 520");
@@ -50,8 +57,10 @@ export function createLandscape3D(host, onSelect, onFailure, onInteract = () => 
     dot.setAttribute("r","3");dot.setAttribute("fill","#f7ffff");dot.setAttribute("stroke","#557b83");
     leaders.append(line,dot);return {zone,line,dot};
   });
+  own(()=>canvas.remove());own(()=>leaders.remove());
   host.append(canvas,leaders);
   const cancel=()=>{if(frame){cancelAnimationFrame(frame);frame=0;}};
+  own(cancel);
   const fail=()=>{if(disposed||failed)return;failed=true;cancel();onFailure();};
   const updateCamera=()=>{
     const orbit=clampOrbit(pose.orbit);
@@ -79,18 +88,23 @@ export function createLandscape3D(host, onSelect, onFailure, onInteract = () => 
     }
   };
   const draw=()=>{
-    if(disposed||failed)return null;
+    if(disposed||failed||document.visibilityState!=="visible")return null;
     const start=performance.now();
     try{updateCamera();renderer.render(world.scene,camera);updateLeaders();return performance.now()-start;}catch{fail();return null;}
   };
   const applyTier=(next)=>{
     if(next===tier)return;
+    try {
     tier=next;budget=landscapeRenderBudget(tier);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,budget.pixelRatio));
     renderer.shadowMap.enabled=budget.shadows;
     // Three.js recompiles materials after a renderer shadow configuration change.
     world.scene.traverse(obj=>{if(obj.isMesh){for(const m of Array.isArray(obj.material)?obj.material:[obj.material]){if(m)m.needsUpdate=true;}}});
     canvas.setAttribute("data-landscape-render-tier",tier);
+    // setPixelRatio reallocates the backing canvas. Repaint immediately,
+    // including when this downgrade happens on the last active frame.
+    draw();
+    } catch { fail(); }
   };
   const resize=()=>{
     if(disposed||failed)return;
@@ -99,7 +113,7 @@ export function createLandscape3D(host, onSelect, onFailure, onInteract = () => 
     camera.aspect=w/h;
     // Keep the entire island in frame at narrower aspect ratios.
     camera.fov=w/h<1.5?48:39;camera.updateProjectionMatrix();
-    renderer.setSize(w,h,false);draw();
+    try{renderer.setSize(w,h,false);draw();}catch{fail();}
   };
   // Reuse the existing visibility-gated animation loop; no second RAF chain.
   const transitionTo=(next)=>{
@@ -148,6 +162,7 @@ export function createLandscape3D(host, onSelect, onFailure, onInteract = () => 
     if(wantsFrame(now))schedule();else{lastFrame=0;slowFrames=0;warmupFrames=3;}
   };
   const setRunning=(next)=>{
+    if(disposed||failed||running===next)return;
     running=next;cancel();lastFrame=0;slowFrames=0;warmupFrames=3;manualDirty=false;
     if(running&&document.visibilityState==="visible"&&!failed&&!disposed)wake();
     else {if(transition){pose=transition.to;transition=null;}world.animate(elapsed,false);draw();}
@@ -157,7 +172,8 @@ export function createLandscape3D(host, onSelect, onFailure, onInteract = () => 
     else if(!failed&&!disposed){draw();if(running)wake();else schedule();}
   };
   const pointOf=e=>({id:e.pointerId,x:e.clientX,y:e.clientY});
-  const release=id=>{if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);};
+  const release=id=>{try{if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);}catch{/* already released or detached */}};
+  const capture=id=>{try{canvas.setPointerCapture(id);return true;}catch{return false;}};
   const clearTouch=()=>{
     const ids=touch.points.map(p=>p.id);touch=emptyLandscapeTouch();
     for(const id of ids)release(id);
@@ -165,18 +181,21 @@ export function createLandscape3D(host, onSelect, onFailure, onInteract = () => 
   const clearMouse=()=>{const id=drag?.id;drag=null;if(id!==undefined)release(id);};
   const setTouchEnabled=next=>{touchEnabled=Boolean(next);if(!touchEnabled)clearTouch();};
   const down=e=>{
+    if(disposed||failed)return;
     if(e.pointerType==="touch"){
       if(!touchEnabled||drag||touch.points.length>=2||touch.points.some(p=>p.id===e.pointerId))return;
       e.preventDefault();stopCamera();
       touch=applyLandscapeTouch(touch,{kind:"down",point:pointOf(e)},pose.orbit).state;
-      canvas.setPointerCapture(e.pointerId);wake();return;
+      if(!capture(e.pointerId)){clearTouch();return;}
+      wake();return;
     }
-    if(e.button!==0||touch.points.length)return;
+    if(e.button!==0||touch.points.length||drag)return;
     stopCamera();wake();
     drag={id:e.pointerId,x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY,moved:false};
-    canvas.setPointerCapture(e.pointerId);
+    if(!capture(e.pointerId))clearMouse();
   };
   const move=e=>{
+    if(disposed||failed)return;
     if(e.pointerType==="touch"){
       if(!touchEnabled||!touch.points.some(p=>p.id===e.pointerId))return;
       e.preventDefault();
@@ -202,6 +221,7 @@ export function createLandscape3D(host, onSelect, onFailure, onInteract = () => 
     if(hit?.object.userData.zone)onSelect(hit.object.userData.zone);
   };
   const up=e=>{
+    if(disposed||failed)return;
     if(e.pointerType==="touch"){
       if(!touch.points.some(p=>p.id===e.pointerId))return;
       const result=applyLandscapeTouch(touch,{kind:"up",point:pointOf(e)},pose.orbit);
@@ -212,7 +232,7 @@ export function createLandscape3D(host, onSelect, onFailure, onInteract = () => 
     }
     if(!drag||drag.id!==e.pointerId)return;
     const moved=drag.moved;drag=null;
-    if(canvas.hasPointerCapture(e.pointerId))canvas.releasePointerCapture(e.pointerId);
+    release(e.pointerId);
     if(!moved)pick(e);
   };
   const clearDrag=e=>{
@@ -222,29 +242,37 @@ export function createLandscape3D(host, onSelect, onFailure, onInteract = () => 
   const wheel=e=>{
     // Do not capture normal page scrolling. Ctrl/Command + wheel is intentional zoom.
     if(!e.ctrlKey&&!e.metaKey)return;
+    if(disposed||failed)return;
     e.preventDefault();
     stopCamera();wake();
     const orbit=pose.orbit;
     pose={...pose,orbit:clampOrbit({...orbit,distance:orbit.distance*Math.exp(Math.max(-100,Math.min(100,e.deltaY))*.003)})};draw();
   };
   const lost=e=>{e.preventDefault();fail();};
+  own(()=>{
+    canvas.removeEventListener("pointerdown",down);canvas.removeEventListener("pointermove",move);canvas.removeEventListener("pointerup",up);
+    canvas.removeEventListener("pointercancel",clearDrag);canvas.removeEventListener("lostpointercapture",clearDrag);
+    canvas.removeEventListener("wheel",wheel);canvas.removeEventListener("webglcontextlost",lost);
+  });
   canvas.addEventListener("pointerdown",down);canvas.addEventListener("pointermove",move);canvas.addEventListener("pointerup",up);
   canvas.addEventListener("pointercancel",clearDrag);canvas.addEventListener("lostpointercapture",clearDrag);
   canvas.addEventListener("wheel",wheel,{passive:false});
   canvas.addEventListener("webglcontextlost",lost);
+  own(()=>document.removeEventListener("visibilitychange",onVisibility));
   document.addEventListener("visibilitychange",onVisibility);
-  const observer=new ResizeObserver(resize);observer.observe(host);
+  const observer=new ResizeObserver(resize);own(()=>observer.disconnect());observer.observe(host);
   const dispose=()=>{
-    if(disposed)return;disposed=true;cancel();clearTouch();clearMouse();observer.disconnect();
-    document.removeEventListener("visibilitychange",onVisibility);
-    canvas.removeEventListener("pointerdown",down);canvas.removeEventListener("pointermove",move);canvas.removeEventListener("pointerup",up);
-    canvas.removeEventListener("pointercancel",clearDrag);canvas.removeEventListener("lostpointercapture",clearDrag);
-    canvas.removeEventListener("wheel",wheel);canvas.removeEventListener("webglcontextlost",lost);
-    world.scene.environment=null;environment.dispose();world.dispose();renderer.dispose();renderer.forceContextLoss();canvas.remove();leaders.remove();
+    if(disposed)return;disposed=true;cancel();clearTouch();clearMouse();
+    disposeResources();
   };
   world.update(neutral,"overview");world.animate(0,false);resize();
   return {
-    update(visual,selected,weather="neutral"){if(disposed||failed)return;selectedRegion=selected;world.update(visual,selected,weather);draw();},
+    update(visual,selected,weather="neutral"){
+      if(disposed||failed)return;
+      if(selected===selectedRegion&&weather===lastWeather&&sameLandscapeVisual(visual,lastVisual))return;
+      selectedRegion=selected;lastVisual={...visual};lastWeather=weather;
+      world.update(visual,selected,weather);draw();
+    },
     setRunning,
     setTouchEnabled,
     command(action,zone){
@@ -257,4 +285,5 @@ export function createLandscape3D(host, onSelect, onFailure, onInteract = () => 
     },
     dispose,
   };
+  } catch(error) { disposeResources(); throw error; }
 }

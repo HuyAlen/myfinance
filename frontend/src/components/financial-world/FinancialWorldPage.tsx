@@ -29,21 +29,23 @@ type LoadState = { kind: "loading" | "error" } | { kind: "ready"; data: Financia
 
 type Metric = { value: string; sub: string; short?: string; warning?: boolean };
 
+const displayMoney = (amount:number) => Number.isFinite(amount) ? formatVND(amount) : "—";
+
 function getMetrics(data: FinancialLandscape, id: FinancialWorldZoneId): Metric {
   const { balance, flow, goals, budgets } = data;
   switch (id) {
-    case "overview": return { value: formatVND(balance.netWorth), sub: "Tổng tài sản " + formatVND(balance.totalAssets), warning: balance.netWorth < 0 };
-    case "wallets": return { value: formatVND(balance.liquidAssets), sub: "Ví, ngân hàng, ví điện tử", short: "Tiền khả dụng" };
-    case "savings": return { value: formatVND(balance.savings), sub: "Quỹ dự phòng " + formatVND(data.emergencyFund) };
-    case "investments": return { value: formatVND(balance.investments + balance.forex), sub: data.forexFallbackCount > 0 ? "Forex: có tài khoản tạm tính theo vốn nạp ròng" : "Bao gồm Forex", short: data.forexFallbackCount > 0 ? "Forex · có giá trị ước tính" : "Bao gồm Forex" };
-    case "cashflow": return { value: formatVND(flow.operatingNetCashFlow), sub: "Thu " + formatVND(flow.income) + " · Chi " + formatVND(flow.realExpense), warning: flow.operatingNetCashFlow < 0 };
+    case "overview": return { value: displayMoney(balance.netWorth), sub: "Tổng tài sản " + displayMoney(balance.totalAssets), warning: Number.isFinite(balance.netWorth) && balance.netWorth < 0 };
+    case "wallets": return { value: displayMoney(balance.liquidAssets), sub: "Ví, ngân hàng, ví điện tử", short: "Tiền khả dụng" };
+    case "savings": return { value: displayMoney(balance.savings), sub: "Quỹ dự phòng " + displayMoney(data.emergencyFund) };
+    case "investments": return { value: displayMoney(balance.investments + balance.forex), sub: data.forexFallbackCount > 0 ? "Forex: có tài khoản tạm tính theo vốn nạp ròng" : "Bao gồm Forex", short: data.forexFallbackCount > 0 ? "Forex · có giá trị ước tính" : "Bao gồm Forex" };
+    case "cashflow": return { value: displayMoney(flow.operatingNetCashFlow), sub: "Thu " + displayMoney(flow.income) + " · Chi " + displayMoney(flow.realExpense), warning: Number.isFinite(flow.operatingNetCashFlow) && flow.operatingNetCashFlow < 0 };
     case "budgets": return budgets === null
       ? { value: "Chọn kỳ tháng", sub: "Hạn mức tính theo tháng" }
       : budgets.count === 0
         ? { value: "Chưa lập ngân sách", sub: "Không có hạn mức trong tháng" }
         : { value: budgets.over + "/" + budgets.count + " vượt mức", sub: budgets.atLimit + " chạm mức · " + budgets.near + " gần mức", warning: budgets.over > 0 || budgets.atLimit > 0 || budgets.near > 0 };
-    case "debts": return { value: formatVND(balance.totalDebt), sub: balance.totalAssets > 0 ? "Tỷ lệ nợ/tài sản " + balance.debtRatio + "%" : "Chưa xác định tỷ lệ nợ/tài sản" };
-    case "goals": return goals.progress === null
+    case "debts": return { value: displayMoney(balance.totalDebt), sub: Number.isFinite(balance.debtRatio) && Number.isFinite(balance.totalAssets) && balance.totalAssets > 0 ? "Tỷ lệ nợ/tài sản " + balance.debtRatio + "%" : "Chưa xác định tỷ lệ nợ/tài sản" };
+    case "goals": return goals.progress === null || !Number.isFinite(goals.progress)
       ? { value: "Chưa có mục tiêu", sub: "Thêm mục tiêu tích lũy" }
       : { value: goals.progress + "%", sub: goals.completed + "/" + goals.count + " mục tiêu hoàn thành" };
   }
@@ -54,15 +56,15 @@ function getHistoricalMetrics(history: HistoricalLandscape, id: FinancialWorldZo
   const {snapshot,flow,budgets,netWorthChange}=history;
   const unavailable={value:"—",sub:"Chưa có dữ liệu lịch sử"};
   if(id==="goals")return {value:"—",sub:"Chưa lưu dữ liệu mục tiêu"};
-  if(id==="cashflow")return flow?{value:formatVND(flow.operatingNetCashFlow),sub:"Thu "+formatVND(flow.income)+" · Chi "+formatVND(flow.realExpense),warning:flow.operatingNetCashFlow<0}:unavailable;
+  if(id==="cashflow")return flow?{value:displayMoney(flow.operatingNetCashFlow),sub:"Thu "+displayMoney(flow.income)+" · Chi "+displayMoney(flow.realExpense),warning:flow.operatingNetCashFlow<0}:unavailable;
   if(id==="budgets")return budgets?(budgets.count===0?{value:"—",sub:"Chưa có hạn mức lưu trong kỳ"}:{value:budgets.over+"/"+budgets.count+" vượt mức",sub:"Tính lại từ hạn mức đã lưu",warning:budgets.over>0||budgets.atLimit>0||budgets.near>0}):unavailable;
   if(!snapshot)return unavailable;
   switch(id){
-    case "overview":return {value:formatVND(snapshot.netWorth),sub:"Tổng tài sản "+formatVND(snapshot.totalAssets)+(netWorthChange===null?"":" · So với tháng trước "+(netWorthChange>0?"+":"")+formatVND(netWorthChange)),short:"Tổng tài sản "+formatVND(snapshot.totalAssets),warning:snapshot.netWorth<0};
-    case "wallets":return {value:formatVND(snapshot.cashAndWallets),sub:"Tổng ví & tài khoản, không tách thanh khoản",short:"Tổng ví & tài khoản"};
-    case "savings":return {value:formatVND(snapshot.savings),sub:"Số dư đã ghi nhận"};
-    case "investments":return {value:formatVND(snapshot.investments+snapshot.forex),sub:"Bao gồm Forex đã ghi nhận"};
-    case "debts":return {value:formatVND(snapshot.totalDebt),sub:"Dư nợ đã ghi nhận"};
+    case "overview":return {value:displayMoney(snapshot.netWorth),sub:"Tổng tài sản "+displayMoney(snapshot.totalAssets)+(netWorthChange===null?"":" · So với tháng trước "+(netWorthChange>0?"+":"")+displayMoney(netWorthChange)),short:"Tổng tài sản "+displayMoney(snapshot.totalAssets),warning:snapshot.netWorth<0};
+    case "wallets":return {value:displayMoney(snapshot.cashAndWallets),sub:"Tổng ví & tài khoản, không tách thanh khoản",short:"Tổng ví & tài khoản"};
+    case "savings":return {value:displayMoney(snapshot.savings),sub:"Số dư đã ghi nhận"};
+    case "investments":return {value:displayMoney(snapshot.investments+snapshot.forex),sub:"Bao gồm Forex đã ghi nhận"};
+    case "debts":return {value:displayMoney(snapshot.totalDebt),sub:"Dư nợ đã ghi nhận"};
   }
 }
 
@@ -160,7 +162,7 @@ export function FinancialLandscapeView({ state, period, hidden, selected, onSele
   const activeMetric = visibleMetric(active.id);
 
   return (
-    <div data-financial-world="true" data-financial-landscape="true" data-landscape-version="p4" data-landscape-quality="p4.1" data-landscape-interaction="p4.2" data-landscape-weather-version="p5" data-landscape-history-version="p6" data-landscape-mobile-version="p8" data-landscape-time-mode={historical ? "history" : "live"} className={styles.viewport}>
+    <div data-financial-world="true" data-financial-landscape="true" data-landscape-version="p4" data-landscape-quality="p4.1" data-landscape-interaction="p4.2" data-landscape-weather-version="p5" data-landscape-history-version="p6" data-landscape-mobile-version="p8" data-landscape-audit-version="p9" data-landscape-time-mode={historical ? "history" : "live"} className={styles.viewport}>
       <header className={styles.viewportHeader + " flex flex-wrap items-center justify-between gap-2 px-1"}>
         <div className="min-w-0">
           <h1 className="flex items-center gap-2 text-lg font-black text-[var(--finance-text)]"><MapIcon size={18} aria-hidden="true" className="text-[var(--finance-primary)]" /> Bức tranh tài chính</h1>
@@ -178,7 +180,7 @@ export function FinancialLandscapeView({ state, period, hidden, selected, onSele
       {(state.kind === "loading" || state.kind === "error") && <p role="status" className="rounded-xl border border-[var(--finance-border)] bg-[var(--finance-surface)] p-3 text-sm text-[var(--finance-text-secondary)]">{state.kind === "error" ? "Chưa tải được bức tranh tài chính. Kiểm tra kết nối và chọn Làm mới." : "Đang tải dữ liệu tài chính…"}</p>}
       <section aria-label="Bức tranh tài chính 3D" aria-busy={state.kind === "loading"} className={styles.frame + " rounded-3xl border border-[var(--finance-border)] bg-[var(--finance-surface-soft)] p-2 sm:p-3"}>
         <div className={styles.sceneSpace}>
-        <div className={styles.stage} data-landscape-stage="true" data-landscape-renderer={active3D ? "webgl" : "svg"} data-landscape-weather={weather} data-landscape-motion={running && !active3D ? "running" : "paused"} ref={stageRef} onPointerMove={onPointerMove} onPointerLeave={resetTilt} onPointerCancel={resetTilt}>
+        <div className={styles.stage} data-landscape-stage="true" data-landscape-renderer={active3D ? "webgl" : "svg"} data-landscape-weather={weather} data-landscape-touch-mode={touchEnabled&&active3D?"true":"false"} data-landscape-motion={running && !active3D ? "running" : "paused"} ref={stageRef} onPointerMove={onPointerMove} onPointerLeave={resetTilt} onPointerCancel={resetTilt}>
           <div className={styles.depthPlane}>
           <div className={styles.artFrame}>
             <FinancialLandscapeScene visual={visual} selected={selected} weather={weather} />

@@ -37,7 +37,9 @@ describe("P8 mobile presentation and lifecycle",()=>{
     expect(engine).toContain("if(!e.ctrlKey&&!e.metaKey)return");
   });
   it("cleans up captures, visibility listener and renderer; no reinitialization when touch changes",()=>{
-    expect(engine).toContain("cancel();clearTouch();clearMouse();observer.disconnect()");
+    expect(engine).toContain("cancel();clearTouch();clearMouse();");
+    expect(engine).toContain("own(()=>observer.disconnect())");
+    expect(engine).toContain("disposeResources()");
     expect(engine).toContain('canvas.removeEventListener("pointercancel",clearDrag)');
     expect(engine).toContain('canvas.removeEventListener("lostpointercapture",clearDrag)');
     expect(engine).toContain('document.removeEventListener("visibilitychange",onVisibility)');

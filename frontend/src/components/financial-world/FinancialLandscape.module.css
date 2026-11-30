@@ -402,3 +402,21 @@
   .timelineLayout[data-landscape-immersive="true"] .stage .label[data-financial-world-zone] { position:static;transform:none;width:auto;text-align:left; }
   .timelineLayout[data-landscape-immersive="true"] .leaders,.timelineLayout[data-landscape-immersive="true"] .webglHost [data-landscape-3d-leaders] { display:none; }
 }
+
+/* P9: if a hybrid device changes its pointer classification mid-gesture,
+ * retain an explicit exit from touch mode. */
+.stage[data-landscape-touch-mode="true"] .cameraDock .touchControl { display:inline-flex;gap:5px; }
+.stage[data-landscape-touch-mode="true"] .cameraDock .touchHint { display:block;flex:1 0 100%; }
+.stage[data-landscape-touch-mode="true"] .cameraDock .cameraHint { display:none; }
+/* At desktop viewport sizes, narrow content is usually the expanded sidebar,
+ * not a phone. Restore the compact side-by-side layout rather than stacking
+ * all eight values into the height-constrained desktop scene. */
+@media (min-width:64rem) and (min-height:43rem) {
+  @container landscape-timeline (max-width:879px) {
+    .sceneSpace .stage[data-landscape-renderer="webgl"] { display:grid;grid-template-rows:minmax(0,1fr) auto;gap:4px; }
+    .sceneSpace .stage[data-landscape-renderer="webgl"] .depthPlane { display:grid;grid-template-columns:minmax(0,1fr) minmax(270px,38%);gap:8px;align-items:center;min-height:0; }
+    .sceneSpace .stage[data-landscape-renderer="webgl"] .artFrame { width:min(100%,max(0px,calc(192.3077cqh - 100px))); }
+    .sceneSpace .stage[data-landscape-renderer="webgl"] .labels { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .sceneSpace .stage[data-landscape-renderer="webgl"] .cameraDock { justify-self:center; }
+  }
+}
