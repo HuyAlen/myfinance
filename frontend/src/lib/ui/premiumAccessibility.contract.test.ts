@@ -38,12 +38,14 @@ describe("MYFINANCE-UI-P7 performance and accessibility contracts", () => {
     expect(read("src/components/dashboard/DashboardVisualOverview.tsx")).toContain("motion-safe:animate-pulse");
   });
 
-  it("renders the financial-world selection as small local static markup", () => {
+  it("renders one financial landscape with eight accessible regions within the static markup budget", () => {
     const html = renderToStaticMarkup(createElement(FinancialWorldPage));
     expect(Buffer.byteLength(html, "utf8")).toBeLessThanOrEqual(64 * 1024);
-    expect(html.match(/data-financial-world-art="true"/g)).toHaveLength(6);
+    expect(html.match(/data-landscape-scene="true"/g)).toHaveLength(1);
+    expect(html.match(/data-financial-world-zone="/g)).toHaveLength(8);
+    expect(html).toContain('aria-pressed="true"');
     expect(html).not.toMatch(/<canvas|<iframe|<video|<script|<image/);
-    expect(css).toMatch(/\[data-financial-world-art\]\s*\{[^}]*transform: none;[^}]*transition: none;/);
+    expect(css).toMatch(/\[data-landscape-scene\]\s*\{[^}]*transform: none;[^}]*transition: none;/);
     expect(css).toContain("@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)");
   });
 

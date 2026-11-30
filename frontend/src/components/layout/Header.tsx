@@ -156,7 +156,7 @@ const PAGE_META: Record<string, { title: string; desc: string }> = {
     desc: "Lương, hóa đơn & dòng tiền lặp lại",
   },
   "/wallets": { title: "Ví Tiền", desc: "Quản lý tài khoản & nguồn tiền" },
-  "/financial-world": { title: "Thế giới tài chính", desc: "Khám phá các khu vực quản lý tài chính" },
+  "/financial-world": { title: "Bức tranh tài chính", desc: "Toàn cảnh tài sản và dòng tiền" },
   "/budgets": { title: "Ngân Sách", desc: "Kế hoạch & kiểm soát chi tiêu" },
   "/goals": { title: "Mục Tiêu", desc: "Theo dõi tiến độ mục tiêu tài chính" },
   "/reports": {
