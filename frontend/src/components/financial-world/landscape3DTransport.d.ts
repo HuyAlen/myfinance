@@ -5,6 +5,7 @@ export type TransportSnapshot = {
   carCount:number;boatCount:number;batches:number;roadTriangles:number;vehicleTriangles:number;
   visible:boolean;economy:boolean;moving:boolean;travel:number;wakeVisible:boolean;
   boxes:number[];wheels:number[];hull:number[];
+  headlightsVisible:boolean;headlightStrength:number;headlightCount:number;headlightTriangles:number;
 };
 export function makeLandscapeRiverCurve():Curve;
 export function makeBoatRoute(river:Curve):Curve;
@@ -13,6 +14,7 @@ export function makeLandscapeTransport(parent:unknown,river:Curve,options?:{comp
   animate(seconds:number,ambient:boolean):void;
   setTier(tier:"desktop"|"compact"|"economy"):void;
   setEnabled(enabled:boolean):boolean;
+  setNightlight(strength:number):void;
   snapshot():TransportSnapshot;
   dispose():void;
 };

@@ -9,6 +9,7 @@ export type Landscape3DEngine = {
   setCitizensEnabled(enabled: boolean): void;
   setTransportEnabled(enabled: boolean): void;
   setWildlifeEnabled(enabled: boolean): void;
+  setDaylight(minute:number):void;
   command(action: CameraCommandAction, zone?: FinancialWorldZoneId): void;
   dispose(): void;
 };

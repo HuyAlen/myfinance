@@ -420,3 +420,12 @@
     .sceneSpace .stage[data-landscape-renderer="webgl"] .cameraDock { justify-self:center; }
   }
 }
+
+/* P10.4: sky behind the transparent WebGL canvas, never a screen-wide
+ * dark filter. Keep native financial labels, contrast and hit targets. */
+.nightSky { position:absolute;inset:0;width:100%;height:100%;pointer-events:none; }
+.webglHost canvas { position:relative; }
+.daylightControls { margin-top:12px;min-width:0;border:0;border-top:1px solid var(--finance-border);padding:6px 0 0; }
+.daylightModes { display:flex;flex-wrap:wrap;gap:5px;margin-top:6px; }
+.daylightModes button { min-height:44px;min-width:44px;flex:1 1 auto; }
+.daylightModes button[aria-pressed="true"] { border-color:var(--finance-primary);color:var(--finance-primary);box-shadow:inset 0 0 0 1px var(--finance-primary); }

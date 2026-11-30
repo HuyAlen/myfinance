@@ -286,6 +286,10 @@ export function createLandscape3D(host, onSelect, onFailure, onInteract = () => 
       if(disposed||failed)return;
       if(world.setTransportEnabled(enabled))draw();
     },
+    setDaylight(minute){
+      if(disposed||failed)return;
+      if(world.setDaylight(minute))draw();
+    },
     setWildlifeEnabled(enabled){
       if(disposed||failed)return;
       if(world.setWildlifeEnabled(enabled))draw();
