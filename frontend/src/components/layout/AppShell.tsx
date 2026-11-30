@@ -100,10 +100,12 @@ export default function AppShell({ children, showAICompanionEntry = false }: App
   const immersive = immersiveRequested && immersiveAvailable;
   const enterImmersive = useCallback(() => { if (immersiveAvailable) setImmersiveRequested(true); }, [immersiveAvailable]);
   const exitImmersive = useCallback(() => setImmersiveRequested(false), []);
-  // An external blocking state must revoke the request, not resume it later.
-  useEffect(() => {
-    if (!immersiveAvailable) exitImmersive();
-  }, [immersiveAvailable, exitImmersive]);
+  // Discard an obsolete request in this component's own render, before
+  // committing chrome visibility. The guard converges after one update
+  // (requested=false), so clearing a blocker cannot resume presentation.
+  if (immersiveRequested && !immersiveAvailable) {
+    setImmersiveRequested(false);
+  }
 
   useEffect(() => {
     if (!loading && !user) {

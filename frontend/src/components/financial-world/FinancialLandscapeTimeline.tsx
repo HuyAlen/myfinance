@@ -1,15 +1,16 @@
 "use client";
 
 import { CalendarClock, ChevronLeft, ChevronRight, Maximize, Minimize } from "lucide-react";
-import type { RefObject } from "react";
+import type { RefCallback } from "react";
 import { isValidYearMonth } from "@/src/lib/date/calendarDate";
 import { recentLandscapeMonths, shiftLandscapeMonth } from "./financialLandscapeHistory";
 import styles from "./FinancialLandscape.module.css";
 
-export default function FinancialLandscapeTimeline({currentMonth,selectedMonth,onSelectMonth,disabled=false,immersive}: {
+export default function FinancialLandscapeTimeline({currentMonth,selectedMonth,onSelectMonth,disabled=false,immersive,immersiveButtonRef}: {
   currentMonth:string; selectedMonth:string|null; onSelectMonth:(month:string)=>void;
   disabled?:boolean;
-  immersive?:{active:boolean;available:boolean;toggle:()=>void;buttonRef:RefObject<HTMLButtonElement|null>};
+  immersive?:{active:boolean;available:boolean;toggle:()=>void};
+  immersiveButtonRef?:RefCallback<HTMLButtonElement>;
 }) {
   const selected = selectedMonth && isValidYearMonth(selectedMonth) ? selectedMonth : null;
   const reference = selected && selected <= currentMonth ? selected : currentMonth;
@@ -30,7 +31,7 @@ export default function FinancialLandscapeTimeline({currentMonth,selectedMonth,o
       <input type="month" aria-label="Chọn tháng lịch sử" min="0001-01" max={currentMonth} value={reference} disabled={disabled} onChange={event=>choose(event.currentTarget.value)}/>
       <button type="button" aria-label="Tháng sau" disabled={disabled||!next||next>currentMonth} onClick={()=>next&&choose(next)}><ChevronRight size={17} aria-hidden="true"/></button>
       <button type="button" data-landscape-present="true" aria-pressed={selected===currentMonth} disabled={disabled} onClick={()=>choose(currentMonth)}>Hiện tại</button>
-      {immersive && <button ref={immersive.buttonRef} type="button" data-landscape-immersive-toggle="true" className={styles.immersiveToggle} aria-label={immersive.active?"Thoát toàn màn hình":"Toàn màn hình"} aria-pressed={immersive.active} disabled={!immersive.active&&!immersive.available} title={immersive.active?"Thoát toàn màn hình (Esc)":"Toàn màn hình trong ứng dụng"} onClick={immersive.toggle}>
+      {immersive && <button ref={immersiveButtonRef} type="button" data-landscape-immersive-toggle="true" className={styles.immersiveToggle} aria-label={immersive.active?"Thoát toàn màn hình":"Toàn màn hình"} aria-pressed={immersive.active} disabled={!immersive.active&&!immersive.available} title={immersive.active?"Thoát toàn màn hình (Esc)":"Toàn màn hình trong ứng dụng"} onClick={immersive.toggle}>
         {immersive.active?<Minimize size={17} aria-hidden="true"/>:<Maximize size={17} aria-hidden="true"/>}
         <span>{immersive.active?"Thu nhỏ":"Toàn màn hình"}</span>
       </button>}

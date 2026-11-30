@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { createElement,createRef } from "react";
+import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe,expect,it } from "vitest";
 import FinancialLandscapeTimeline from "./FinancialLandscapeTimeline";
@@ -9,7 +9,7 @@ import { FinancialLandscapeView } from "./FinancialWorldPage";
 const read=(name:string)=>readFileSync(path.resolve(__dirname,name),"utf8");
 const page=read("FinancialWorldPage.tsx"),timeline=read("FinancialLandscapeTimeline.tsx"),hook=read("useLandscapeImmersive.ts"),css=read("FinancialLandscape.module.css"),shell=read("../layout/AppShell.tsx"),global=read("../../../app/globals.css");
 const noop=()=>{};
-const render=(active:boolean,available=true,disabled=false)=>renderToStaticMarkup(createElement(FinancialLandscapeTimeline,{currentMonth:"2026-11",selectedMonth:"2026-10",onSelectMonth:noop,disabled,immersive:{active,available,toggle:noop,buttonRef:createRef<HTMLButtonElement>()}}));
+const render=(active:boolean,available=true,disabled=false)=>renderToStaticMarkup(createElement(FinancialLandscapeTimeline,{currentMonth:"2026-11",selectedMonth:"2026-10",onSelectMonth:noop,disabled,immersive:{active,available,toggle:noop},immersiveButtonRef:noop}));
 
 describe("P7 immersive presentation contracts",()=>{
   it("uses one stable accessible toggle with the correct pressed state",()=>{
@@ -47,7 +47,7 @@ describe("P7 immersive presentation contracts",()=>{
     expect(shell).toContain('!immersive && !aiAgentOpen && !isGlobalFabSuppressed && !shellChromeOverlayOpen && <QuickActionFab />');
     expect(shell).toContain('data-finance-immersive={immersive ? "true" : undefined}');
     expect(shell).toContain('const immersive = immersiveRequested && immersiveAvailable');
-    expect(shell).toContain("if (!immersiveAvailable) exitImmersive();");
+    expect(shell).toMatch(/if \(immersiveRequested && !immersiveAvailable\) \{\s*setImmersiveRequested\(false\);\s*\}/);
     expect(shell).toContain("finance-main min-h-0 flex-1 overflow-x-clip overflow-y-auto");
     expect(shell.match(/<ImmersiveShellProvider value=/g)).toHaveLength(1);
     expect(global).toContain('.finance-shell[data-finance-immersive="true"] [data-finance-content-shell]');
@@ -62,6 +62,10 @@ describe("P7 immersive presentation contracts",()=>{
     expect(hook).toContain('document.addEventListener("keydown",onKeyDown)');
     expect(hook).toContain('document.removeEventListener("keydown",onKeyDown)');
     expect(hook).toContain("buttonRef.current?.focus({preventScroll:true})");
+    expect(hook).toContain("const attachButton=useCallback((node:HTMLButtonElement|null)=>{buttonRef.current=node;},[])");
+    expect(timeline).toContain("ref={immersiveButtonRef}");
+    expect(timeline).not.toContain("immersive.buttonRef");
+    expect(page).toContain("immersiveButtonRef={immersive.attachButton}");
     expect(hook).toContain("useLayoutEffect(()=>()=>{exit?.();},[exit])");
     expect(hook).not.toMatch(/localStorage|sessionStorage|setInterval|requestAnimationFrame|document\.body/);
   });

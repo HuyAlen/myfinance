@@ -12,6 +12,9 @@ export function useLandscapeImmersive() {
   const enter=shell?.enter;
   const exit=shell?.exit;
   const buttonRef=useRef<HTMLButtonElement>(null);
+  // Keep the mutable ref private to this hook. Only its callback is passed
+  // to the timeline; render state never contains a mutable ref object.
+  const attachButton=useCallback((node:HTMLButtonElement|null)=>{buttonRef.current=node;},[]);
   const toggle=useCallback(()=>{
     if(active)exit?.();
     else if(available)enter?.();
@@ -32,5 +35,5 @@ export function useLandscapeImmersive() {
     return ()=>document.removeEventListener("keydown",onKeyDown);
   },[active,exit]);
 
-  return { supported:shell!==null,active,available,toggle,buttonRef };
+  return { supported:shell!==null,active,available,toggle,attachButton };
 }

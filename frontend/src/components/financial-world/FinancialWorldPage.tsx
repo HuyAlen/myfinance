@@ -297,7 +297,7 @@ export default function FinancialWorldPage() {
   // Stable presentation root and timeline across period changes and loading.
   // The existing keyed loader alone owns finance-scope and month isolation.
   return <div className={styles.timelineLayout} data-landscape-presentation="p7" data-landscape-immersive={immersive.active?"true":"false"}>
-    <FinancialLandscapeTimeline currentMonth={currentMonth} selectedMonth={filterMode==="month"?selectedMonth:null} onSelectMonth={setSelectedMonth} disabled={!scopeReady} immersive={immersive.supported?immersive:undefined} />
+    <FinancialLandscapeTimeline currentMonth={currentMonth} selectedMonth={filterMode==="month"?selectedMonth:null} onSelectMonth={setSelectedMonth} disabled={!scopeReady} immersive={immersive.supported?{active:immersive.active,available:immersive.available,toggle:immersive.toggle}:undefined} immersiveButtonRef={immersive.attachButton} />
     {scopeReady && user?.id && financeOwnerUserId
       ? <LandscapeLoad key={JSON.stringify([user.id, financeOwnerUserId, activeWorkspace?.householdId, dateRange.startDate, dateRange.endDate, filterMode, timeMode, currentMonth])}
         userId={user.id} ownerId={financeOwnerUserId} start={dateRange.startDate} end={dateRange.endDate}
