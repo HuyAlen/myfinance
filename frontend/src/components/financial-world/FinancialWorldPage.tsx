@@ -2,10 +2,11 @@
 
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import Link from "next/link";
-import { ArrowRight, Eye, EyeOff, Map as MapIcon, Pause, Play, RotateCcw, Box, Minus, Plus, ChevronLeft, ChevronRight, Layers, Wallet, PiggyBank, TrendingUp, Waves, House, Link2, Flag, Sun, Cloud, CloudRain, CloudSun, Hand, Users, Car, Bird } from "lucide-react";
+import { ArrowRight, Eye, EyeOff, Map as MapIcon, Pause, Play, RotateCcw, Box, Minus, Plus, ChevronLeft, ChevronRight, Layers, Wallet, PiggyBank, TrendingUp, Waves, House, Link2, Flag, Sun, Cloud, CloudRain, CloudSun, Hand, Users, Car, Bird, Settings2, Compass } from "lucide-react";
 import { useAuth } from "@/src/components/auth/AuthProvider";
 import { useHousehold } from "@/src/components/household/HouseholdProvider";
 import { useDateFilter } from "@/src/components/layout/DateFilterProvider";
+import { useSuppressGlobalFabsWhileOpen } from "@/src/components/layout/FabVisibilityProvider";
 import { useRealtimeTable } from "@/src/components/realtime/RealtimeProvider";
 import { formatVND } from "@/src/services/finance/financeCalculations";
 import { loadFinancialLandscape, loadHistoricalFinancialLandscape } from "./loadFinancialLandscape";
@@ -178,19 +179,25 @@ export function FinancialLandscapeView({ state, period, hidden, selected, onSele
 
   return (
     <div data-financial-world="true" data-financial-landscape="true" data-landscape-version="p4" data-landscape-quality="p4.1" data-landscape-interaction="p4.2" data-landscape-weather-version="p5" data-landscape-history-version="p6" data-landscape-mobile-version="p8" data-landscape-audit-version="p9" data-landscape-citizens-version="p10.1" data-landscape-transport-version="p10.2" data-landscape-wildlife-version="p10.3" data-landscape-daylight-version="p10.4" data-landscape-weather-reactions-version="p10.5" data-landscape-polish-version="p10.6" data-landscape-time-mode={historical ? "history" : "live"} className={styles.viewport}>
-      <header className={styles.viewportHeader + " flex flex-wrap items-center justify-between gap-2 px-1"}>
-        <div className="min-w-0">
-          <h1 className="flex items-center gap-2 text-lg font-black text-[var(--finance-text)]"><MapIcon size={18} aria-hidden="true" className="text-[var(--finance-primary)]" /> Bức tranh tài chính</h1>
-          <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--finance-text-secondary)]">{snapshotText} · Dòng tiền {period}<span className={styles.weatherStatus} aria-live="polite" data-landscape-weather-label="true"><WeatherIcon size={13} aria-hidden="true" />{LANDSCAPE_WEATHER_LABELS[weather]}</span></p>
+      <header className={styles.viewportHeader} data-landscape-scene-first-header="true">
+        <h1 className={styles.sceneHeading + " text-base font-black text-[var(--finance-text)]"}><MapIcon size={17} aria-hidden="true" className="shrink-0 text-[var(--finance-primary)]" /> Bức tranh tài chính</h1>
+        <div className={styles.viewportTools} aria-label="Công cụ bức tranh" role="group">
+          {active3D && <button type="button" aria-label={tourStep === null ? "Tham quan 3D" : "Dừng tham quan"} data-landscape-tour="true" aria-pressed={tourStep !== null} disabled={!tourAllowed && tourStep === null} title={!tourAllowed && tourStep === null ? "Cần bật chuyển động và tải xong dữ liệu" : undefined} onClick={toggleTour} className={buttonClass + " " + styles.compactTool + " disabled:opacity-50"}>{tourStep === null ? <Play size={15} aria-hidden="true" /> : <Pause size={15} aria-hidden="true" />}<span className={styles.toolCaption}>{tourStep === null ? "Tham quan" : "Dừng"}</span></button>}
+          <details className={styles.viewDisclosure} data-landscape-view-controls="true">
+            <summary aria-label="Điều khiển bức tranh" className={buttonClass + " " + styles.compactTool}><Settings2 size={17} aria-hidden="true" /><span className={styles.toolCaption}>Điều khiển</span></summary>
+            <div className={styles.viewPanel} data-landscape-view-panel="true">
+              <p className="text-xs font-bold text-[var(--finance-text)]">Điều khiển bức tranh</p>
+              <div className={styles.viewGrid}>
+                <button type="button" data-landscape-renderer-toggle="true" aria-pressed={active3D} onClick={() => { resetTilt(); stopTour(); setTouchEnabled(false); if (prefer3D && webglStatus !== "failed") setPrefer3D(false); else { setWebglStatus("loading"); setPrefer3D(true); } }} className={buttonClass + " inline-flex items-center gap-2"}><Box size={15} aria-hidden="true" />{active3D ? "3D đang bật" : prefer3D && webglStatus === "loading" ? "Đang tải 3D…" : "Bật 3D"}</button>
+                {active3D && <button type="button" data-landscape-reset-camera="true" onClick={() => sendCamera("reset")} className={buttonClass + " inline-flex items-center gap-2"}><RotateCcw size={15} aria-hidden="true" /> Góc nhìn gốc</button>}
+                <button type="button" aria-label="Chuyển động 3D" aria-pressed={motionEnabled} data-landscape-motion-toggle="true" onClick={() => { resetTilt(); stopTour(); onToggleMotion(); }} className={buttonClass + " inline-flex items-center gap-2"}>{motionEnabled ? <Pause size={15} aria-hidden="true" /> : <Play size={15} aria-hidden="true" />}{motionEnabled ? "Tắt chuyển động" : "Bật chuyển động"}</button>
+                <button type="button" onClick={onToggle} aria-pressed={hidden} aria-label={hidden ? "Hiện số liệu" : "Ẩn số liệu"} className={buttonClass + " inline-flex items-center gap-2"}>{hidden ? <Eye size={16} aria-hidden="true" /> : <EyeOff size={16} aria-hidden="true" />}{hidden ? "Hiện số liệu" : "Ẩn số liệu"}</button>
+                <button type="button" onClick={() => { stopTour(); onRefresh(); }} disabled={state.kind === "loading"} className={buttonClass + " inline-flex items-center gap-2 disabled:opacity-50"}><RotateCcw size={15} aria-hidden="true" /> Làm mới</button>
+              </div>
+            </div>
+          </details>
         </div>
-        <div className={styles.viewportTools+" flex flex-wrap items-center gap-2"}>
-          <button type="button" data-landscape-renderer-toggle="true" aria-pressed={active3D} onClick={() => { resetTilt(); stopTour(); setTouchEnabled(false); if (prefer3D && webglStatus !== "failed") setPrefer3D(false); else { setWebglStatus("loading"); setPrefer3D(true); } }} className={buttonClass + " inline-flex items-center gap-2"}><Box size={15} aria-hidden="true" />{active3D ? "3D đang bật" : prefer3D && webglStatus === "loading" ? "Đang tải 3D…" : "Bật 3D"}</button>
-          {active3D && <button type="button" data-landscape-tour="true" aria-pressed={tourStep !== null} disabled={!tourAllowed && tourStep === null} title={!tourAllowed && tourStep === null ? "Cần bật chuyển động và tải xong dữ liệu" : undefined} onClick={toggleTour} className={buttonClass + " inline-flex items-center gap-2 disabled:opacity-50"}>{tourStep === null ? <Play size={15} aria-hidden="true" /> : <Pause size={15} aria-hidden="true" />}{tourStep === null ? "Tham quan 3D" : "Dừng tham quan"}</button>}
-          {active3D && <button type="button" data-landscape-reset-camera="true" onClick={() => sendCamera("reset")} className={buttonClass + " inline-flex items-center gap-2"}><RotateCcw size={15} aria-hidden="true" /> Góc nhìn gốc</button>}
-          <button type="button" aria-label="Chuyển động 3D" aria-pressed={motionEnabled} data-landscape-motion-toggle="true" onClick={() => { resetTilt(); stopTour(); onToggleMotion(); }} className={buttonClass + " inline-flex items-center gap-2"}>{motionEnabled ? <Pause size={15} aria-hidden="true" /> : <Play size={15} aria-hidden="true" />}{motionEnabled ? "Tắt chuyển động" : "Bật chuyển động"}</button>
-          <button type="button" onClick={onToggle} aria-pressed={hidden} aria-label={hidden ? "Hiện số liệu" : "Ẩn số liệu"} className={buttonClass + " inline-flex items-center gap-2"}>{hidden ? <Eye size={16} aria-hidden="true" /> : <EyeOff size={16} aria-hidden="true" />}{hidden ? "Hiện số liệu" : "Ẩn số liệu"}</button>
-          <button type="button" onClick={() => { stopTour(); onRefresh(); }} disabled={state.kind === "loading"} className={buttonClass + " inline-flex items-center gap-2 disabled:opacity-50"}><RotateCcw size={15} aria-hidden="true" /> Làm mới</button>
-        </div>
+        <p className={styles.sceneStatus + " flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--finance-text-secondary)]"}>{snapshotText} · Dòng tiền {period}<span className={styles.weatherStatus} aria-live="polite" data-landscape-weather-label="true"><WeatherIcon size={13} aria-hidden="true" />{LANDSCAPE_WEATHER_LABELS[weather]}</span></p>
       </header>
       {(state.kind === "loading" || state.kind === "error") && <p role="status" className="rounded-xl border border-[var(--finance-border)] bg-[var(--finance-surface)] p-3 text-sm text-[var(--finance-text-secondary)]">{state.kind === "error" ? "Chưa tải được bức tranh tài chính. Kiểm tra kết nối và chọn Làm mới." : "Đang tải dữ liệu tài chính…"}</p>}
       <section aria-label="Bức tranh tài chính 3D" aria-busy={state.kind === "loading"} className={styles.frame + " rounded-3xl border border-[var(--finance-border)] bg-[var(--finance-surface-soft)] p-2 sm:p-3"}>
@@ -221,13 +228,18 @@ export function FinancialLandscapeView({ state, period, hidden, selected, onSele
           </div>
           </div>
         {active3D && <div data-landscape-camera-controls="true" className={styles.cameraDock} aria-label="Điều khiển góc nhìn 3D">
-          <button type="button" aria-label="Xoay trái" onClick={() => sendCamera("left")} className={buttonClass}><ChevronLeft size={17} aria-hidden="true" /></button>
-          <button type="button" aria-label="Xoay phải" onClick={() => sendCamera("right")} className={buttonClass}><ChevronRight size={17} aria-hidden="true" /></button>
-          <button type="button" aria-label="Thu nhỏ" onClick={() => sendCamera("out")} className={buttonClass}><Minus size={17} aria-hidden="true" /></button>
-          <button type="button" aria-label="Phóng to" onClick={() => sendCamera("in")} className={buttonClass}><Plus size={17} aria-hidden="true" /></button>
-          <button type="button" data-landscape-touch-toggle="true" aria-label="Điều khiển bằng cảm ứng" aria-pressed={touchEnabled} onClick={()=>{stopTour();setTouchEnabled(value=>!value);}} className={buttonClass+" "+styles.touchControl}><Hand size={17} aria-hidden="true"/><span>{touchEnabled?"Trở về cuộn trang":"Điều khiển cảm ứng"}</span></button>
-          <span className={styles.cameraHint}>Kéo để xoay · Ctrl + cuộn để phóng to</span>
-          <span className={styles.touchHint}>{touchEnabled?"Kéo một ngón để xoay, chụm hai ngón để phóng to. Tắt điều khiển để cuộn qua cảnh.":"Cuộn trang bình thường. Bật điều khiển để xoay và chụm ngón tay."}</span>
+          <details className={styles.cameraDisclosure} data-landscape-camera-disclosure="true">
+            <summary className={buttonClass}><Compass size={16} aria-hidden="true" /> Góc nhìn</summary>
+            <div className={styles.cameraButtons}>
+              <button type="button" aria-label="Xoay trái" onClick={() => sendCamera("left")} className={buttonClass}><ChevronLeft size={17} aria-hidden="true" /></button>
+              <button type="button" aria-label="Xoay phải" onClick={() => sendCamera("right")} className={buttonClass}><ChevronRight size={17} aria-hidden="true" /></button>
+              <button type="button" aria-label="Thu nhỏ" onClick={() => sendCamera("out")} className={buttonClass}><Minus size={17} aria-hidden="true" /></button>
+              <button type="button" aria-label="Phóng to" onClick={() => sendCamera("in")} className={buttonClass}><Plus size={17} aria-hidden="true" /></button>
+              <span className={styles.cameraHint}>Kéo để xoay · Ctrl + cuộn để phóng to</span>
+            </div>
+          </details>
+          <button type="button" data-landscape-touch-toggle="true" aria-label="Điều khiển bằng cảm ứng" aria-pressed={touchEnabled} onClick={()=>{stopTour();setTouchEnabled(value=>!value);}} className={buttonClass+" "+styles.touchControl}><Hand size={17} aria-hidden="true"/><span>{touchEnabled?"Trở về cuộn trang":"Cảm ứng"}</span></button>
+          {touchEnabled && <span className={styles.touchHint}>Kéo để xoay · Chụm để zoom · Tắt cảm ứng để cuộn trang.</span>}
         </div>}
         </div>
         </div>
@@ -324,6 +336,9 @@ function LandscapeLoad({ userId, ownerId, start, end, budgetMonth, period, hidde
 }
 
 export default function FinancialWorldPage() {
+  // This read-only scene is a viewing destination; keep the floating create menu
+  // out of the artwork. Existing suppression hook restores it on navigation.
+  useSuppressGlobalFabsWhileOpen(true);
   const { user } = useAuth();
   const { financeOwnerUserId, activeWorkspace, loading, error, refresh } = useHousehold();
   const { dateRange, filterMode, selectedMonth, filterLabel, setSelectedMonth } = useDateFilter();
