@@ -101,3 +101,19 @@ describe("P9 actual WebGL engine lifecycle (simulated GPU/DOM)",()=>{
     e.dispose();expect(host.nodes).toHaveLength(0);expect(h.dispose).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("P10.1 citizen controls on the existing engine",()=>{
+  it("toggles visibility with one repaint, no duplicate repaint or extra RAF",()=>{
+    const e=mount();const canvas=host.nodes[0],baseline=h.render.mock.calls.length;
+    e.setCitizensEnabled(false);expect(h.render).toHaveBeenCalledTimes(baseline+1);
+    e.setCitizensEnabled(false);expect(h.render).toHaveBeenCalledTimes(baseline+1);
+    e.setCitizensEnabled(true);expect(h.render).toHaveBeenCalledTimes(baseline+2);
+    expect(host.nodes[0]).toBe(canvas);expect(frames.size).toBe(0);
+  });
+  it("does not paint a citizen toggle while hidden or after disposal",()=>{
+    const e=mount();visibility("hidden");const baseline=h.render.mock.calls.length;
+    e.setCitizensEnabled(false);expect(h.render).toHaveBeenCalledTimes(baseline);
+    visibility("visible");expect(h.render).toHaveBeenCalledTimes(baseline+1);
+    e.dispose();e.setCitizensEnabled(true);expect(h.render).toHaveBeenCalledTimes(baseline+1);expect(frames.size).toBe(0);
+  });
+});

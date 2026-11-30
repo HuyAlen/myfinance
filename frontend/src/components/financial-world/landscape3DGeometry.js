@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { filledLandscapeSlots } from "./financialLandscapeVisual";
 import { getLandscapeWeatherPalette } from "./financialLandscapeWeather";
 import { makeAlpinePeak, makeMeadow, terrainNoise } from "./landscape3DDetail";
+import { makeLandscapeCitizens } from "./landscape3DCitizens";
 
 // Coordinates are local world units; no personal finance amounts enter this scene.
 export const REGION_POINTS = Object.freeze({
@@ -294,6 +295,8 @@ export function makeLandscapeDiorama({ compact = false } = {}) {
   const rain=new THREE.LineSegments(rainGeo,rainMaterial);
   rain.visible=false;rain.frustumCulled=false;rain.renderOrder=2;
   island.add(rain);ownedGeometries.add(rainGeo);ownedMaterials.add(rainMaterial);
+  // Decorative citizens are deliberately absent from zoneMeshes and update().
+  const citizens=makeLandscapeCitizens(island,{compact});
   let weather="neutral",flow="neutral";
   const animateRain=(seconds,ambient)=>{
     if(!rain.visible)return;
@@ -338,6 +341,7 @@ export function makeLandscapeDiorama({ compact = false } = {}) {
     markerHalo.position.copy(selectedMarker.position);
   };
   const animate=(seconds,ambient)=>{
+    citizens.animate(seconds,ambient);
     animateRain(seconds,ambient);
     glints.forEach(mesh=>{
       const t=(mesh.userData.phase+(ambient?seconds*.16:0))%1;
@@ -360,7 +364,7 @@ export function makeLandscapeDiorama({ compact = false } = {}) {
     glow.scale.setScalar(.27+(ambient?(Math.sin(seconds*2)+1)*.035:0));
   };
   const snapshot=()=>({
-    mountainTriangles,detailInstances,
+    mountainTriangles,detailInstances,citizens:citizens.snapshot(),
     weather,rainCount,rainVisible:rain.visible,rainY:rain.visible?rainPositions[1]:null,
     keyIntensity:key.intensity,cloudOpacity:mats.cloud.opacity,environmentIntensity:scene.environmentIntensity,
     meshCount: (()=>{let count=0;scene.traverse(obj=>{if(obj.isMesh)count++;});return count;})(),
@@ -372,9 +376,10 @@ export function makeLandscapeDiorama({ compact = false } = {}) {
     flow,
   });
   const dispose=()=>{
+    citizens.dispose();
     key.shadow.dispose();
     ownedGeometries.forEach(g=>g.dispose());ownedMaterials.forEach(m=>m.dispose());
     scene.clear();
   };
-  return {scene,key,zoneMeshes,update,animate,snapshot,dispose};
+  return {scene,key,zoneMeshes,update,animate,snapshot,dispose,setCitizenTier:citizens.setTier,setCitizensEnabled:citizens.setEnabled};
 }
