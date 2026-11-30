@@ -1,0 +1,15 @@
+# P10.4 — Dynamic Day & Night Cycle
+
+Base 507d3a6c2c373e8d6b4190a04e89025d24f177be; P10.3 PR CI 46393178742 passed 3273 tests/452 files. Main CI 46394033356 was running at initial audit. P9.1 authenticated production and real-device acceptance remain open.
+
+## Scope and decisions
+- Auto follows device-local clock (not selected financial period, location, real sunrise or weather forecast). Stylized dawn 05:00–07:30, day 07:30–17:00, dusk 17:00–19:30, night 19:30–05:00. Smoothstep palette interpolation by minute; Day and Night force noon/midnight. Default Auto; SSR deterministic noon, hydrate to local minute. Page-state preference survives period/workspace reload, not browser restart. No geolocation or finance signal in clock.
+- Existing P5 weather remains categorical and retains its cloud opacity, rain visibility and labels; illumination composes with weather, even at night. Original noon palette unchanged. Existing lights and environment intensity change; lower bound retains readable landscape. No changes to finance formulas, masks, markers or data colors; native labels unchanged.
+- Shared static SVG moon/star glyphs, weather-adjusted moon/stars, twilight gradient, lit house windows in both renderers. SVG fallback keeps landscape readable without adding a dark overlay. Two median road lamps desktop/one compact, existing emissive window material; separate headlight caps (4 desktop/2 compact; +48/+24 triangles) follow the original car transforms and visibility. Street lamps add 4/2 small box meshes; no extra point lights, cast shadows or external textures. No dynamic bloom or light cones.
+- Auto uses one minute-boundary timeout while visible; manual modes unsubscribe, hidden tabs cancel, focus/visibility refresh. No additional RAF chain, animation interval, renderer recreation or permanent background GPU work. Time updates work with paused/economy scenes; they are discrete minute-level changes, not a continuously running cinematic clock. Native controls in Chú giải; no forced motion or global theme changes.
+- 15 new tests (palette 4, clock 2, real geometry 4, engine lifecycle 2, SSR contracts 3); target 3288 tests / 456 files. Existing P5–P10.3 regressions retained. No new dependency, migration or production mutation.
+
+## Remaining acceptance
+- Compare Auto at dawn, noon, dusk and night and manual day/night across neutral/sunny/cloudy/rain, privacy, past/future month, loading/error, 3D/2.5D, fullscreen, dark/light theme, and real-device rotation. Native labels and red budget warnings must remain legible and night must never imply a financial loss.
+- Verify road lamp positions and headlights, moon/star overlap, mountain and lake readability, visual palette continuity and scene contrast. Check device clock/time-zone adjustment, foreground return, manual mode timer removal, idle/economy and reduced motion; measure actual GPU/heap/energy. Unit and simulated renderer tests do not prove visual or real-device performance acceptance.
+- Full exact-candidate CI required before merge. P9.1 production alias/authenticated browser QA unresolved; no deployment action or database rollback. Rollback via reviewed revert PR.

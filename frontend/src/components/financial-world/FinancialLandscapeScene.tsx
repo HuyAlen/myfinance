@@ -1,10 +1,12 @@
 import { useId } from "react";
 import { filledLandscapeSlots, type LandscapeVisual } from "./financialLandscapeVisual";
-import { getLandscapeWeatherPalette, type LandscapeWeather } from "./financialLandscapeWeather";
+import type { LandscapeWeather } from "./financialLandscapeWeather";
+import { DAYLIGHT_NOON, getLandscapeDaylightPalette, mixDaylightColor } from "./landscapeDaylight";
+import LandscapeNightSky from "./LandscapeNightSky";
 import { FINANCIAL_WORLD_ZONES, type FinancialWorldZoneId } from "./financialWorldZones";
 import styles from "./FinancialLandscape.module.css";
 
-type SceneProps = { visual: LandscapeVisual; selected?: FinancialWorldZoneId; weather?: LandscapeWeather };
+type SceneProps = { visual: LandscapeVisual; selected?: FinancialWorldZoneId; weather?: LandscapeWeather; daylightMinute?: number };
 
 function Pine({ x, y, scale = 1, filled, index }: { x: number; y: number; scale?: number; filled: boolean | null; index: number }) {
   return (
@@ -33,7 +35,7 @@ function Peak({ x, y, scale }: { x: number; y: number; scale: number }) {
   );
 }
 
-function House({ x, y }: { x: number; y: number }) {
+function House({ x, y, lampStrength=0 }: { x: number; y: number; lampStrength?:number }) {
   return (
     <g transform={`translate(${x} ${y})`}>
       <ellipse cx="4" cy="20" rx="49" ry="14" fill="#35564E" opacity=".17" />
@@ -41,9 +43,9 @@ function House({ x, y }: { x: number; y: number }) {
       <path d="M0 0 37-18 37 11 0 29Z" fill="#D0B294" />
       <path d="M-39-18-14-50 10-39 6 2Z" fill="#B96C55" />
       <path d="M-14-50 18-67 44-31 6 2 10-39Z" fill="#E69C77" />
-      <path d="M-22 0-10 5v12l-12-5Z" fill="#699DAF" />
+      <path d="M-22 0-10 5v12l-12-5Z" fill={mixDaylightColor("#699DAF","#ffe1a4",lampStrength)} />
       <path d="M10 9 23 2v17l-13 7Z" fill="#866B53" />
-      <path d="M28-5 33-8v10l-5 3Z" fill="#8CB2BF" />
+      <path d="M28-5 33-8v10l-5 3Z" fill={mixDaylightColor("#8CB2BF","#ffe1a4",lampStrength)} />
     </g>
   );
 }
@@ -62,16 +64,16 @@ function InvestmentTile({ x, y, filled }: { x: number; y: number; filled: boolea
 /** Decorative scene; semantic values and all controls are native HTML.
  * Only the explicitly described gauges encode ratios. No animated JS loop.
  */
-export default function FinancialLandscapeScene({ visual, selected = "overview", weather = "neutral" }: SceneProps) {
+export default function FinancialLandscapeScene({ visual, selected = "overview", weather = "neutral", daylightMinute = DAYLIGHT_NOON }: SceneProps) {
   const id = useId();
-  const palette = getLandscapeWeatherPalette(weather);
+  const palette = getLandscapeDaylightPalette(weather,daylightMinute);
   const river = visual.flow === "negative" ? "#C28C70" : visual.flow === "positive" ? "#5CAFAF" : "#9CB5C1";
   const forest = filledLandscapeSlots(visual.savingShare);
   const garden = filledLandscapeSlots(visual.investmentShare);
   const trees = [[297,307,.72],[323,321,.83],[350,335,.91],[377,349,.83],[404,363,.72],[280,331,.7],[307,346,.85],[334,360,.93],[361,374,.83],[388,388,.7]];
   const tiles = Array.from({ length: 10 }, (_, i) => [631 + (i % 5) * 20 + Math.floor(i / 5) * 17, 254 + (i % 5) * 10 - Math.floor(i / 5) * 9]);
   return (
-    <svg viewBox="0 0 1000 520" aria-hidden="true" focusable="false" data-landscape-scene="true" className={styles.scene}>
+    <svg viewBox="0 0 1000 520" aria-hidden="true" focusable="false" data-landscape-scene="true" data-landscape-daylight={palette.phase} className={styles.scene}>
       <defs>
         <linearGradient id={id + "-sky"} x1="0" y1="0" x2="0" y2="1"><stop stopColor={palette.sky[0]} /><stop offset=".7" stopColor={palette.sky[1]} /><stop offset="1" stopColor={palette.sky[2]} /></linearGradient>
         <radialGradient id={id + "-sun"}><stop stopColor="#FFFBE5" /><stop offset=".68" stopColor="#FBE2A7" /><stop offset="1" stopColor="#F5C77B" /></radialGradient>
@@ -86,6 +88,7 @@ export default function FinancialLandscapeScene({ visual, selected = "overview",
         <circle cx="719" cy="77" r="79" fill={`url(#${id}-halo)`} className={styles.sunHalo} />
         <circle cx="719" cy="77" r="46" fill={`url(#${id}-sun)`} />
       </g>
+      {palette.night>0&&<LandscapeNightSky moonOpacity={palette.moonOpacity} starOpacity={palette.starOpacity}/>}
       <path d="M280 141 390 67 475 122 570 55 705 133 790 86 879 155" fill="#C9DCE0" opacity=".7" />
       <g className={styles.cloudDrift} fill={palette.cloudColor} opacity={palette.cloudOpacity}>
         <path d="M184 98c0-8 8-14 18-13 6-10 22-11 30-2 11-4 24 2 25 10 11-1 19 4 19 10H184Z" />
@@ -130,7 +133,7 @@ export default function FinancialLandscapeScene({ visual, selected = "overview",
       <path d="M271 359 305 375 354 349 354 342 305 368 271 352Z" fill="#E3C196" stroke="#9F8263" strokeWidth="1.5" />
       {[0,1,2,3].map(i => <path key={i} d={`M${277+i*7} ${355+i*3.5}v10`} stroke="#FAE2BA" strokeWidth="2.5" />)}
       <path d="M643 354 720 314 785 346 717 385Z" fill="#E7D5AA" stroke="#F1E8C8" strokeWidth="3" />
-      <House x={718} y={347} />
+      <House x={718} y={347} lampStrength={palette.lampStrength} />
       {visual.budgetWarning && <g data-landscape-budget-alert="true"><circle cx="763" cy="313" r="19" fill="#F7B98F" className={styles.budgetPulse} /><circle cx="763" cy="313" r="14" fill="#FBE1C3" /><circle cx="763" cy="313" r="9" fill="#AE5748" /><path d="M763 308v6m0 3v1" stroke="#FFF" strokeWidth="2" strokeLinecap="round" /></g>}
       <path d="M634 186 672 166 710 185 673 207Z" fill="#D1DCAC" stroke="#F0E9C9" strokeWidth="2" />
       <path d="M673 179v-61" stroke="#607C7D" strokeWidth="3" strokeLinecap="round" />

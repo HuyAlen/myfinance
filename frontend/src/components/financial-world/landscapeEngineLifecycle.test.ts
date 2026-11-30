@@ -149,3 +149,20 @@ describe("P10.3 wildlife control on the existing engine",()=>{
     e.dispose();e.setWildlifeEnabled(true);expect(h.render).toHaveBeenCalledTimes(before+1);expect(frames.size).toBe(0);
   });
 });
+
+describe("P10.4 local daylight on the existing engine",()=>{
+  it("repaints only when the minute changes, even when motion is paused",()=>{
+    const e=mount(),canvas=host.nodes[0],before=h.render.mock.calls.length;
+    e.setDaylight(720);expect(h.render).toHaveBeenCalledTimes(before);
+    e.setDaylight(0);expect(h.render).toHaveBeenCalledTimes(before+1);
+    e.setDaylight(1440);expect(h.render).toHaveBeenCalledTimes(before+1);
+    e.setDaylight(375);expect(h.render).toHaveBeenCalledTimes(before+2);
+    expect(host.nodes[0]).toBe(canvas);expect(frames.size).toBe(0);
+  });
+  it("does not submit daylight changes in hidden tabs or after disposal",()=>{
+    const e=mount();visibility("hidden");const before=h.render.mock.calls.length;
+    e.setDaylight(0);expect(h.render).toHaveBeenCalledTimes(before);
+    visibility("visible");expect(h.render).toHaveBeenCalledTimes(before+1);
+    e.dispose();e.setDaylight(720);expect(h.render).toHaveBeenCalledTimes(before+1);expect(frames.size).toBe(0);
+  });
+});

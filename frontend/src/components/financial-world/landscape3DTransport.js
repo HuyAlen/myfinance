@@ -47,7 +47,7 @@ function roadGeometry(){
 export function makeLandscapeTransport(parent,river,{compact=false}={}){
   const carCount=compact?CAR_COMPACT_COUNT:CAR_DESKTOP_COUNT,boatCount=1;
   const owned=[],own=object=>{owned.push(object);return object;};
-  let disposed=false,enabled=true,economy=false,moving=false,travel=0,lastTime=0;
+  let disposed=false,enabled=true,economy=false,moving=false,travel=0,lastTime=0,nightlight=0;
   const dispose=()=>{
     if(disposed)return;disposed=true;
     while(owned.length){
@@ -74,6 +74,12 @@ export function makeLandscapeTransport(parent,river,{compact=false}={}){
     const wheels=own(new THREE.InstancedMesh(tireGeo,material,carCount*4));
     const hull=own(new THREE.InstancedMesh(hullGeo,material,boatCount));
     const batches=[boxes,wheels,hull];
+    const headlightMat=own(new THREE.MeshBasicMaterial({color:"#fff4c8",transparent:true,opacity:0,depthWrite:false}));
+    const headlights=own(new THREE.InstancedMesh(block,headlightMat,carCount*2));
+    headlights.name="landscape-transport-headlights";headlights.userData.decorative=true;headlights.raycast=()=>{};
+    headlights.instanceMatrix.setUsage(THREE.DynamicDrawUsage);headlights.frustumCulled=false;
+    headlights.castShadow=false;headlights.receiveShadow=false;headlights.visible=false;parent.add(headlights);
+    const syncHeadlights=()=>{headlights.visible=enabled&&nightlight>.01;headlightMat.opacity=nightlight;};
     for(const mesh of batches){
       mesh.name="landscape-transport";mesh.userData.decorative=true;mesh.raycast=()=>{};
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);mesh.frustumCulled=false;
@@ -109,7 +115,11 @@ export function makeLandscapeTransport(parent,river,{compact=false}={}){
         place(boxes,base,0,.088,0,.152,.075,.26);
         place(boxes,base+1,0,.151,-.025,.11,.065,.136);
         place(boxes,base+2,0,.15,.046,.10,.045,.012);
-        for(let j=0;j<2;j++)place(boxes,base+3+j,j===0?-.048:.048,.093,.135,.033,.022,.012);
+        for(let j=0;j<2;j++){
+          const x=j===0?-.048:.048;
+          place(boxes,base+3+j,x,.093,.135,.033,.022,.012);
+          place(headlights,i*2+j,x,.093,.145,.031,.02,.006);
+        }
         for(let j=0;j<4;j++){
           const sign=j%2===0?-1:1,x=sign*.077,z=j<2?-.079:.079;
           // Cylinder local Y is rotated onto the axle; hub mark makes roll visible.
@@ -127,6 +137,7 @@ export function makeLandscapeTransport(parent,river,{compact=false}={}){
         place(boxes,boatBase+2+j,sign*.057,.009,-.192,active?.012:0,active?.006:0,active?.085:0,0,-sign*.30);
       }
       for(const mesh of batches)mesh.instanceMatrix.needsUpdate=true;
+      headlights.instanceMatrix.needsUpdate=true;
     };
     paint(false);
     return {
@@ -143,16 +154,22 @@ export function makeLandscapeTransport(parent,river,{compact=false}={}){
         const next=tier==="economy";if(next===economy)return;
         economy=next;if(economy&&moving)paint(false);
       },
+      setNightlight(strength){
+        if(disposed)return;
+        nightlight=Number.isFinite(strength)?Math.max(0,Math.min(1,strength)):0;
+        syncHeadlights();
+      },
       setEnabled(next){
         if(disposed||enabled===Boolean(next))return false;
         enabled=Boolean(next);if(!enabled&&moving)paint(false);
         for(const mesh of batches)mesh.visible=enabled;
-        return true;
+        syncHeadlights();return true;
       },
       snapshot(){
         return {carCount,boatCount,batches:3,roadTriangles:ROAD.segments*2,
           vehicleTriangles:(carCount*9+4)*12+carCount*4*32+24,
           visible:enabled&&!disposed,economy,moving,travel,wakeVisible:enabled&&moving&&!disposed,
+          headlightsVisible:headlights.visible&&!disposed,headlightStrength:nightlight,headlightCount:carCount*2,headlightTriangles:carCount*2*12,
           boxes:Array.from(boxes.instanceMatrix.array),wheels:Array.from(wheels.instanceMatrix.array),hull:Array.from(hull.instanceMatrix.array)};
       },
       dispose,

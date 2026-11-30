@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { filledLandscapeSlots } from "./financialLandscapeVisual";
-import { getLandscapeWeatherPalette } from "./financialLandscapeWeather";
+import { DAYLIGHT_NOON, getLandscapeDaylightPalette, normalizeDaylightMinute } from "./landscapeDaylight";
+import { ROAD } from "./landscapeVehiclePaths";
 import { makeAlpinePeak, makeMeadow, terrainNoise } from "./landscape3DDetail";
 import { makeLandscapeCitizens } from "./landscape3DCitizens";
 import { makeLandscapeRiverCurve, makeLandscapeTransport } from "./landscape3DTransport";
@@ -294,6 +295,14 @@ export function makeLandscapeDiorama({ compact = false } = {}) {
   const rain=new THREE.LineSegments(rainGeo,rainMaterial);
   rain.visible=false;rain.frustumCulled=false;rain.renderOrder=2;
   island.add(rain);ownedGeometries.add(rainGeo);ownedMaterials.add(rainMaterial);
+  // Two small road lamps on the median; no extra light/shadow passes.
+  const streetLampCount=compact?1:2;
+  for(const x of [ROAD.left+.42,ROAD.right-.42].slice(0,streetLampCount)){
+    const pole=box(mats.trim,x,.215,ROAD.z,.027,.31,.027);
+    const lamp=box(mats.windowLight,x,.387,ROAD.z,.079,.07,.079);
+    pole.castShadow=false;lamp.castShadow=false;lamp.receiveShadow=false;
+    pole.userData.decorative=lamp.userData.decorative=true;
+  }
   // Decorative citizens are deliberately absent from zoneMeshes and update().
   const citizens=makeLandscapeCitizens(island,{compact});
   const transport=makeLandscapeTransport(island,riverCurve,{compact});
@@ -306,7 +315,8 @@ export function makeLandscapeDiorama({ compact = false } = {}) {
   let wildlife;
   try{wildlife=makeLandscapeWildlife(island,{compact});}
   catch(error){transport.dispose();citizens.dispose();disposeBase();throw error;}
-  let weather="neutral",flow="neutral";
+  let weather="neutral",flow="neutral",daylightMinute=DAYLIGHT_NOON;
+  let lighting=getLandscapeDaylightPalette(weather,daylightMinute);
   const animateRain=(seconds,ambient)=>{
     if(!rain.visible)return;
     const offset=ambient&&Number.isFinite(seconds)?Math.max(0,seconds)*.41:0;
@@ -319,16 +329,23 @@ export function makeLandscapeDiorama({ compact = false } = {}) {
   };
   const setWeather=(next)=>{
     // Apply privacy/off/loading changes immediately, never blend old signals.
-    const palette=getLandscapeWeatherPalette(next);
-    weather=next;
+    const palette=getLandscapeDaylightPalette(next,daylightMinute);
+    lighting=palette;weather=next;
     hemisphere.color.set(palette.hemisphereColor);hemisphere.intensity=palette.hemisphereIntensity;
     key.color.set(palette.keyColor);key.intensity=palette.keyIntensity;
     fill.color.set(palette.fillColor);fill.intensity=palette.fillIntensity;
     mats.cloud.color.set(palette.cloudColor);mats.cloud.opacity=palette.cloudOpacity;
     scene.environmentIntensity=palette.environmentIntensity;
+    mats.windowLight.emissiveIntensity=palette.windowIntensity;
+    transport.setNightlight(palette.lampStrength);
     const wasRaining=rain.visible;rain.visible=palette.rain;
     if(rain.visible&&!wasRaining)animateRain(0,false);
     if(!rain.visible&&wasRaining){rainPositions.fill(0);rainAttribute.needsUpdate=true;}
+  };
+  const setDaylight=minute=>{
+    const normalized=normalizeDaylightMinute(minute);
+    if(normalized===daylightMinute)return false;
+    daylightMinute=normalized;setWeather(weather);return true;
   };
   const update=(visual,selected,nextWeather="neutral")=>{
     setWeather(nextWeather);
@@ -376,6 +393,7 @@ export function makeLandscapeDiorama({ compact = false } = {}) {
   };
   const snapshot=()=>({
     mountainTriangles,detailInstances,citizens:citizens.snapshot(),transport:transport.snapshot(),wildlife:wildlife.snapshot(),
+    daylight:{minute:daylightMinute,phase:lighting.phase,night:lighting.night,windowIntensity:mats.windowLight.emissiveIntensity,streetLampCount,hemisphereIntensity:hemisphere.intensity,fillIntensity:fill.intensity},
     weather,rainCount,rainVisible:rain.visible,rainY:rain.visible?rainPositions[1]:null,
     keyIntensity:key.intensity,cloudOpacity:mats.cloud.opacity,environmentIntensity:scene.environmentIntensity,
     meshCount: (()=>{let count=0;scene.traverse(obj=>{if(obj.isMesh)count++;});return count;})(),
@@ -392,5 +410,5 @@ export function makeLandscapeDiorama({ compact = false } = {}) {
     citizens.dispose();
     disposeBase();
   };
-  return {scene,key,zoneMeshes,update,animate,snapshot,dispose,setCitizenTier:citizens.setTier,setCitizensEnabled:citizens.setEnabled,setTransportTier:transport.setTier,setTransportEnabled:transport.setEnabled,setWildlifeTier:wildlife.setTier,setWildlifeEnabled:wildlife.setEnabled};
+  return {scene,key,zoneMeshes,update,animate,snapshot,dispose,setDaylight,setCitizenTier:citizens.setTier,setCitizensEnabled:citizens.setEnabled,setTransportTier:transport.setTier,setTransportEnabled:transport.setEnabled,setWildlifeTier:wildlife.setTier,setWildlifeEnabled:wildlife.setEnabled};
 }
