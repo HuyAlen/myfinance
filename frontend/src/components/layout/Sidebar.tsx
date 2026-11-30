@@ -34,7 +34,7 @@ const NAV_GROUPS = [
     label: "Quản lý tài chính",
     items: [
       { label: "Tổng quan", icon: Home, href: "/" },
-      { label: "Thế giới tài chính", icon: MapIcon, href: "/financial-world" },
+      { label: "Bức tranh tài chính", icon: MapIcon, href: "/financial-world" },
       { label: "Giao Dịch", icon: ReceiptText, href: "/transactions" },
       { label: "Định Kỳ", icon: Repeat2, href: "/recurring" },
       { label: "Ví Tiền", icon: Wallet, href: "/wallets" },

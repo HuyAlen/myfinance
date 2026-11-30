@@ -62,7 +62,7 @@ export const MOBILE_MORE_GROUPS = [
     label: "Phân tích & tài sản",
     items: [
       {
-        label: "Thế giới tài chính",
+        label: "Bức tranh tài chính",
         icon: MapIcon,
         href: "/financial-world",
         iconClass: "bg-sky-50 text-sky-700",
