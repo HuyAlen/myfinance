@@ -4,6 +4,8 @@ import { getLandscapeWeatherPalette } from "./financialLandscapeWeather";
 import { makeAlpinePeak, makeMeadow, terrainNoise } from "./landscape3DDetail";
 import { makeLandscapeCitizens } from "./landscape3DCitizens";
 import { makeLandscapeRiverCurve, makeLandscapeTransport } from "./landscape3DTransport";
+import { makeLandscapeWildlife } from "./landscape3DWildlife";
+import { LAKE_SURFACE } from "./landscapeWildlifePaths";
 
 // Coordinates are local world units; no personal finance amounts enter this scene.
 export const REGION_POINTS = Object.freeze({
@@ -108,7 +110,7 @@ export function makeLandscapeDiorama({ compact = false } = {}) {
   make(jagged,mats.grassLight,3.7,.12,-3.5,1.04,.36,.55);
   // Shallow elliptical lake with a readable vertical share gauge.
   disc(mats.sand,-3.35,.12,-.05,1.52,.22,.74,"wallets");
-  disc(mats.water,-3.35,.26,-.05,1.39,.09,.68,"wallets");
+  disc(mats.water,LAKE_SURFACE.x,LAKE_SURFACE.y-.045,LAKE_SURFACE.z,LAKE_SURFACE.rx,.09,.68,"wallets");
   const rippleA=ring(mats.foam,-3.35,.32,-.05,.68,.68);
   const rippleB=ring(mats.foam,-3.35,.325,-.05,.96,.68);
   for(let i=0;i<12;i++){
@@ -295,6 +297,15 @@ export function makeLandscapeDiorama({ compact = false } = {}) {
   // Decorative citizens are deliberately absent from zoneMeshes and update().
   const citizens=makeLandscapeCitizens(island,{compact});
   const transport=makeLandscapeTransport(island,riverCurve,{compact});
+  // New decorative allocation must not strand the existing scene on failure.
+  const disposeBase=()=>{
+    key.shadow.dispose();
+    ownedGeometries.forEach(g=>g.dispose());ownedMaterials.forEach(m=>m.dispose());
+    scene.clear();
+  };
+  let wildlife;
+  try{wildlife=makeLandscapeWildlife(island,{compact});}
+  catch(error){transport.dispose();citizens.dispose();disposeBase();throw error;}
   let weather="neutral",flow="neutral";
   const animateRain=(seconds,ambient)=>{
     if(!rain.visible)return;
@@ -341,6 +352,7 @@ export function makeLandscapeDiorama({ compact = false } = {}) {
   const animate=(seconds,ambient)=>{
     citizens.animate(seconds,ambient);
     transport.animate(seconds,ambient);
+    wildlife.animate(seconds,ambient);
     animateRain(seconds,ambient);
     glints.forEach(mesh=>{
       const t=(mesh.userData.phase+(ambient?seconds*.16:0))%1;
@@ -363,7 +375,7 @@ export function makeLandscapeDiorama({ compact = false } = {}) {
     glow.scale.setScalar(.27+(ambient?(Math.sin(seconds*2)+1)*.035:0));
   };
   const snapshot=()=>({
-    mountainTriangles,detailInstances,citizens:citizens.snapshot(),transport:transport.snapshot(),
+    mountainTriangles,detailInstances,citizens:citizens.snapshot(),transport:transport.snapshot(),wildlife:wildlife.snapshot(),
     weather,rainCount,rainVisible:rain.visible,rainY:rain.visible?rainPositions[1]:null,
     keyIntensity:key.intensity,cloudOpacity:mats.cloud.opacity,environmentIntensity:scene.environmentIntensity,
     meshCount: (()=>{let count=0;scene.traverse(obj=>{if(obj.isMesh)count++;});return count;})(),
@@ -375,11 +387,10 @@ export function makeLandscapeDiorama({ compact = false } = {}) {
     flow,
   });
   const dispose=()=>{
+    wildlife.dispose();
     transport.dispose();
     citizens.dispose();
-    key.shadow.dispose();
-    ownedGeometries.forEach(g=>g.dispose());ownedMaterials.forEach(m=>m.dispose());
-    scene.clear();
+    disposeBase();
   };
-  return {scene,key,zoneMeshes,update,animate,snapshot,dispose,setCitizenTier:citizens.setTier,setCitizensEnabled:citizens.setEnabled,setTransportTier:transport.setTier,setTransportEnabled:transport.setEnabled};
+  return {scene,key,zoneMeshes,update,animate,snapshot,dispose,setCitizenTier:citizens.setTier,setCitizensEnabled:citizens.setEnabled,setTransportTier:transport.setTier,setTransportEnabled:transport.setEnabled,setWildlifeTier:wildlife.setTier,setWildlifeEnabled:wildlife.setEnabled};
 }

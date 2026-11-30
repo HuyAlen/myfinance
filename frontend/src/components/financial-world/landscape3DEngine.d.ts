@@ -8,6 +8,7 @@ export type Landscape3DEngine = {
   setTouchEnabled(enabled: boolean): void;
   setCitizensEnabled(enabled: boolean): void;
   setTransportEnabled(enabled: boolean): void;
+  setWildlifeEnabled(enabled: boolean): void;
   command(action: CameraCommandAction, zone?: FinancialWorldZoneId): void;
   dispose(): void;
 };

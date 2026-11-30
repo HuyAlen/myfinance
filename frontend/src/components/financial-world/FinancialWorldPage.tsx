@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import Link from "next/link";
-import { ArrowRight, Eye, EyeOff, Map as MapIcon, Pause, Play, RotateCcw, Box, Minus, Plus, ChevronLeft, ChevronRight, Layers, Wallet, PiggyBank, TrendingUp, Waves, House, Link2, Flag, Sun, Cloud, CloudRain, CloudSun, Hand, Users, Car } from "lucide-react";
+import { ArrowRight, Eye, EyeOff, Map as MapIcon, Pause, Play, RotateCcw, Box, Minus, Plus, ChevronLeft, ChevronRight, Layers, Wallet, PiggyBank, TrendingUp, Waves, House, Link2, Flag, Sun, Cloud, CloudRain, CloudSun, Hand, Users, Car, Bird } from "lucide-react";
 import { useAuth } from "@/src/components/auth/AuthProvider";
 import { useHousehold } from "@/src/components/household/HouseholdProvider";
 import { useDateFilter } from "@/src/components/layout/DateFilterProvider";
@@ -74,7 +74,7 @@ const regionIcons = { overview: Layers, wallets: Wallet, savings: PiggyBank, inv
 
 const buttonClass = "min-h-11 rounded-xl border border-[var(--finance-border)] bg-[var(--finance-surface)] px-3 py-2 text-xs font-bold text-[var(--finance-text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--finance-primary)]";
 
-export function FinancialLandscapeView({ state, period, hidden, selected, onSelect: selectZone, onToggle, onRefresh, motionEnabled, onToggleMotion, weatherEnabled = true, onToggleWeather, citizensEnabled = true, onToggleCitizens, transportEnabled = true, onToggleTransport, historicalMonth = null, futureMonth = false }: {
+export function FinancialLandscapeView({ state, period, hidden, selected, onSelect: selectZone, onToggle, onRefresh, motionEnabled, onToggleMotion, weatherEnabled = true, onToggleWeather, citizensEnabled = true, onToggleCitizens, transportEnabled = true, onToggleTransport, wildlifeEnabled = true, onToggleWildlife, historicalMonth = null, futureMonth = false }: {
   state: LoadState;
   period: string;
   hidden: boolean;
@@ -90,6 +90,8 @@ export function FinancialLandscapeView({ state, period, hidden, selected, onSele
   onToggleCitizens?: () => void;
   transportEnabled?: boolean;
   onToggleTransport?: () => void;
+  wildlifeEnabled?: boolean;
+  onToggleWildlife?: () => void;
   historicalMonth?: string | null;
   futureMonth?: boolean;
 }) {
@@ -166,7 +168,7 @@ export function FinancialLandscapeView({ state, period, hidden, selected, onSele
   const activeMetric = visibleMetric(active.id);
 
   return (
-    <div data-financial-world="true" data-financial-landscape="true" data-landscape-version="p4" data-landscape-quality="p4.1" data-landscape-interaction="p4.2" data-landscape-weather-version="p5" data-landscape-history-version="p6" data-landscape-mobile-version="p8" data-landscape-audit-version="p9" data-landscape-citizens-version="p10.1" data-landscape-transport-version="p10.2" data-landscape-time-mode={historical ? "history" : "live"} className={styles.viewport}>
+    <div data-financial-world="true" data-financial-landscape="true" data-landscape-version="p4" data-landscape-quality="p4.1" data-landscape-interaction="p4.2" data-landscape-weather-version="p5" data-landscape-history-version="p6" data-landscape-mobile-version="p8" data-landscape-audit-version="p9" data-landscape-citizens-version="p10.1" data-landscape-transport-version="p10.2" data-landscape-wildlife-version="p10.3" data-landscape-time-mode={historical ? "history" : "live"} className={styles.viewport}>
       <header className={styles.viewportHeader + " flex flex-wrap items-center justify-between gap-2 px-1"}>
         <div className="min-w-0">
           <h1 className="flex items-center gap-2 text-lg font-black text-[var(--finance-text)]"><MapIcon size={18} aria-hidden="true" className="text-[var(--finance-primary)]" /> Bức tranh tài chính</h1>
@@ -188,7 +190,7 @@ export function FinancialLandscapeView({ state, period, hidden, selected, onSele
           <div className={styles.depthPlane}>
           <div className={styles.artFrame}>
             <FinancialLandscapeScene visual={visual} selected={selected} weather={weather} />
-            {prefer3D && webglStatus !== "failed" && <FinancialLandscapeWebGL visual={visual} weather={weather} selected={selected} running={running} ready={active3D} command={cameraCommand} touchEnabled={touchEnabled&&active3D} citizensEnabled={citizensEnabled} transportEnabled={transportEnabled} onStatus={setWebglStatus} onSelect={onSelect} onInteract={stopTour} />}
+            {prefer3D && webglStatus !== "failed" && <FinancialLandscapeWebGL visual={visual} weather={weather} selected={selected} running={running} ready={active3D} command={cameraCommand} touchEnabled={touchEnabled&&active3D} citizensEnabled={citizensEnabled} transportEnabled={transportEnabled} wildlifeEnabled={wildlifeEnabled} onStatus={setWebglStatus} onSelect={onSelect} onInteract={stopTour} />}
           </div>
           <div role="group" aria-label="Chỉ số tài chính" className={styles.labels}>
             {FINANCIAL_WORLD_ZONES.map((zone) => {
@@ -241,6 +243,8 @@ export function FinancialLandscapeView({ state, period, hidden, selected, onSele
               {onToggleCitizens && <button type="button" aria-label="Nhân vật trong cảnh 3D" aria-pressed={citizensEnabled} data-landscape-citizens-toggle="true" onClick={onToggleCitizens} className={buttonClass + " mt-2 inline-flex items-center gap-2"}><Users size={15} aria-hidden="true" />{citizensEnabled ? "Ẩn nhân vật" : "Hiện nhân vật"}</button>}
               <p className="mt-2 text-xs leading-5 text-[var(--finance-text-secondary)]">Ô tô và thuyền là chi tiết trang trí, không biểu thị giao dịch hoặc tốc độ dòng tiền. Phương tiện chạy trên lộ trình riêng và đứng yên khi tắt chuyển động hoặc tiết kiệm đồ họa. Tắt phương tiện không ẩn đường đi. Cảnh 2.5D không có phương tiện.</p>
               {onToggleTransport && <button type="button" aria-label="Phương tiện trong cảnh 3D" aria-pressed={transportEnabled} data-landscape-transport-toggle="true" onClick={onToggleTransport} className={buttonClass + " mt-2 inline-flex items-center gap-2"}><Car size={15} aria-hidden="true" />{transportEnabled ? "Ẩn phương tiện" : "Hiện phương tiện"}</button>}
+              <p className="mt-2 text-xs leading-5 text-[var(--finance-text-secondary)]">Chim, bướm, cá sát mặt hồ và vịt là chi tiết thiên nhiên trang trí, không biểu thị sức khỏe tài chính. Thiết bị gọn có ít động vật hơn; khi tắt chuyển động hoặc giảm chất lượng để tiết kiệm, chúng đứng yên. Cảnh 2.5D không có động vật.</p>
+              {onToggleWildlife && <button type="button" aria-label="Động vật trong cảnh 3D" aria-pressed={wildlifeEnabled} data-landscape-wildlife-toggle="true" onClick={onToggleWildlife} className={buttonClass + " mt-2 inline-flex items-center gap-2"}><Bird size={15} aria-hidden="true" />{wildlifeEnabled ? "Ẩn động vật" : "Hiện động vật"}</button>}
               {onToggleWeather && <button type="button" aria-label="Thời tiết tài chính" aria-pressed={weatherEnabled} data-landscape-weather-toggle="true" onClick={onToggleWeather} className={buttonClass + " mt-2 inline-flex items-center gap-2"}><CloudSun size={15} aria-hidden="true" />{weatherEnabled ? "Tắt thời tiết" : "Bật thời tiết"}</button>}
               <nav aria-label="Các chức năng tài chính" className="mt-2 flex flex-wrap gap-2">
                 <Link href="/recurring" prefetch={false} className={buttonClass}>Định kỳ</Link>
@@ -254,13 +258,14 @@ export function FinancialLandscapeView({ state, period, hidden, selected, onSele
   );
 }
 
-function LandscapeLoad({ userId, ownerId, start, end, budgetMonth, period, hidden, onToggle, motionEnabled, onToggleMotion, weatherEnabled, onToggleWeather, citizensEnabled, onToggleCitizens, transportEnabled, onToggleTransport, historicalMonth, currentMonth, futureMonth }: {
+function LandscapeLoad({ userId, ownerId, start, end, budgetMonth, period, hidden, onToggle, motionEnabled, onToggleMotion, weatherEnabled, onToggleWeather, citizensEnabled, onToggleCitizens, transportEnabled, onToggleTransport, wildlifeEnabled, onToggleWildlife, historicalMonth, currentMonth, futureMonth }: {
   userId: string; ownerId: string; start: string; end: string; budgetMonth: string | null;
   period: string; hidden: boolean; onToggle: () => void;
   motionEnabled: boolean; onToggleMotion: () => void;
   weatherEnabled: boolean; onToggleWeather: () => void;
   citizensEnabled: boolean; onToggleCitizens: () => void;
   transportEnabled: boolean; onToggleTransport: () => void;
+  wildlifeEnabled: boolean; onToggleWildlife: () => void;
   historicalMonth: string | null; currentMonth: string; futureMonth: boolean;
 }) {
   const [state, setState] = useState<LoadState>({ kind: "loading" });
@@ -290,7 +295,7 @@ function LandscapeLoad({ userId, ownerId, start, end, budgetMonth, period, hidde
     setGeneration((value) => value + 1);
   }
   useRealtimeTable(["wallets", "savings", "saving_transactions", "transactions", "categories", "investments", "forex_accounts", "forex_cash_transactions", "debts", "goals", "budgets", "net_worth_snapshots"], refresh);
-  return <FinancialLandscapeView state={state} period={period} hidden={hidden} selected={selected} onSelect={setSelected} onToggle={onToggle} onRefresh={refresh} motionEnabled={motionEnabled} onToggleMotion={onToggleMotion} weatherEnabled={weatherEnabled} onToggleWeather={onToggleWeather} citizensEnabled={citizensEnabled} onToggleCitizens={onToggleCitizens} transportEnabled={transportEnabled} onToggleTransport={onToggleTransport} historicalMonth={historicalMonth} futureMonth={futureMonth} />;
+  return <FinancialLandscapeView state={state} period={period} hidden={hidden} selected={selected} onSelect={setSelected} onToggle={onToggle} onRefresh={refresh} motionEnabled={motionEnabled} onToggleMotion={onToggleMotion} weatherEnabled={weatherEnabled} onToggleWeather={onToggleWeather} citizensEnabled={citizensEnabled} onToggleCitizens={onToggleCitizens} transportEnabled={transportEnabled} onToggleTransport={onToggleTransport} wildlifeEnabled={wildlifeEnabled} onToggleWildlife={onToggleWildlife} historicalMonth={historicalMonth} futureMonth={futureMonth} />;
 }
 
 export default function FinancialWorldPage() {
@@ -310,6 +315,8 @@ export default function FinancialWorldPage() {
   const toggleCitizens=()=>setCitizensEnabled(value=>!value);
   const [transportEnabled,setTransportEnabled]=useState(true);
   const toggleTransport=()=>setTransportEnabled(value=>!value);
+  const [wildlifeEnabled,setWildlifeEnabled]=useState(true);
+  const toggleWildlife=()=>setWildlifeEnabled(value=>!value);
   const toggleWeather = () => setWeatherEnabled(value => !value);
   const toggleMotion = () => setMotionEnabled((value) => !value);
   const toggle = () => setHidden((value) => !value);
@@ -321,7 +328,7 @@ export default function FinancialWorldPage() {
     {scopeReady && user?.id && financeOwnerUserId
       ? <LandscapeLoad key={JSON.stringify([user.id, financeOwnerUserId, activeWorkspace?.householdId, dateRange.startDate, dateRange.endDate, filterMode, timeMode, currentMonth])}
         userId={user.id} ownerId={financeOwnerUserId} start={dateRange.startDate} end={dateRange.endDate}
-        budgetMonth={filterMode === "month" ? selectedMonth : null} period={filterLabel} hidden={hidden} onToggle={toggle} motionEnabled={motionEnabled} onToggleMotion={toggleMotion} weatherEnabled={weatherEnabled} onToggleWeather={toggleWeather} citizensEnabled={citizensEnabled} onToggleCitizens={toggleCitizens} transportEnabled={transportEnabled} onToggleTransport={toggleTransport} historicalMonth={historicalMonth} currentMonth={currentMonth} futureMonth={futureMonth} />
-      : <FinancialLandscapeView state={{ kind: error ? "error" : "loading" }} period={filterLabel} hidden={hidden} selected="overview" onSelect={() => {}} onToggle={toggle} onRefresh={() => { void refresh(); }} motionEnabled={motionEnabled} onToggleMotion={toggleMotion} weatherEnabled={weatherEnabled} onToggleWeather={toggleWeather} citizensEnabled={citizensEnabled} onToggleCitizens={toggleCitizens} transportEnabled={transportEnabled} onToggleTransport={toggleTransport} historicalMonth={historicalMonth} futureMonth={futureMonth} />}
+        budgetMonth={filterMode === "month" ? selectedMonth : null} period={filterLabel} hidden={hidden} onToggle={toggle} motionEnabled={motionEnabled} onToggleMotion={toggleMotion} weatherEnabled={weatherEnabled} onToggleWeather={toggleWeather} citizensEnabled={citizensEnabled} onToggleCitizens={toggleCitizens} transportEnabled={transportEnabled} onToggleTransport={toggleTransport} wildlifeEnabled={wildlifeEnabled} onToggleWildlife={toggleWildlife} historicalMonth={historicalMonth} currentMonth={currentMonth} futureMonth={futureMonth} />
+      : <FinancialLandscapeView state={{ kind: error ? "error" : "loading" }} period={filterLabel} hidden={hidden} selected="overview" onSelect={() => {}} onToggle={toggle} onRefresh={() => { void refresh(); }} motionEnabled={motionEnabled} onToggleMotion={toggleMotion} weatherEnabled={weatherEnabled} onToggleWeather={toggleWeather} citizensEnabled={citizensEnabled} onToggleCitizens={toggleCitizens} transportEnabled={transportEnabled} onToggleTransport={toggleTransport} wildlifeEnabled={wildlifeEnabled} onToggleWildlife={toggleWildlife} historicalMonth={historicalMonth} futureMonth={futureMonth} />}
   </div>;
 }
