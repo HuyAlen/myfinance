@@ -65,7 +65,8 @@ describe("MYFINANCE-UI-P6 integration contracts", () => {
     expect(read("app/ai-insights/page.tsx")).toContain("<AppShell showAICompanionEntry>");
     expect(shell).toContain("showAICompanionEntry = false");
     expect(shell).toContain("const SHOW_AI_FLOATING_BUTTON = false;");
-    expect(shell).toContain("{showAICompanionEntry && (");
+    // P7 additionally suppresses the entry while immersive presentation owns the shell.
+    expect(shell).toContain("{!immersive && showAICompanionEntry && (");
     expect(shell).toContain("onOpen={openAICompanion}");
     expect(shell).toContain("{hasOpenedAI && (");
     expect(shell).toContain('() => import("@/src/components/ai-agent/AIAgentDrawer")');
