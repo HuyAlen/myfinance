@@ -15,6 +15,8 @@ export function makeLandscapeTransport(parent:unknown,river:Curve,options?:{comp
   setTier(tier:"desktop"|"compact"|"economy"):void;
   setEnabled(enabled:boolean):boolean;
   setNightlight(strength:number):void;
+  setWetRoad(wet:boolean):void;
+  roadReactionSnapshot():{roughness:number;reflection:number;color:string};
   snapshot():TransportSnapshot;
   dispose():void;
 };

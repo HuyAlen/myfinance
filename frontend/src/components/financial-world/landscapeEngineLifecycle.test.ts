@@ -166,3 +166,20 @@ describe("P10.4 local daylight on the existing engine",()=>{
     e.dispose();e.setDaylight(720);expect(h.render).toHaveBeenCalledTimes(before+1);expect(frames.size).toBe(0);
   });
 });
+
+describe("P10.5 reactions on the existing frame owner",()=>{
+  it("repaints weather and privacy changes once even while paused",()=>{
+    const e=mount(),canvas=host.nodes[0],before=h.render.mock.calls.length;
+    e.update({...neutral,flow:"negative"},"overview","rain");expect(h.render).toHaveBeenCalledTimes(before+1);
+    e.update({...neutral,flow:"negative"},"overview","rain");expect(h.render).toHaveBeenCalledTimes(before+1);
+    e.update(neutral,"overview","neutral");expect(h.render).toHaveBeenCalledTimes(before+2);
+    expect(host.nodes[0]).toBe(canvas);expect(frames.size).toBe(0);
+  });
+  it("does not add frames for hidden weather changes or leave an independent owner after disposal",()=>{
+    const e=mount();e.setRunning(true);step(60);visibility("hidden");const before=h.render.mock.calls.length;
+    e.update({...neutral,flow:"negative"},"overview","rain");e.update(neutral,"overview","neutral");
+    e.setRunning(false);step(500);expect(frames.size).toBe(0);expect(h.render).toHaveBeenCalledTimes(before);
+    visibility("visible");expect(h.render).toHaveBeenCalledTimes(before+1);
+    e.dispose();e.update(neutral,"overview","rain");expect(frames.size).toBe(0);
+  });
+});

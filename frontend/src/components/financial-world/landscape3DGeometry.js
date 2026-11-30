@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { filledLandscapeSlots } from "./financialLandscapeVisual";
 import { DAYLIGHT_NOON, getLandscapeDaylightPalette, normalizeDaylightMinute } from "./landscapeDaylight";
 import { ROAD } from "./landscapeVehiclePaths";
+import { getLandscapeWeatherReaction, makeRainRippleBuffer, rainRippleCount, writeRainRipples } from "./landscapeWeatherReactions";
 import { makeAlpinePeak, makeMeadow, terrainNoise } from "./landscape3DDetail";
 import { makeLandscapeCitizens } from "./landscape3DCitizens";
 import { makeLandscapeRiverCurve, makeLandscapeTransport } from "./landscape3DTransport";
@@ -111,7 +112,8 @@ export function makeLandscapeDiorama({ compact = false } = {}) {
   make(jagged,mats.grassLight,3.7,.12,-3.5,1.04,.36,.55);
   // Shallow elliptical lake with a readable vertical share gauge.
   disc(mats.sand,-3.35,.12,-.05,1.52,.22,.74,"wallets");
-  disc(mats.water,LAKE_SURFACE.x,LAKE_SURFACE.y-.045,LAKE_SURFACE.z,LAKE_SURFACE.rx,.09,.68,"wallets");
+  const lakeSurface=disc(mats.water,LAKE_SURFACE.x,LAKE_SURFACE.y-.045,LAKE_SURFACE.z,LAKE_SURFACE.rx,.09,.68,"wallets");
+  const lakeSurfaceMat=mats.water.clone();ownedMaterials.add(lakeSurfaceMat);lakeSurface.material=lakeSurfaceMat;
   const rippleA=ring(mats.foam,-3.35,.32,-.05,.68,.68);
   const rippleB=ring(mats.foam,-3.35,.325,-.05,.96,.68);
   for(let i=0;i<12;i++){
@@ -295,6 +297,14 @@ export function makeLandscapeDiorama({ compact = false } = {}) {
   const rain=new THREE.LineSegments(rainGeo,rainMaterial);
   rain.visible=false;rain.frustumCulled=false;rain.renderOrder=2;
   island.add(rain);ownedGeometries.add(rainGeo);ownedMaterials.add(rainMaterial);
+  // Reuse one line buffer for all lake splash rings; no per-drop meshes.
+  const splashPositions=makeRainRippleBuffer(compact),splashGeo=new THREE.BufferGeometry();
+  const splashAttribute=new THREE.BufferAttribute(splashPositions,3);splashAttribute.setUsage(THREE.DynamicDrawUsage);
+  splashGeo.setAttribute("position",splashAttribute);ownedGeometries.add(splashGeo);
+  const splashMaterial=new THREE.LineBasicMaterial({color:"#d9f6ff",transparent:true,opacity:.56,depthWrite:false});ownedMaterials.add(splashMaterial);
+  const splashes=new THREE.LineSegments(splashGeo,splashMaterial);
+  splashes.name="landscape-weather-splashes";splashes.userData.decorative=true;splashes.raycast=()=>{};
+  splashes.visible=false;splashes.frustumCulled=false;splashes.renderOrder=3;island.add(splashes);
   // Two small road lamps on the median; no extra light/shadow passes.
   const streetLampCount=compact?1:2;
   for(const x of [ROAD.left+.42,ROAD.right-.42].slice(0,streetLampCount)){
@@ -317,20 +327,34 @@ export function makeLandscapeDiorama({ compact = false } = {}) {
   catch(error){transport.dispose();citizens.dispose();disposeBase();throw error;}
   let weather="neutral",flow="neutral",daylightMinute=DAYLIGHT_NOON;
   let lighting=getLandscapeDaylightPalette(weather,daylightMinute);
+  let reaction=getLandscapeWeatherReaction(weather),weatherEconomy=false,weatherSeconds=0,weatherAmbient=false;
+  const paintWeatherMotion=(seconds,ambient)=>{
+    const moving=ambient&&!weatherEconomy;
+    const t=Number.isFinite(seconds)?Math.max(0,seconds):0;
+    const wind=reaction.wind,windTime=t*reaction.windRate;
+    clouds.forEach(({group,x,phase})=>{group.position.x=x+(moving?Math.sin(windTime*.12+phase)*.44*wind:0);});
+    trees.forEach(({group},i)=>{group.rotation.z=moving?Math.sin(windTime*1.1+i)*.018*wind:0;});
+    flag.rotation.y=moving?Math.sin(windTime*2.5)*.16*wind:0;
+    if(splashes.visible){writeRainRipples(splashPositions,t,moving,true);splashAttribute.needsUpdate=true;}
+  };
+  const setWeatherReactionTier=tier=>{
+    const next=tier==="economy";if(next===weatherEconomy)return;
+    weatherEconomy=next;paintWeatherMotion(weatherSeconds,weatherAmbient);
+  };
   const animateRain=(seconds,ambient)=>{
     if(!rain.visible)return;
     const offset=ambient&&Number.isFinite(seconds)?Math.max(0,seconds)*.41:0;
     for(let i=0;i<rainCount;i++){
       const [x,z,phase]=rainSeeds[i],y=5.8-((phase+offset)%1)*5.5,idx=i*6;
       rainPositions[idx]=x;rainPositions[idx+1]=y;rainPositions[idx+2]=z;
-      rainPositions[idx+3]=x-.055;rainPositions[idx+4]=y-.26;rainPositions[idx+5]=z+.025;
+      rainPositions[idx+3]=x-.055*reaction.wind;rainPositions[idx+4]=y-.26;rainPositions[idx+5]=z+.025*reaction.wind;
     }
     rainAttribute.needsUpdate=true;
   };
   const setWeather=(next)=>{
     // Apply privacy/off/loading changes immediately, never blend old signals.
     const palette=getLandscapeDaylightPalette(next,daylightMinute);
-    lighting=palette;weather=next;
+    lighting=palette;weather=next;reaction=getLandscapeWeatherReaction(next);
     hemisphere.color.set(palette.hemisphereColor);hemisphere.intensity=palette.hemisphereIntensity;
     key.color.set(palette.keyColor);key.intensity=palette.keyIntensity;
     fill.color.set(palette.fillColor);fill.intensity=palette.fillIntensity;
@@ -338,6 +362,15 @@ export function makeLandscapeDiorama({ compact = false } = {}) {
     scene.environmentIntensity=palette.environmentIntensity;
     mats.windowLight.emissiveIntensity=palette.windowIntensity;
     transport.setNightlight(palette.lampStrength);
+    citizens.setRainGear(reaction.wet);transport.setWetRoad(reaction.wet);wildlife.setFlightMotion(reaction.flightMotion);
+    // Surface reflectivity only; preserve financial gauge and river colors.
+    lakeSurfaceMat.envMapIntensity=1.25*reaction.waterReflection;
+    lakeSurfaceMat.roughness=reaction.wet?.27:.18;
+    mats.river.envMapIntensity=1.05*reaction.waterReflection;
+    mats.river.roughness=reaction.wet?.32:.24;
+    const hadSplashes=splashes.visible;splashes.visible=reaction.wet;
+    if(!splashes.visible&&hadSplashes){writeRainRipples(splashPositions,0,false,false);splashAttribute.needsUpdate=true;}
+    paintWeatherMotion(weatherSeconds,weatherAmbient);
     const wasRaining=rain.visible;rain.visible=palette.rain;
     if(rain.visible&&!wasRaining)animateRain(0,false);
     if(!rain.visible&&wasRaining){rainPositions.fill(0);rainAttribute.needsUpdate=true;}
@@ -370,6 +403,8 @@ export function makeLandscapeDiorama({ compact = false } = {}) {
     citizens.animate(seconds,ambient);
     transport.animate(seconds,ambient);
     wildlife.animate(seconds,ambient);
+    weatherSeconds=Number.isFinite(seconds)?Math.max(0,seconds):0;weatherAmbient=Boolean(ambient);
+    paintWeatherMotion(weatherSeconds,weatherAmbient);
     animateRain(seconds,ambient);
     glints.forEach(mesh=>{
       const t=(mesh.userData.phase+(ambient?seconds*.16:0))%1;
@@ -380,19 +415,22 @@ export function makeLandscapeDiorama({ compact = false } = {}) {
       const t=(i*.2+(ambient?seconds*.53:0))%1;
       mesh.position.y=.07-t*1.58;mesh.position.z=4.49+t*.34;
     });
-    clouds.forEach(({group,x,phase})=>{group.position.x=x+(ambient?Math.sin(seconds*.12+phase)*.44:0);});
     const wave=ambient?Math.sin(seconds*1.8):0;
     const markerSize=.36+(ambient?(wave+1)*.075:0);
     markerHalo.scale.set(markerSize,markerSize,1);
     haloMat.opacity=ambient?.32+(wave+1)*.14:.48;
     rippleA.scale.set(.68+wave*.10,(.68+wave*.10)*.68,1);
     rippleB.scale.set(.96+wave*.065,(.96+wave*.065)*.68,1);
-    trees.forEach(({group},i)=>{group.rotation.z=ambient?Math.sin(seconds*1.1+i)*.018:0;});
-    flag.rotation.y=ambient?Math.sin(seconds*2.5)*.16:0;
     glow.scale.setScalar(.27+(ambient?(Math.sin(seconds*2)+1)*.035:0));
   };
   const snapshot=()=>({
     mountainTriangles,detailInstances,citizens:citizens.snapshot(),transport:transport.snapshot(),wildlife:wildlife.snapshot(),
+    weatherReaction:{wind:reaction.wind,windRate:reaction.windRate,wet:reaction.wet,flightMotion:reaction.flightMotion,economy:weatherEconomy,
+      splashCount:rainRippleCount(compact),splashesVisible:splashes.visible,splashes:Array.from(splashPositions),
+      umbrellas:citizens.rainGearSnapshot(),road:transport.roadReactionSnapshot(),
+      lakeReflection:lakeSurfaceMat.envMapIntensity,lakeRoughness:lakeSurfaceMat.roughness,gaugeReflection:mats.water.envMapIntensity,
+      riverReflection:mats.river.envMapIntensity,riverColor:mats.river.color.getHexString(),
+      cloudOffsets:clouds.map(({group,x})=>group.position.x-x),treeAngles:trees.map(({group})=>group.rotation.z),flagAngle:flag.rotation.y},
     daylight:{minute:daylightMinute,phase:lighting.phase,night:lighting.night,windowIntensity:mats.windowLight.emissiveIntensity,streetLampCount,hemisphereIntensity:hemisphere.intensity,fillIntensity:fill.intensity},
     weather,rainCount,rainVisible:rain.visible,rainY:rain.visible?rainPositions[1]:null,
     keyIntensity:key.intensity,cloudOpacity:mats.cloud.opacity,environmentIntensity:scene.environmentIntensity,
@@ -410,5 +448,5 @@ export function makeLandscapeDiorama({ compact = false } = {}) {
     citizens.dispose();
     disposeBase();
   };
-  return {scene,key,zoneMeshes,update,animate,snapshot,dispose,setDaylight,setCitizenTier:citizens.setTier,setCitizensEnabled:citizens.setEnabled,setTransportTier:transport.setTier,setTransportEnabled:transport.setEnabled,setWildlifeTier:wildlife.setTier,setWildlifeEnabled:wildlife.setEnabled};
+  return {scene,key,zoneMeshes,update,animate,snapshot,dispose,setDaylight,setWeatherReactionTier,setCitizenTier:citizens.setTier,setCitizensEnabled:citizens.setEnabled,setTransportTier:transport.setTier,setTransportEnabled:transport.setEnabled,setWildlifeTier:wildlife.setTier,setWildlifeEnabled:wildlife.setEnabled};
 }

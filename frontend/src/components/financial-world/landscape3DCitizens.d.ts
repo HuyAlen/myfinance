@@ -3,6 +3,8 @@ export type LandscapeCitizens = {
   animate(seconds:number,ambient:boolean):void;
   setTier(tier:"desktop"|"compact"|"economy"):void;
   setEnabled(enabled:boolean):boolean;
+  setRainGear(enabled:boolean):void;
+  rainGearSnapshot():{visible:boolean;count:number;triangles:number;matrices:number[]};
   snapshot():CitizenSnapshot;
   dispose():void;
 };
