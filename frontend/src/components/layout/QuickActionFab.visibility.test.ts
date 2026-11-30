@@ -109,29 +109,30 @@ describe("QuickActionFab temporary action visibility", () => {
   });
 });
 
-describe("AppShell temporarily hides the floating AI launcher only", () => {
+describe("AppShell AI launcher and QuickActionFab visibility ownership", () => {
   const source = readFileSync(
     path.resolve(__dirname, "AppShell.tsx"),
     "utf8",
   );
 
-  it("keeps the named AI visibility flag while allowing shell chrome to suppress the launcher during modal interaction", () => {
+  it("keeps the named AI visibility flag and suppresses the launcher during modal or immersive interaction", () => {
     expect(source).toContain("const SHOW_AI_FLOATING_BUTTON = false;");
     expect(source).toMatch(
-      /\{SHOW_AI_FLOATING_BUTTON\s*&&\s*!aiAgentOpen\s*&&\s*!isGlobalFabSuppressed\s*&&\s*!shellChromeOverlayOpen\s*&&\s*\(/,
+      /\{!immersive\s*&&\s*SHOW_AI_FLOATING_BUTTON\s*&&\s*!aiAgentOpen\s*&&\s*!isGlobalFabSuppressed\s*&&\s*!shellChromeOverlayOpen\s*&&\s*\(/,
     );
   });
 
-  it("retains the existing AI/page suppression conditions and adds only the shell-chrome ownership guard", () => {
+  it("retains the existing AI/page and shell-chrome suppression conditions and the immersive ownership guard", () => {
     expect(source.split("<AIFloatingButton").length - 1).toBe(1);
     expect(source).toContain("!aiAgentOpen");
     expect(source).toContain("!isGlobalFabSuppressed");
     expect(source).toContain("!shellChromeOverlayOpen");
+    expect(source).toContain("!immersive && SHOW_AI_FLOATING_BUTTON");
   });
 
-  it("keeps QuickActionFab available when normal chrome is idle and suppresses it only while another shell surface owns interaction", () => {
+  it("keeps QuickActionFab available when normal chrome is idle and suppresses it during immersive or other shell-owned interaction", () => {
     expect(source).toMatch(
-      /\{!aiAgentOpen\s*&&\s*!isGlobalFabSuppressed\s*&&\s*!shellChromeOverlayOpen\s*&&\s*<QuickActionFab\s*\/>\}/,
+      /\{!immersive\s*&&\s*!aiAgentOpen\s*&&\s*!isGlobalFabSuppressed\s*&&\s*!shellChromeOverlayOpen\s*&&\s*<QuickActionFab\s*\/>\}/,
     );
   });
 
