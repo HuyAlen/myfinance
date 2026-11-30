@@ -234,12 +234,12 @@ export function FinancialLandscapeView({ state, period, hidden, selected, onSele
         {prefer3D && webglStatus === "failed" && <p role="status" className="mt-2 text-center text-xs text-[var(--finance-text-secondary)]">Thiết bị chưa hỗ trợ 3D hoặc GPU không khả dụng. Đang dùng bức tranh 2.5D; số liệu không đổi.</p>}
 
       </section>
-      <section aria-label="Chi tiết vùng đang chọn" className={styles.detailBar + " flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--finance-border)] bg-[var(--finance-surface)] px-3 py-2 sm:px-4"}>
-        <div aria-live="polite" className="min-w-0 flex-1">
+      <section data-landscape-detail="true" aria-label="Chi tiết vùng đang chọn" className={styles.detailBar + " rounded-2xl border border-[var(--finance-border)] bg-[var(--finance-surface)] px-3 py-2 sm:px-4"}>
+        <div data-landscape-detail-copy="true" aria-live="polite" className={styles.detailText}>
           <p className="text-xs font-bold text-[var(--finance-text)]">{tourStep !== null && <span data-landscape-tour-progress="true" className="mr-2 text-[var(--finance-primary)]">Tham quan {tourStep + 1}/{LANDSCAPE_TOUR_ZONES.length}{!tourAllowed ? " (tạm dừng)" : ""}</span>}{zoneLabel(active.id)} <span className="font-normal text-[var(--finance-text-secondary)]">· {activeMetric.value}</span></p>
           <p className="mt-1 text-[11px] leading-4 text-[var(--finance-text-secondary)]">{activeMetric.sub}{historical ? " · Dữ liệu đã ghi nhận theo tháng" : " · "+active.description}</p>
         </div>
-        <div className={styles.detailActions}>
+        <div data-landscape-detail-actions="true" className={styles.detailActions}>
           <Link data-financial-world-open={active.id} href={active.href} prefetch={false} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[var(--finance-border)] px-3 py-2 text-xs font-bold text-[var(--finance-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--finance-primary)]">{historical ? "Mở chức năng" : "Xem chi tiết"} <ArrowRight size={15} aria-hidden="true" /></Link>
           <details className={styles.legend}>
             <summary className={buttonClass}>Chú giải &amp; hiệu ứng</summary>
