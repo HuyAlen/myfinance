@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef } from "react";
 import type { LandscapeVisual } from "./financialLandscapeVisual";
+import type { LandscapeWeather } from "./financialLandscapeWeather";
 import type { FinancialWorldZoneId } from "./financialWorldZones";
 import type { Landscape3DEngine } from "./landscape3DEngine";
 import type { CameraCommandAction } from "./landscape3DCamera";
@@ -10,8 +11,9 @@ import styles from "./FinancialLandscape.module.css";
 export type WebGLStatus = "loading" | "ready" | "failed";
 export type CameraCommand = { action: CameraCommandAction; sequence: number; zone?: FinancialWorldZoneId };
 
-export default function FinancialLandscapeWebGL({ visual, selected, running, ready, command, onStatus, onSelect, onInteract }: {
+export default function FinancialLandscapeWebGL({ visual, weather, selected, running, ready, command, onStatus, onSelect, onInteract }: {
   visual: LandscapeVisual;
+  weather: LandscapeWeather;
   selected: FinancialWorldZoneId;
   running: boolean;
   ready: boolean;
@@ -22,11 +24,11 @@ export default function FinancialLandscapeWebGL({ visual, selected, running, rea
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const engineRef = useRef<Landscape3DEngine | null>(null);
-  const latest = useRef({ visual, selected, running, onSelect, onInteract });
+  const latest = useRef({ visual, weather, selected, running, onSelect, onInteract });
   useLayoutEffect(() => {
-    latest.current = { visual, selected, running, onSelect, onInteract };
-    engineRef.current?.update(visual, selected);
-  }, [visual, selected, running, onSelect, onInteract]);
+    latest.current = { visual, weather, selected, running, onSelect, onInteract };
+    engineRef.current?.update(visual, selected, weather);
+  }, [visual, weather, selected, running, onSelect, onInteract]);
   useEffect(() => {
     engineRef.current?.setRunning(running);
   }, [running]);
@@ -51,7 +53,7 @@ export default function FinancialLandscapeWebGL({ visual, selected, running, rea
       instance = createLandscape3D(host, (zone) => latest.current.onSelect(zone), fail, () => latest.current.onInteract());
       if (failure) { instance.dispose(); return; }
       engineRef.current = instance;
-      instance.update(latest.current.visual, latest.current.selected);
+      instance.update(latest.current.visual, latest.current.selected, latest.current.weather);
       instance.setRunning(latest.current.running);
       if (!failure) onStatus("ready");
     }).catch(fail);

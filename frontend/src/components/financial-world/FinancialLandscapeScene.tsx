@@ -1,9 +1,10 @@
 import { useId } from "react";
 import { filledLandscapeSlots, type LandscapeVisual } from "./financialLandscapeVisual";
+import { getLandscapeWeatherPalette, type LandscapeWeather } from "./financialLandscapeWeather";
 import { FINANCIAL_WORLD_ZONES, type FinancialWorldZoneId } from "./financialWorldZones";
 import styles from "./FinancialLandscape.module.css";
 
-type SceneProps = { visual: LandscapeVisual; selected?: FinancialWorldZoneId };
+type SceneProps = { visual: LandscapeVisual; selected?: FinancialWorldZoneId; weather?: LandscapeWeather };
 
 function Pine({ x, y, scale = 1, filled, index }: { x: number; y: number; scale?: number; filled: boolean | null; index: number }) {
   return (
@@ -61,8 +62,9 @@ function InvestmentTile({ x, y, filled }: { x: number; y: number; filled: boolea
 /** Decorative scene; semantic values and all controls are native HTML.
  * Only the explicitly described gauges encode ratios. No animated JS loop.
  */
-export default function FinancialLandscapeScene({ visual, selected = "overview" }: SceneProps) {
+export default function FinancialLandscapeScene({ visual, selected = "overview", weather = "neutral" }: SceneProps) {
   const id = useId();
+  const palette = getLandscapeWeatherPalette(weather);
   const river = visual.flow === "negative" ? "#C28C70" : visual.flow === "positive" ? "#5CAFAF" : "#9CB5C1";
   const forest = filledLandscapeSlots(visual.savingShare);
   const garden = filledLandscapeSlots(visual.investmentShare);
@@ -71,7 +73,7 @@ export default function FinancialLandscapeScene({ visual, selected = "overview" 
   return (
     <svg viewBox="0 0 1000 520" aria-hidden="true" focusable="false" data-landscape-scene="true" className={styles.scene}>
       <defs>
-        <linearGradient id={id + "-sky"} x1="0" y1="0" x2="0" y2="1"><stop stopColor="#DDEEF3" /><stop offset=".7" stopColor="#EEF1E5" /><stop offset="1" stopColor="#F5F0DE" /></linearGradient>
+        <linearGradient id={id + "-sky"} x1="0" y1="0" x2="0" y2="1"><stop stopColor={palette.sky[0]} /><stop offset=".7" stopColor={palette.sky[1]} /><stop offset="1" stopColor={palette.sky[2]} /></linearGradient>
         <radialGradient id={id + "-sun"}><stop stopColor="#FFFBE5" /><stop offset=".68" stopColor="#FBE2A7" /><stop offset="1" stopColor="#F5C77B" /></radialGradient>
         <radialGradient id={id + "-halo"}><stop stopColor="#FDE4A4" stopOpacity=".55" /><stop offset="1" stopColor="#FDE4A4" stopOpacity="0" /></radialGradient>
         <linearGradient id={id + "-river"} x1="0" y1="0" x2="1" y2="1"><stop stopColor={river} /><stop offset=".52" stopColor={river} /><stop offset="1" stopColor={visual.flow === "negative" ? "#A96953" : visual.flow === "positive" ? "#368B9E" : "#7897AA"} /></linearGradient>
@@ -80,14 +82,22 @@ export default function FinancialLandscapeScene({ visual, selected = "overview" 
         <linearGradient id={id + "-water"} x1="0" y1="0" x2="1" y2="1"><stop stopColor="#B9E3DF" /><stop offset="1" stopColor="#5FAEBA" /></linearGradient>
       </defs>
       <rect width="1000" height="520" rx="26" fill={`url(#${id}-sky)`} />
-      <circle cx="719" cy="77" r="79" fill={`url(#${id}-halo)`} className={styles.sunHalo} />
-      <circle cx="719" cy="77" r="46" fill={`url(#${id}-sun)`} opacity=".95" />
+      <g opacity={palette.sunOpacity}>
+        <circle cx="719" cy="77" r="79" fill={`url(#${id}-halo)`} className={styles.sunHalo} />
+        <circle cx="719" cy="77" r="46" fill={`url(#${id}-sun)`} />
+      </g>
       <path d="M280 141 390 67 475 122 570 55 705 133 790 86 879 155" fill="#C9DCE0" opacity=".7" />
-      <g className={styles.cloudDrift} fill="#F9FCF9" opacity=".67">
+      <g className={styles.cloudDrift} fill={palette.cloudColor} opacity={palette.cloudOpacity}>
         <path d="M184 98c0-8 8-14 18-13 6-10 22-11 30-2 11-4 24 2 25 10 11-1 19 4 19 10H184Z" />
         <path d="M755 130c3-10 14-14 25-12 8-9 26-8 33 2 12-3 24 2 26 10Z" />
       </g>
-      <g className={styles.cloudDriftBack} fill="#F6FBF9" opacity=".48"><path d="M311 69c5-6 15-9 24-7 11-10 29-8 35 3 11-2 20 2 22 7h-81Z" /></g>
+      <g className={styles.cloudDriftBack} fill={palette.cloudColor} opacity={palette.cloudOpacity * .79}><path d="M311 69c5-6 15-9 24-7 11-10 29-8 35 3 11-2 20 2 22 7h-81Z" /></g>
+      {palette.rain && <g data-landscape-weather-rain="true" stroke="#E4F4FC" strokeWidth="2.2" strokeLinecap="round" opacity=".7">
+        {Array.from({ length: 32 }, (_, i) => {
+          const x = 105 + (i * 137) % 785, y = 32 + (i * 43) % 126;
+          return <path key={i} d={`M${x} ${y}l-6 19`} />;
+        })}
+      </g>}
       <ellipse cx="500" cy="439" rx="344" ry="46" fill="#597C76" opacity=".12" />
       <ellipse cx="500" cy="439" rx="276" ry="31" fill="#597C76" opacity=".12" />
       <path d="M190 267 500 441 810 267 810 293 500 470 190 293Z" fill={`url(#${id}-edge)`} />
