@@ -172,7 +172,7 @@ export function createLandscape3D(host, onSelect, onFailure, onInteract = () => 
   };
   world.update(neutral,"overview");world.animate(0,false);resize();
   return {
-    update(visual,selected){if(disposed||failed)return;selectedRegion=selected;world.update(visual,selected);draw();},
+    update(visual,selected,weather="neutral"){if(disposed||failed)return;selectedRegion=selected;world.update(visual,selected,weather);draw();},
     setRunning,
     command(action,zone){
       if(disposed||failed)return;

@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { filledLandscapeSlots } from "./financialLandscapeVisual";
+import { getLandscapeWeatherPalette } from "./financialLandscapeWeather";
 import { makeAlpinePeak, makeMeadow, terrainNoise } from "./landscape3DDetail";
 
 // Coordinates are local world units; no personal finance amounts enter this scene.
@@ -253,7 +254,7 @@ export function makeLandscapeDiorama({ compact = false } = {}) {
   const shadowMat=new THREE.ShadowMaterial({color:"#293d3f",opacity:.23});ownedMaterials.add(shadowMat);
   const shadow=make(new THREE.PlaneGeometry(28,20),shadowMat,0,-1.84,0);
   shadow.rotation.x=-Math.PI/2;shadow.castShadow=false;shadow.receiveShadow=true;
-  // Airy 3D cloud clusters behind the island. They do not encode cash flow.
+  // Fixed cloud geometry; P5 changes only material/sky lighting by weather.
   const clouds=[];
   const cloudPositions=[[-6.5,4.0,-6.4],[5.2,4.1,-7.0],[-7.2,1.2,-3.7]];
   for(const [i,[x,y,z]] of cloudPositions.entries()){
@@ -264,20 +265,61 @@ export function makeLandscapeDiorama({ compact = false } = {}) {
     }
     clouds.push({group,x,phase:i*2});
   }
-  // Sky illumination remains independent of financial status.
+  // Bounded weather atmosphere, independent of asset values and budgets.
   const selectedMarker=ring(mats.marker,0,0,0,.27);
   selectedMarker.rotation.x=-Math.PI/2;
   const haloMat=new THREE.MeshBasicMaterial({color:"#a4f2ff",transparent:true,opacity:.5,depthWrite:false});ownedMaterials.add(haloMat);
   const markerHalo=ring(haloMat,0,0,0,.36);
-  scene.add(new THREE.HemisphereLight("#d9edff","#6f7860",1.35));
+  const hemisphere=new THREE.HemisphereLight("#d9edff","#6f7860",1.35);scene.add(hemisphere);
   const key=new THREE.DirectionalLight("#ffe4ae",3.1);
   key.position.set(6.8,10,3.2);key.castShadow=true;
   key.shadow.camera.left=-8;key.shadow.camera.right=8;key.shadow.camera.top=8;key.shadow.camera.bottom=-8;
   key.shadow.camera.near=.5;key.shadow.camera.far=28;key.shadow.normalBias=.035;key.shadow.bias=-.00025;
   scene.add(key);scene.add(key.target);
   const fill=new THREE.DirectionalLight("#b0d8f1",1.1);fill.position.set(-6,5,-5);scene.add(fill);
-  let flow="neutral";
-  const update=(visual,selected)=>{
+  // Single non-interactive line batch, with fixed density by device class.
+  // Positions are deterministic and do not encode the size of a loss.
+  const rainCount=compact?48:96;
+  const rainSeeds=Array.from({length:rainCount},(_,i)=>[
+    (terrainNoise(i,2,51)-.5)*10.6,
+    (terrainNoise(i,3,52)-.5)*8.2,
+    terrainNoise(i,4,53),
+  ]);
+  const rainPositions=new Float32Array(rainCount*6);
+  const rainGeo=new THREE.BufferGeometry();
+  const rainAttribute=new THREE.BufferAttribute(rainPositions,3);
+  rainAttribute.setUsage(THREE.DynamicDrawUsage);
+  rainGeo.setAttribute("position",rainAttribute);
+  const rainMaterial=new THREE.LineBasicMaterial({color:"#d9efff",transparent:true,opacity:.52,depthWrite:false});
+  const rain=new THREE.LineSegments(rainGeo,rainMaterial);
+  rain.visible=false;rain.frustumCulled=false;rain.renderOrder=2;
+  island.add(rain);ownedGeometries.add(rainGeo);ownedMaterials.add(rainMaterial);
+  let weather="neutral",flow="neutral";
+  const animateRain=(seconds,ambient)=>{
+    if(!rain.visible)return;
+    const offset=ambient&&Number.isFinite(seconds)?Math.max(0,seconds)*.41:0;
+    for(let i=0;i<rainCount;i++){
+      const [x,z,phase]=rainSeeds[i],y=5.8-((phase+offset)%1)*5.5,idx=i*6;
+      rainPositions[idx]=x;rainPositions[idx+1]=y;rainPositions[idx+2]=z;
+      rainPositions[idx+3]=x-.055;rainPositions[idx+4]=y-.26;rainPositions[idx+5]=z+.025;
+    }
+    rainAttribute.needsUpdate=true;
+  };
+  const setWeather=(next)=>{
+    // Apply privacy/off/loading changes immediately, never blend old signals.
+    const palette=getLandscapeWeatherPalette(next);
+    weather=next;
+    hemisphere.color.set(palette.hemisphereColor);hemisphere.intensity=palette.hemisphereIntensity;
+    key.color.set(palette.keyColor);key.intensity=palette.keyIntensity;
+    fill.color.set(palette.fillColor);fill.intensity=palette.fillIntensity;
+    mats.cloud.color.set(palette.cloudColor);mats.cloud.opacity=palette.cloudOpacity;
+    scene.environmentIntensity=palette.environmentIntensity;
+    const wasRaining=rain.visible;rain.visible=palette.rain;
+    if(rain.visible&&!wasRaining)animateRain(0,false);
+    if(!rain.visible&&wasRaining){rainPositions.fill(0);rainAttribute.needsUpdate=true;}
+  };
+  const update=(visual,selected,nextWeather="neutral")=>{
+    setWeather(nextWeather);
     const forest=filledLandscapeSlots(visual.savingShare),garden=filledLandscapeSlots(visual.investmentShare);
     trees.forEach(({crowns},i)=>crowns.forEach((mesh,j)=>{mesh.material=forest===null?mats.neutral:i<forest?(j>=2?mats.activeTreeLight:mats.activeTree):mats.inactive;}));
     plots.forEach((mesh,i)=>{mesh.material=garden===null?mats.neutral:i<garden?mats.crop:mats.inactive;});
@@ -296,6 +338,7 @@ export function makeLandscapeDiorama({ compact = false } = {}) {
     markerHalo.position.copy(selectedMarker.position);
   };
   const animate=(seconds,ambient)=>{
+    animateRain(seconds,ambient);
     glints.forEach(mesh=>{
       const t=(mesh.userData.phase+(ambient?seconds*.16:0))%1;
       const p=riverCurve.getPoint(t),tangent=riverCurve.getTangent(t);
@@ -318,6 +361,8 @@ export function makeLandscapeDiorama({ compact = false } = {}) {
   };
   const snapshot=()=>({
     mountainTriangles,detailInstances,
+    weather,rainCount,rainVisible:rain.visible,rainY:rain.visible?rainPositions[1]:null,
+    keyIntensity:key.intensity,cloudOpacity:mats.cloud.opacity,environmentIntensity:scene.environmentIntensity,
     meshCount: (()=>{let count=0;scene.traverse(obj=>{if(obj.isMesh)count++;});return count;})(),
     treeSlots:trees.length,investmentSlots:plots.length,
     coloredTrees:trees.filter(t=>t.crowns[0].material===mats.activeTree).length,
