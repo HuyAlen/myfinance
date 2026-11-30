@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import Link from "next/link";
 import { ArrowRight, Eye, EyeOff, Map as MapIcon, Pause, Play, RotateCcw } from "lucide-react";
 import { useAuth } from "@/src/components/auth/AuthProvider";
@@ -14,6 +14,7 @@ import FinancialLandscapeScene from "./FinancialLandscapeScene";
 import { formatAssetShare, getLandscapeVisual } from "./financialLandscapeVisual";
 import styles from "./FinancialLandscape.module.css";
 import { useLandscapeMotion } from "./useLandscapeMotion";
+import { getLandscapeTilt } from "./landscapeMotion";
 import { DEFAULT_FINANCIAL_WORLD_ZONE, FINANCIAL_WORLD_ZONES, getFinancialWorldZone, type FinancialWorldZoneId } from "./financialWorldZones";
 
 type LoadState = { kind: "loading" | "error" } | { kind: "ready"; data: FinancialLandscape };
@@ -53,7 +54,21 @@ export function FinancialLandscapeView({ state, period, hidden, selected, onSele
   motionEnabled: boolean;
   onToggleMotion: () => void;
 }) {
-  const motion = useLandscapeMotion(motionEnabled);
+  // Keep the DOM ref local to the component. The hook returns only render-safe state.
+  const stageRef = useRef<HTMLDivElement>(null);
+  const running = useLandscapeMotion(motionEnabled, stageRef);
+  const resetTilt = () => {
+    stageRef.current?.style.removeProperty("--landscape-tilt-x");
+    stageRef.current?.style.removeProperty("--landscape-tilt-y");
+  };
+  const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
+    if (!running || event.pointerType !== "mouse" || !window.matchMedia("(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)").matches) return;
+    // The outer stage does not move, so the measured bounds stay stable.
+    // Native CSS transform of the inner plane; no animation-frame loop or React render.
+    const tilt = getLandscapeTilt(event.currentTarget.getBoundingClientRect(), event.clientX, event.clientY);
+    event.currentTarget.style.setProperty("--landscape-tilt-x", tilt.x.toFixed(2) + "deg");
+    event.currentTarget.style.setProperty("--landscape-tilt-y", tilt.y.toFixed(2) + "deg");
+  };
   const data = state.kind === "ready" ? state.data : null;
   const active = getFinancialWorldZone(selected);
   const visual = getLandscapeVisual(data, hidden);
@@ -73,14 +88,14 @@ export function FinancialLandscapeView({ state, period, hidden, selected, onSele
           <p className="mt-1 text-xs text-[var(--finance-text-secondary)]">Tài sản hiện tại · Dòng tiền {period}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" aria-label="Chuyển động 3D" aria-pressed={motionEnabled} data-landscape-motion-toggle="true" onClick={() => { motion.resetTilt(); onToggleMotion(); }} className={buttonClass + " inline-flex items-center gap-2"}>{motionEnabled ? <Pause size={15} aria-hidden="true" /> : <Play size={15} aria-hidden="true" />}{motionEnabled ? "Tắt chuyển động" : "Bật chuyển động"}</button>
+          <button type="button" aria-label="Chuyển động 3D" aria-pressed={motionEnabled} data-landscape-motion-toggle="true" onClick={() => { resetTilt(); onToggleMotion(); }} className={buttonClass + " inline-flex items-center gap-2"}>{motionEnabled ? <Pause size={15} aria-hidden="true" /> : <Play size={15} aria-hidden="true" />}{motionEnabled ? "Tắt chuyển động" : "Bật chuyển động"}</button>
           <button type="button" onClick={onToggle} aria-pressed={hidden} aria-label={hidden ? "Hiện số liệu" : "Ẩn số liệu"} className={buttonClass + " inline-flex items-center gap-2"}>{hidden ? <Eye size={16} aria-hidden="true" /> : <EyeOff size={16} aria-hidden="true" />}{hidden ? "Hiện số liệu" : "Ẩn số liệu"}</button>
           <button type="button" onClick={onRefresh} disabled={state.kind === "loading"} className={buttonClass + " inline-flex items-center gap-2 disabled:opacity-50"}><RotateCcw size={15} aria-hidden="true" /> Làm mới</button>
         </div>
       </header>
       {state.kind !== "ready" && <p role="status" className="rounded-xl border border-[var(--finance-border)] bg-[var(--finance-surface)] p-3 text-sm text-[var(--finance-text-secondary)]">{state.kind === "error" ? "Chưa tải được bức tranh tài chính. Kiểm tra kết nối và chọn Làm mới." : "Đang tải dữ liệu tài chính…"}</p>}
       <section aria-label="Bức tranh tài chính 3D" aria-busy={state.kind === "loading"} className={styles.frame + " rounded-3xl border border-[var(--finance-border)] bg-[var(--finance-surface-soft)] p-2 sm:p-3"}>
-        <div className={styles.stage} data-landscape-stage="true" data-landscape-motion={motion.running ? "running" : "paused"} ref={motion.stageRef} onPointerMove={motion.onPointerMove} onPointerLeave={motion.resetTilt} onPointerCancel={motion.resetTilt}>
+        <div className={styles.stage} data-landscape-stage="true" data-landscape-motion={running ? "running" : "paused"} ref={stageRef} onPointerMove={onPointerMove} onPointerLeave={resetTilt} onPointerCancel={resetTilt}>
           <div className={styles.depthPlane}>
           <FinancialLandscapeScene visual={visual} selected={selected} />
           <div role="group" aria-label="Chỉ số tài chính" className={styles.labels}>

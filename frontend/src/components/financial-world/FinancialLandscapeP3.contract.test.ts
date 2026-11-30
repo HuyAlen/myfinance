@@ -37,10 +37,14 @@ describe("P3 living landscape", () => {
   });
   it("keeps the art and HTML labels in one tilted plane with desktop-only pointer input", () => {
     expect(page).toContain("className={styles.depthPlane}");
-    expect(page).toContain("onPointerMove={motion.onPointerMove}");
-    expect(page).toContain("onPointerLeave={motion.resetTilt}");
-    expect(page).toContain("onPointerCancel={motion.resetTilt}");
-    expect(hook).toContain('event.pointerType !== "mouse"');
+    expect(page).toContain("onPointerMove={onPointerMove}");
+    expect(page).toContain("onPointerLeave={resetTilt}");
+    expect(page).toContain("onPointerCancel={resetTilt}");
+    expect(page).toContain('event.pointerType !== "mouse"');
+    expect(page).toContain("const stageRef = useRef<HTMLDivElement>(null)");
+    expect(page).toContain("ref={stageRef}");
+    expect(page).toContain("useLandscapeMotion(motionEnabled, stageRef)");
+    expect(hook).not.toContain("return { stageRef");
     expect(css).toContain("perspective(1300px) rotateX(");
     expect(css).toContain("@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)");
     expect(css).toContain("@media (hover: none), (pointer: coarse)");

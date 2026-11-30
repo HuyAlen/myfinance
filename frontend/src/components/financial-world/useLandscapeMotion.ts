@@ -1,10 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState, type PointerEvent } from "react";
-import { getLandscapeTilt, shouldAnimateLandscape } from "./landscapeMotion";
+import { useEffect, useState, type RefObject } from "react";
+import { shouldAnimateLandscape } from "./landscapeMotion";
 
-export function useLandscapeMotion(enabled: boolean) {
-  const stageRef = useRef<HTMLDivElement>(null);
+export function useLandscapeMotion(enabled: boolean, stageRef: RefObject<HTMLDivElement | null>) {
   const [environment, setEnvironment] = useState({ intersecting: false, visible: false, reduced: true });
 
   useEffect(() => {
@@ -38,20 +37,7 @@ export function useLandscapeMotion(enabled: boolean) {
       stage.style.removeProperty("--landscape-tilt-x");
       stage.style.removeProperty("--landscape-tilt-y");
     };
-  }, []);
+  }, [stageRef]);
 
-  const running = shouldAnimateLandscape(enabled, environment.intersecting, environment.visible, environment.reduced);
-  const resetTilt = () => {
-    stageRef.current?.style.removeProperty("--landscape-tilt-x");
-    stageRef.current?.style.removeProperty("--landscape-tilt-y");
-  };
-  const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
-    if (!running || event.pointerType !== "mouse" || !window.matchMedia("(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)").matches) return;
-    // The outer stage does not move, so the measured bounds stay stable.
-    // Native CSS transform of the inner plane; no animation-frame loop or React render.
-    const tilt = getLandscapeTilt(event.currentTarget.getBoundingClientRect(), event.clientX, event.clientY);
-    event.currentTarget.style.setProperty("--landscape-tilt-x", tilt.x.toFixed(2) + "deg");
-    event.currentTarget.style.setProperty("--landscape-tilt-y", tilt.y.toFixed(2) + "deg");
-  };
-  return { stageRef, running, resetTilt, onPointerMove };
+  return shouldAnimateLandscape(enabled, environment.intersecting, environment.visible, environment.reduced);
 }
