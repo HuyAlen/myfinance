@@ -36,7 +36,7 @@ describe("RECURRING-UI-POLISH-2", () => {
   it("keeps recurring behavior and mobile integrity unchanged", () => {
     expect(source).toContain("effectiveNextRunDate ?? schedule.nextRunDate");
     expect(source).toContain("requestRecordDueTransaction");
-    expect(source).toContain("await addTransaction(transaction)");
+    expect(source).toContain("await recordRecurringOccurrence({");
     expect(source).toContain("overflow-x-hidden overflow-y-auto");
     expect(source).toContain("env(safe-area-inset-bottom)");
   });

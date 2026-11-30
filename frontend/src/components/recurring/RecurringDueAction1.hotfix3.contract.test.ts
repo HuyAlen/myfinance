@@ -32,6 +32,6 @@ describe("RECURRING-DUE-ACTION-1 hotfix v3", () => {
     expect(handlerStart).toBeGreaterThan(-1);
     expect(handler).toContain('if (dueAction.status !== "due-today") return;');
     expect(handler).toContain('confirmText: "Ghi giao dịch"');
-    expect(handler).toContain("await addTransaction(transaction)");
+    expect(handler).toContain("await recordRecurringOccurrence({");
   });
 });

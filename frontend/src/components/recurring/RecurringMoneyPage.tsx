@@ -27,7 +27,7 @@ import ConfirmDialog, { type PendingConfirm } from "@/src/components/ui/ConfirmD
 import { SaveError } from "@/src/components/ui/SaveError";
 import { useToast } from "@/src/components/ui/ToastProvider";
 import {
-  addTransaction,
+  recordRecurringOccurrence,
   getCategories,
   getTransactions,
   getWallets,
@@ -504,7 +504,7 @@ export default function RecurringMoneyPage() {
     schedule: RecurringMoneySchedule,
     dueAction: RecurringDueAction,
   ) {
-    // Legacy contract: explicit confirmation still uses the same addTransaction boundary.
+    // Explicit confirmation only; the database owns the occurrence identity.
     if (dueAction.status !== "due-today") return;
     if (!actualDraft || actualDraft.schedule.id !== schedule.id) return;
     const draft = actualDraft;
@@ -534,34 +534,45 @@ export default function RecurringMoneyPage() {
       setActualError("Giao dịch không thuộc kỳ này hoặc đã được ghi nhận.");
       return;
     }
+    const recurrence = schedule.recurrence;
+    const anchor = schedule.nextRunDate;
+    if (!recurrence || !anchor) {
+      setActualError("Lịch định kỳ chưa đủ cấu hình.");
+      return;
+    }
     setPendingConfirm({
       title: `Ghi giao dịch “${schedule.title}”?`,
       description: `Thực tế ${formatVND(amount)} · ${formatDate(draft.date, dateDisplayFormat)}. Chỉ ghi một giao dịch sau khi bạn xác nhận.`,
       confirmText: "Ghi giao dịch",
       variant: schedule.type === "expense" ? "danger" : "info",
       onConfirm: async () => {
-        const latestTransactions = await getTransactions();
-        const latestMatch = reconcileRecurringOccurrence({
-          schedule, schedules, transactions: latestTransactions, dueDate: draft.dueDate,
+        const result = await recordRecurringOccurrence({
+          source: schedule.source,
+          sourceId: schedule.sourceId,
+          categoryId: schedule.categoryId,
+          type: schedule.type,
+          recurrence,
+          anchor,
+          dueDate: draft.dueDate,
+          amount,
+          walletId: draft.walletId,
+          actualDate: draft.date,
+          note: draft.note.trim() || schedule.title,
         });
-        if (latestMatch.status !== "pending") {
-          toast({ variant: "warning", message: "Kỳ này đã được ghi nhận. Không tạo giao dịch trùng." });
-          await reloadData();
-          setActualDraft(null);
+        if (result.error) {
+          setActualError(result.error);
+          toast({ variant: "error", message: result.error });
           return;
         }
-        const transaction: Transaction = {
-          id: crypto.randomUUID(),
-          type: schedule.type,
-          amount,
-          categoryId: schedule.categoryId,
-          walletId: draft.walletId,
-          note: draft.note.trim() || schedule.title,
-          date: draft.date,
-        };
-        const result = await addTransaction(transaction);
-        if (result.error) {
-          toast({ variant: "error", message: result.error });
+        if (result.status !== "created") {
+          const message = result.status === "removed"
+            ? "Kỳ này từng được ghi nhận nhưng giao dịch đã bị xóa. Không tự tạo lại."
+            : result.status === "conflict"
+              ? "Kỳ này đã có lần ghi với thông tin khác. Vui lòng đối chiếu lịch sử."
+              : "Kỳ này đã được ghi nhận. Không tạo giao dịch trùng.";
+          setActualDraft(null);
+          await reloadData();
+          toast({ variant: "warning", message });
           return;
         }
         setActualDraft(null);

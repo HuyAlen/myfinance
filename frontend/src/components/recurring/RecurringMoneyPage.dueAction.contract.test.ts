@@ -21,9 +21,9 @@ describe("RECURRING-DUE-ACTION-1 page wiring", () => {
     expect(source).toContain("requestRecordDueTransaction");
   });
 
-  it("uses the canonical addTransaction boundary and does not persist recurrence metadata on the realized transaction", () => {
-    expect(source).toContain("await addTransaction(transaction)");
-    expect(source).toContain("date: draft.date");
+  it("uses the atomic recurring occurrence boundary and does not persist recurrence metadata on the realized transaction", () => {
+    expect(source).toContain("await recordRecurringOccurrence({");
+    expect(source).toContain("actualDate: draft.date");
     expect(source).not.toContain("isRecurring: true");
   });
 
@@ -34,7 +34,7 @@ describe("RECURRING-DUE-ACTION-1 page wiring", () => {
     expect(end).toBeGreaterThan(start);
     const block = source.slice(start, end);
 
-    expect(block).toContain("await addTransaction(transaction)");
+    expect(block).toContain("await recordRecurringOccurrence({");
     expect(block).toContain("await reloadData()");
     expect(block).not.toContain("updateCategoryRecurringSchedule");
     expect(block).not.toContain("updateTransactionRecurringSchedule");

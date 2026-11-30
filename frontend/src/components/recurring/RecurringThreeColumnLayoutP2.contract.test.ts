@@ -28,7 +28,7 @@ describe("MYFINANCE-RECURRING-THREE-COLUMN-LAYOUT-P2", () => {
   it("preserves actual vs estimate, explicit add transaction, mobile footer and no auto debit", () => {
     expect(page).toContain("reconcileCurrentMonthlyOccurrence");
     expect(page).toContain("buildRecurringMonthSummary({ viewMonth, schedules, transactions })");
-    expect(page).toContain("await addTransaction(transaction)");
+    expect(page).toContain("await recordRecurringOccurrence({");
     expect(page).toContain("col-span-2 inline-flex min-h-10 min-w-0");
     expect(page).not.toContain("updateTransaction(");
   });

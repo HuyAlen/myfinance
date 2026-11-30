@@ -1885,6 +1885,67 @@ function mapFinanceEngineError(error: { code?: string; message: string }) {
   }
 }
 
+export type RecurringRecordStatus = "created" | "replayed" | "already_recorded" | "conflict" | "removed";
+export type RecurringRecordInput = {
+  source: "category" | "transaction";
+  sourceId: string;
+  categoryId: string;
+  type: "income" | "expense";
+  recurrence: NonNullable<Transaction["recurrence"]>;
+  anchor: string;
+  dueDate: string;
+  amount: number;
+  walletId: string;
+  actualDate: string;
+  note: string;
+};
+
+export async function recordRecurringOccurrence(input: RecurringRecordInput): Promise<{
+  error: string | null; status?: RecurringRecordStatus; transactionId?: string | null;
+}> {
+  const owner = await getAuthUserId();
+  if (!owner) return { error: ERR_NO_AUTH };
+  // Do not retry through addTransaction, even if the migration/RPC is absent.
+  // A lost response can be retried by submitting this exact same occurrence.
+  try {
+    const { data, error } = await supabase.rpc("record_recurring_occurrence_atomic", {
+      p_expected_owner_user_id: owner,
+      p_source: input.source,
+      p_source_id: input.sourceId,
+      p_category_id: input.categoryId,
+      p_expected_type: input.type,
+      p_expected_recurrence: input.recurrence,
+      p_expected_anchor: input.anchor,
+      p_due_date: input.dueDate,
+      p_amount: input.amount,
+      p_wallet_id: input.walletId,
+      p_actual_date: input.actualDate,
+      p_note: input.note,
+    });
+    if (error) {
+      if (error.code === "PGRST202" || error.code === "42883") {
+        return { error: "Chức năng ghi định kỳ nguyên tử chưa được triển khai. Không tạo giao dịch; vui lòng liên hệ quản trị viên." };
+      }
+      if (error.code === "MFR01") return { error: "Quyền hoặc không gian tài chính đã thay đổi. Vui lòng tải lại." };
+      if (error.code === "MFR02") return { error: "Thông tin kỳ định kỳ không hợp lệ." };
+      if (error.code === "MFR03" || error.code === "MFR04") return { error: "Lịch định kỳ đã thay đổi, bị tạm dừng hoặc cần đối chiếu. Vui lòng tải lại." };
+      if (error.code === "MFE05") return { error: "Số dư ví không đủ." };
+      return { error: "Chưa xác minh được kết quả ghi định kỳ. Vui lòng thử lại cùng kỳ; không tạo giao dịch thủ công để retry." };
+    }
+    if (data && typeof data === "object" && !Array.isArray(data)) {
+      const status = data.status;
+      const transactionId = data.transactionId;
+      if ((status === "created" || status === "replayed" || status === "already_recorded" || status === "conflict" || status === "removed") &&
+          (typeof transactionId === "string" || (status === "already_recorded" && transactionId === null))) {
+        return { error: null, status, transactionId };
+      }
+    }
+    return { error: "Không xác minh được kết quả ghi định kỳ. Vui lòng thử lại cùng kỳ." };
+  } catch {
+    return { error: "Mất kết nối khi ghi định kỳ. Vui lòng thử lại cùng kỳ; không tạo giao dịch thủ công để retry." };
+  }
+}
+
 export async function addTransaction(
   transaction: Transaction,
 ): Promise<{ error: string | null }> {

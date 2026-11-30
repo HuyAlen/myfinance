@@ -50,7 +50,7 @@ describe("RECURRING-UI-POLISH-1", () => {
   it("keeps recurring behavior unchanged by the polish wave", () => {
     expect(source).toContain("effectiveNextRunDate ?? schedule.nextRunDate");
     expect(source).toContain("buildRecurringDueActions");
-    expect(source).toContain("await addTransaction(transaction)");
+    expect(source).toContain("await recordRecurringOccurrence({");
     expect(source).toContain("updateCategoryRecurringSchedule");
     expect(source).toContain("updateTransactionRecurringSchedule");
   });

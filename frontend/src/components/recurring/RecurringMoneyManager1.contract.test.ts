@@ -27,7 +27,7 @@ describe("RECURRING-MONEY-MANAGER-1 product wiring", () => {
     expect(page).toContain("updateTransactionRecurringSchedule");
     expect(page).toContain("clearShadowedLegacySchedules");
     expect(page).toContain("requestRecordDueTransaction");
-    expect(page).toContain("await addTransaction(transaction)");
+    expect(page).toContain("await recordRecurringOccurrence({");
     expect(page).toContain('confirmText: "Ghi giao dịch"');
     expect(page).toContain('if (dueAction.status !== "due-today") return;');
     expect(page).not.toContain("updateTransaction(");

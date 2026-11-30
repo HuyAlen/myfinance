@@ -41,7 +41,7 @@ describe("MYFINANCE-RECURRING-SUMMARY-CARDS-P2 wiring", () => {
     expect(page).toContain("projectSelectedRecurringMonth({");
     expect(page).toContain("viewMonth.isCurrentMonth");
     expect(page).toContain("requestRecordDueTransaction");
-    expect(page).toContain("await addTransaction(transaction)");
+    expect(page).toContain("await recordRecurringOccurrence({");
     expect(page).not.toContain("updateTransaction(");
   });
 });
