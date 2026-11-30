@@ -27,7 +27,9 @@ describe("P6 time travel contracts",()=>{
     expect(html).toContain("55.555");
     expect(html).toContain(new Intl.DateTimeFormat("vi-VN",{dateStyle:"short",timeStyle:"short",timeZone:"Asia/Ho_Chi_Minh"}).format(new Date(snapshot.capturedAt)));
     expect(html).toContain("Ví &amp; tài khoản");
-    expect(html).toContain("Chưa lưu snapshot mục tiêu");
+    expect(html).toContain("Chưa lưu dữ liệu mục tiêu");
+    expect(html).toContain("Ghi nhận lúc");
+    expect(html).not.toMatch(/\bsnapshot\b/i);
     expect(html).toContain('data-landscape-weather="rain"');
     expect(html).not.toContain("data-landscape-liquid-fill");
     expect(html).not.toContain("data-landscape-goal-fill");
@@ -35,7 +37,8 @@ describe("P6 time travel contracts",()=>{
   });
   it("keeps missing snapshots and future months unknown without masking known historical flow",()=>{
     const missing=view({kind:"historical",history:buildHistoricalLandscape("2026-10",[],ledger)});
-    expect(missing).toContain("Chưa có snapshot tháng này");
+    expect(missing).toContain("Chưa có bản ghi tháng này");
+    expect(missing).not.toMatch(/\bsnapshot\b/i);
     expect(missing).not.toContain("1.055.555");
     expect(missing).toContain('data-landscape-weather="rain"');
     const future=view({kind:"historical",history:emptyHistoricalLandscape("2026-12")},false,true);
@@ -45,7 +48,7 @@ describe("P6 time travel contracts",()=>{
   });
   it("clears historical values, capture metadata and derived weather on hidden/loading/error",()=>{
     for(const html of [view({kind:"historical",history},true),view({kind:"loading"}),view({kind:"error"})]){
-      for(const value of ["1.055.555","111.111","222.222","777.777","55.555","22/10/2026"])expect(html).not.toContain(value);
+      for(const value of ["1.055.555","111.111","222.222","777.777","55.555",new Intl.DateTimeFormat("vi-VN",{dateStyle:"short",timeStyle:"short",timeZone:"Asia/Ho_Chi_Minh"}).format(new Date(snapshot.capturedAt))])expect(html).not.toContain(value);
       expect(html).toContain('data-landscape-weather="neutral"');
       expect(html).not.toContain("data-landscape-weather-rain");
     }

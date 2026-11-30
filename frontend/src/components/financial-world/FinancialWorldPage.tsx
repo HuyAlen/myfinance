@@ -52,16 +52,16 @@ function getMetrics(data: FinancialLandscape, id: FinancialWorldZoneId): Metric 
 function getHistoricalMetrics(history: HistoricalLandscape, id: FinancialWorldZoneId): Metric {
   const {snapshot,flow,budgets,netWorthChange}=history;
   const unavailable={value:"—",sub:"Chưa có dữ liệu lịch sử"};
-  if(id==="goals")return {value:"—",sub:"Chưa lưu snapshot mục tiêu"};
+  if(id==="goals")return {value:"—",sub:"Chưa lưu dữ liệu mục tiêu"};
   if(id==="cashflow")return flow?{value:formatVND(flow.operatingNetCashFlow),sub:"Thu "+formatVND(flow.income)+" · Chi "+formatVND(flow.realExpense),warning:flow.operatingNetCashFlow<0}:unavailable;
   if(id==="budgets")return budgets?(budgets.count===0?{value:"—",sub:"Chưa có hạn mức lưu trong kỳ"}:{value:budgets.over+"/"+budgets.count+" vượt mức",sub:"Tính lại từ hạn mức đã lưu",warning:budgets.over>0||budgets.atLimit>0||budgets.near>0}):unavailable;
   if(!snapshot)return unavailable;
   switch(id){
-    case "overview":return {value:formatVND(snapshot.netWorth),sub:"Tổng tài sản "+formatVND(snapshot.totalAssets)+(netWorthChange===null?"":" · Δ tháng trước "+(netWorthChange>0?"+":"")+formatVND(netWorthChange)),short:"Tổng tài sản "+formatVND(snapshot.totalAssets),warning:snapshot.netWorth<0};
+    case "overview":return {value:formatVND(snapshot.netWorth),sub:"Tổng tài sản "+formatVND(snapshot.totalAssets)+(netWorthChange===null?"":" · So với tháng trước "+(netWorthChange>0?"+":"")+formatVND(netWorthChange)),short:"Tổng tài sản "+formatVND(snapshot.totalAssets),warning:snapshot.netWorth<0};
     case "wallets":return {value:formatVND(snapshot.cashAndWallets),sub:"Tổng ví & tài khoản, không tách thanh khoản",short:"Tổng ví & tài khoản"};
-    case "savings":return {value:formatVND(snapshot.savings),sub:"Số dư theo snapshot"};
-    case "investments":return {value:formatVND(snapshot.investments+snapshot.forex),sub:"Bao gồm Forex theo snapshot"};
-    case "debts":return {value:formatVND(snapshot.totalDebt),sub:"Dư nợ theo snapshot"};
+    case "savings":return {value:formatVND(snapshot.savings),sub:"Số dư đã ghi nhận"};
+    case "investments":return {value:formatVND(snapshot.investments+snapshot.forex),sub:"Bao gồm Forex đã ghi nhận"};
+    case "debts":return {value:formatVND(snapshot.totalDebt),sub:"Dư nợ đã ghi nhận"};
   }
 }
 
@@ -146,7 +146,7 @@ export function FinancialLandscapeView({ state, period, hidden, selected, onSele
   const zoneLabel = (id:FinancialWorldZoneId) => historical && id==="wallets" ? "Ví & tài khoản" : getFinancialWorldZone(id).label;
   const visual = historical ? getHistoricalLandscapeVisual(history,hidden) : getLandscapeVisual(data, hidden);
   const weather = historical ? getFinancialWeather(history?.flow?.operatingNetCashFlow ?? null, hidden, weatherEnabled) : getFinancialWeather(data?.flow.operatingNetCashFlow ?? null, hidden, weatherEnabled);
-  const snapshotText = !historical ? "Tài sản hiện tại" : futureMonth ? "Tháng chưa đến" : hidden ? "Lịch sử · Đã ẩn số liệu" : history?.snapshot ? "Snapshot "+new Intl.DateTimeFormat("vi-VN",{dateStyle:"short",timeStyle:"short",timeZone:"Asia/Ho_Chi_Minh"}).format(new Date(history.snapshot.capturedAt)) : history ? "Chưa có snapshot tháng này" : "Lịch sử theo tháng";
+  const snapshotText = !historical ? "Tài sản hiện tại" : futureMonth ? "Tháng chưa đến" : hidden ? "Lịch sử · Đã ẩn số liệu" : history?.snapshot ? "Ghi nhận lúc "+new Intl.DateTimeFormat("vi-VN",{dateStyle:"short",timeStyle:"short",timeZone:"Asia/Ho_Chi_Minh"}).format(new Date(history.snapshot.capturedAt)) : history ? "Chưa có bản ghi tháng này" : "Lịch sử theo tháng";
   const WeatherIcon = weatherIcons[weather];
   const shares = { wallets: visual.liquidShare, savings: visual.savingShare, investments: visual.investmentShare };
   const visibleMetric = (id: FinancialWorldZoneId): Metric => {
@@ -225,7 +225,7 @@ export function FinancialLandscapeView({ state, period, hidden, selected, onSele
             <div className={styles.legendPanel}>
               <p className="text-xs leading-5 text-[var(--finance-text-secondary)]">Mực thước hồ, 10 vị trí cây và 10 ô đầu tư biểu diễn tỷ trọng trên tổng tài sản (cây/ô làm tròn theo từng 10%). Sông xanh: dòng tiền dương; cam: âm; trung tính: bằng 0 hoặc chưa có dữ liệu. Đèn: ngân sách vượt mức. Núi và địa hình chỉ minh họa. {active3D ? " Chọn vật thể bằng chuột hoặc nhãn để xem chi tiết." : " Di chuột trên máy tính để nghiêng nhẹ cảnh quan."} Chuyển động tự dừng khi khuất màn hình hoặc thiết bị yêu cầu giảm chuyển động.</p>
               <p className="mt-2 text-xs leading-5 text-[var(--finance-text-secondary)]">Thời tiết chỉ minh họa dấu của dòng tiền hoạt động ròng trong kỳ: nắng khi dương, có mây khi bằng 0, mưa nhẹ khi âm. Không phải điểm sức khỏe tài chính hoặc dự báo. Khi ẩn số liệu, chưa có dữ liệu hoặc tắt hiệu ứng, cảnh quan dùng thời tiết trung tính.</p>
-              <p className="mt-2 text-xs leading-5 text-[var(--finance-text-secondary)]">Lịch sử dùng số dư snapshot đã lưu, tại thời điểm chụp hiển thị theo giờ Việt Nam. Không phải số dư cuối tháng nếu chưa có lần chụp cuối tháng. Dòng tiền và ngân sách tính lại từ sổ hiện có của tháng đó. Ví & tài khoản là tổng ví, không phải thanh khoản; tiến độ mục tiêu, quỹ dự phòng và thanh khoản lịch sử chưa được lưu. Tháng thiếu snapshot không lấy số dư hiện tại thay thế. Khi mở chức năng khác, số dư có thể là hiện tại. Quý/năm/khoảng tùy chỉnh vẫn hiển thị tài sản hiện tại và dòng tiền kỳ chọn.</p>
+              <p className="mt-2 text-xs leading-5 text-[var(--finance-text-secondary)]">Lịch sử sử dụng bản ghi số dư đã lưu. Thời điểm ghi nhận hiển thị theo giờ Việt Nam. Không phải số dư cuối tháng nếu chưa có lần chụp cuối tháng. Dòng tiền và ngân sách tính lại từ sổ hiện có của tháng đó. Ví & tài khoản là tổng ví, không phải thanh khoản; tiến độ mục tiêu, quỹ dự phòng và thanh khoản lịch sử chưa được lưu. Tháng chưa có bản ghi không sử dụng số dư hiện tại thay thế. Khi mở chức năng khác, số dư có thể là hiện tại. Quý/năm/khoảng tùy chỉnh vẫn hiển thị tài sản hiện tại và dòng tiền kỳ chọn.</p>
               {onToggleWeather && <button type="button" aria-label="Thời tiết tài chính" aria-pressed={weatherEnabled} data-landscape-weather-toggle="true" onClick={onToggleWeather} className={buttonClass + " mt-2 inline-flex items-center gap-2"}><CloudSun size={15} aria-hidden="true" />{weatherEnabled ? "Tắt thời tiết" : "Bật thời tiết"}</button>}
               <nav aria-label="Các chức năng tài chính" className="mt-2 flex flex-wrap gap-2">
                 <Link href="/recurring" prefetch={false} className={buttonClass}>Định kỳ</Link>
