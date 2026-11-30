@@ -1,7 +1,9 @@
 import { supabase } from "@/src/lib/supabase";
 import { getCachedFinanceOwnerUserId } from "@/src/services/finance/householdService";
-import { getBudgets, getCategories, getDebts, getForexAccounts, getForexCashTransactions, getGoalFundingTransactions, getGoals, getInvestments, getSavings, getSavingTransactionsInRange, getTransactionsInRange, getWallets } from "@/src/services/finance/financeStorage";
+import { getBudgets, getCategories, getDebts, getForexAccounts, getForexCashTransactions, getGoalFundingTransactions, getGoals, getInvestments, getSavings, getSavingTransactionsInRange, getTransactionsInRange, getWallets, getNetWorthSnapshotsInRange, getForexCashTransactionsInRange } from "@/src/services/finance/financeStorage";
 import { buildFinancialLandscape } from "./financialLandscapeModel";
+import { getMonthDateRange } from "@/src/lib/date/calendarDate";
+import { buildHistoricalLandscape, shiftLandscapeMonth, type HistoricalLandscape } from "./financialLandscapeHistory";
 
 const LOCAL_UI_MODE = process.env.NODE_ENV === "development" && process.env.NEXT_PUBLIC_LOCAL_UI_MODE === "true";
 
@@ -28,5 +30,29 @@ export async function loadFinancialLandscape({ userId, ownerId, start, end, budg
     wallets, savings, investments, debts, goals, goalFundingTransactions, forexAccounts, forexCashTransactions, transactions, categories, budgets,
     savingMovements: savingRows.map((row) => ({ type: row.type, amount: Number(row.amount), date: row.transaction_date, walletId: row.wallet_id })),
     dateRange: { startDate: start, endDate: end }, budgetMonth,
+  });
+}
+
+/** Historical balance read is exclusively the persisted snapshot source.
+ * Never call the current wallet/savings/investment/debt/goal APIs in this path. */
+export async function loadHistoricalFinancialLandscape({userId,ownerId,month,currentMonth}: {
+  userId:string;ownerId:string;month:string;currentMonth:string;
+}): Promise<HistoricalLandscape> {
+  const range=getMonthDateRange(month);
+  if(!range||month>=currentMonth)throw new Error("Invalid historical month");
+  await verifyScope(userId,ownerId);
+  const previous=shiftLandscapeMonth(month,-1)??month;
+  const [snapshots,transactions,categories,savingRows,forexCashTransactions,budgets]=await Promise.all([
+    getNetWorthSnapshotsInRange(previous+"-01",month+"-01"),
+    getTransactionsInRange(range.dateFrom,range.dateTo),
+    getCategories(),
+    getSavingTransactionsInRange(range.dateFrom,range.dateTo),
+    getForexCashTransactionsInRange(range.dateFrom,range.dateTo),
+    getBudgets(),
+  ]);
+  await verifyScope(userId,ownerId);
+  return buildHistoricalLandscape(month,snapshots,{
+    transactions,categories,forexCashTransactions,budgets,
+    savingMovements:savingRows.map(row=>({type:row.type,amount:Number(row.amount),date:row.transaction_date,walletId:row.wallet_id})),
   });
 }

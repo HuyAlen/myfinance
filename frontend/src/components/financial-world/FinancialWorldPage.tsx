@@ -8,7 +8,10 @@ import { useHousehold } from "@/src/components/household/HouseholdProvider";
 import { useDateFilter } from "@/src/components/layout/DateFilterProvider";
 import { useRealtimeTable } from "@/src/components/realtime/RealtimeProvider";
 import { formatVND } from "@/src/services/finance/financeCalculations";
-import { loadFinancialLandscape } from "./loadFinancialLandscape";
+import { loadFinancialLandscape, loadHistoricalFinancialLandscape } from "./loadFinancialLandscape";
+import { formatLocalYearMonth } from "@/src/lib/date/calendarDate";
+import { emptyHistoricalLandscape, getHistoricalLandscapeVisual, resolveLandscapeMonthMode, type HistoricalLandscape } from "./financialLandscapeHistory";
+import FinancialLandscapeTimeline from "./FinancialLandscapeTimeline";
 import type { FinancialLandscape } from "./financialLandscapeModel";
 import FinancialLandscapeScene from "./FinancialLandscapeScene";
 import { formatAssetShare, getLandscapeVisual } from "./financialLandscapeVisual";
@@ -21,7 +24,7 @@ import type { CameraCommandAction } from "./landscape3DCamera";
 import { LANDSCAPE_TOUR_ZONES, LANDSCAPE_TOUR_DWELL_MS, canRunLandscapeTour, nextLandscapeTourStep } from "./landscapeTour";
 import { DEFAULT_FINANCIAL_WORLD_ZONE, FINANCIAL_WORLD_ZONES, getFinancialWorldZone, type FinancialWorldZoneId } from "./financialWorldZones";
 
-type LoadState = { kind: "loading" | "error" } | { kind: "ready"; data: FinancialLandscape };
+type LoadState = { kind: "loading" | "error" } | { kind: "ready"; data: FinancialLandscape } | { kind: "historical"; history: HistoricalLandscape };
 
 type Metric = { value: string; sub: string; short?: string; warning?: boolean };
 
@@ -45,13 +48,30 @@ function getMetrics(data: FinancialLandscape, id: FinancialWorldZoneId): Metric 
   }
 }
 
+/** Historical cards describe only recorded fields. No current-state fallback. */
+function getHistoricalMetrics(history: HistoricalLandscape, id: FinancialWorldZoneId): Metric {
+  const {snapshot,flow,budgets,netWorthChange}=history;
+  const unavailable={value:"—",sub:"Chưa có dữ liệu lịch sử"};
+  if(id==="goals")return {value:"—",sub:"Chưa lưu dữ liệu mục tiêu"};
+  if(id==="cashflow")return flow?{value:formatVND(flow.operatingNetCashFlow),sub:"Thu "+formatVND(flow.income)+" · Chi "+formatVND(flow.realExpense),warning:flow.operatingNetCashFlow<0}:unavailable;
+  if(id==="budgets")return budgets?(budgets.count===0?{value:"—",sub:"Chưa có hạn mức lưu trong kỳ"}:{value:budgets.over+"/"+budgets.count+" vượt mức",sub:"Tính lại từ hạn mức đã lưu",warning:budgets.over>0||budgets.atLimit>0||budgets.near>0}):unavailable;
+  if(!snapshot)return unavailable;
+  switch(id){
+    case "overview":return {value:formatVND(snapshot.netWorth),sub:"Tổng tài sản "+formatVND(snapshot.totalAssets)+(netWorthChange===null?"":" · So với tháng trước "+(netWorthChange>0?"+":"")+formatVND(netWorthChange)),short:"Tổng tài sản "+formatVND(snapshot.totalAssets),warning:snapshot.netWorth<0};
+    case "wallets":return {value:formatVND(snapshot.cashAndWallets),sub:"Tổng ví & tài khoản, không tách thanh khoản",short:"Tổng ví & tài khoản"};
+    case "savings":return {value:formatVND(snapshot.savings),sub:"Số dư đã ghi nhận"};
+    case "investments":return {value:formatVND(snapshot.investments+snapshot.forex),sub:"Bao gồm Forex đã ghi nhận"};
+    case "debts":return {value:formatVND(snapshot.totalDebt),sub:"Dư nợ đã ghi nhận"};
+  }
+}
+
 const weatherIcons = { neutral: CloudSun, sunny: Sun, cloudy: Cloud, rain: CloudRain };
 
 const regionIcons = { overview: Layers, wallets: Wallet, savings: PiggyBank, investments: TrendingUp, cashflow: Waves, budgets: House, debts: Link2, goals: Flag };
 
 const buttonClass = "min-h-11 rounded-xl border border-[var(--finance-border)] bg-[var(--finance-surface)] px-3 py-2 text-xs font-bold text-[var(--finance-text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--finance-primary)]";
 
-export function FinancialLandscapeView({ state, period, hidden, selected, onSelect: selectZone, onToggle, onRefresh, motionEnabled, onToggleMotion, weatherEnabled = true, onToggleWeather }: {
+export function FinancialLandscapeView({ state, period, hidden, selected, onSelect: selectZone, onToggle, onRefresh, motionEnabled, onToggleMotion, weatherEnabled = true, onToggleWeather, historicalMonth = null, futureMonth = false }: {
   state: LoadState;
   period: string;
   hidden: boolean;
@@ -63,6 +83,8 @@ export function FinancialLandscapeView({ state, period, hidden, selected, onSele
   onToggleMotion: () => void;
   weatherEnabled?: boolean;
   onToggleWeather?: () => void;
+  historicalMonth?: string | null;
+  futureMonth?: boolean;
 }) {
   // Keep the DOM ref local to the component. The hook returns only render-safe state.
   const stageRef = useRef<HTMLDivElement>(null);
@@ -72,7 +94,7 @@ export function FinancialLandscapeView({ state, period, hidden, selected, onSele
   const [cameraCommand, setCameraCommand] = useState<CameraCommand>({ action: "reset", sequence: 0 });
   const active3D = prefer3D && webglStatus === "ready";
   const [tourStep, setTourStep] = useState<number | null>(null);
-  const tourAllowed = canRunLandscapeTour({ active3D, running, ready: state.kind === "ready" });
+  const tourAllowed = canRunLandscapeTour({ active3D, running, ready: state.kind === "ready" || state.kind === "historical" && !futureMonth });
   const stopTour = () => setTourStep(null);
   const sendCamera = (action: CameraCommandAction, zone?: FinancialWorldZoneId) => {
     stopTour();
@@ -117,25 +139,30 @@ export function FinancialLandscapeView({ state, period, hidden, selected, onSele
     event.currentTarget.style.setProperty("--landscape-tilt-x", tilt.x.toFixed(2) + "deg");
     event.currentTarget.style.setProperty("--landscape-tilt-y", tilt.y.toFixed(2) + "deg");
   };
-  const data = state.kind === "ready" ? state.data : null;
+  const data = state.kind === "ready" && historicalMonth === null ? state.data : null;
+  const history = state.kind === "historical" ? state.history : null;
+  const historical = historicalMonth !== null || history !== null;
   const active = getFinancialWorldZone(selected);
-  const visual = getLandscapeVisual(data, hidden);
-  const weather = getFinancialWeather(data?.flow.operatingNetCashFlow ?? null, hidden, weatherEnabled);
+  const zoneLabel = (id:FinancialWorldZoneId) => historical && id==="wallets" ? "Ví & tài khoản" : getFinancialWorldZone(id).label;
+  const visual = historical ? getHistoricalLandscapeVisual(history,hidden) : getLandscapeVisual(data, hidden);
+  const weather = historical ? getFinancialWeather(history?.flow?.operatingNetCashFlow ?? null, hidden, weatherEnabled) : getFinancialWeather(data?.flow.operatingNetCashFlow ?? null, hidden, weatherEnabled);
+  const snapshotText = !historical ? "Tài sản hiện tại" : futureMonth ? "Tháng chưa đến" : hidden ? "Lịch sử · Đã ẩn số liệu" : history?.snapshot ? "Ghi nhận lúc "+new Intl.DateTimeFormat("vi-VN",{dateStyle:"short",timeStyle:"short",timeZone:"Asia/Ho_Chi_Minh"}).format(new Date(history.snapshot.capturedAt)) : history ? "Chưa có bản ghi tháng này" : "Lịch sử theo tháng";
   const WeatherIcon = weatherIcons[weather];
   const shares = { wallets: visual.liquidShare, savings: visual.savingShare, investments: visual.investmentShare };
   const visibleMetric = (id: FinancialWorldZoneId): Metric => {
     if (hidden) return { value: "••••••", sub: "Đã ẩn số liệu" };
+    if (history) return getHistoricalMetrics(history,id);
     if (!data) return { value: "—", sub: state.kind === "error" ? "Chưa tải được" : "Đang tải dữ liệu" };
     return getMetrics(data, id);
   };
   const activeMetric = visibleMetric(active.id);
 
   return (
-    <div data-financial-world="true" data-financial-landscape="true" data-landscape-version="p4" data-landscape-quality="p4.1" data-landscape-interaction="p4.2" data-landscape-weather-version="p5" className={styles.viewport}>
+    <div data-financial-world="true" data-financial-landscape="true" data-landscape-version="p4" data-landscape-quality="p4.1" data-landscape-interaction="p4.2" data-landscape-weather-version="p5" data-landscape-history-version="p6" data-landscape-time-mode={historical ? "history" : "live"} className={styles.viewport}>
       <header className={styles.viewportHeader + " flex flex-wrap items-center justify-between gap-2 px-1"}>
         <div className="min-w-0">
           <h1 className="flex items-center gap-2 text-lg font-black text-[var(--finance-text)]"><MapIcon size={18} aria-hidden="true" className="text-[var(--finance-primary)]" /> Bức tranh tài chính</h1>
-          <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--finance-text-secondary)]">Tài sản hiện tại · Dòng tiền {period}<span className={styles.weatherStatus} aria-live="polite" data-landscape-weather-label="true"><WeatherIcon size={13} aria-hidden="true" />{LANDSCAPE_WEATHER_LABELS[weather]}</span></p>
+          <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--finance-text-secondary)]">{snapshotText} · Dòng tiền {period}<span className={styles.weatherStatus} aria-live="polite" data-landscape-weather-label="true"><WeatherIcon size={13} aria-hidden="true" />{LANDSCAPE_WEATHER_LABELS[weather]}</span></p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" data-landscape-renderer-toggle="true" aria-pressed={active3D} onClick={() => { resetTilt(); stopTour(); if (prefer3D && webglStatus !== "failed") setPrefer3D(false); else { setWebglStatus("loading"); setPrefer3D(true); } }} className={buttonClass + " inline-flex items-center gap-2"}><Box size={15} aria-hidden="true" />{active3D ? "3D đang bật" : prefer3D && webglStatus === "loading" ? "Đang tải 3D…" : "Bật 3D"}</button>
@@ -146,7 +173,7 @@ export function FinancialLandscapeView({ state, period, hidden, selected, onSele
           <button type="button" onClick={() => { stopTour(); onRefresh(); }} disabled={state.kind === "loading"} className={buttonClass + " inline-flex items-center gap-2 disabled:opacity-50"}><RotateCcw size={15} aria-hidden="true" /> Làm mới</button>
         </div>
       </header>
-      {state.kind !== "ready" && <p role="status" className="rounded-xl border border-[var(--finance-border)] bg-[var(--finance-surface)] p-3 text-sm text-[var(--finance-text-secondary)]">{state.kind === "error" ? "Chưa tải được bức tranh tài chính. Kiểm tra kết nối và chọn Làm mới." : "Đang tải dữ liệu tài chính…"}</p>}
+      {(state.kind === "loading" || state.kind === "error") && <p role="status" className="rounded-xl border border-[var(--finance-border)] bg-[var(--finance-surface)] p-3 text-sm text-[var(--finance-text-secondary)]">{state.kind === "error" ? "Chưa tải được bức tranh tài chính. Kiểm tra kết nối và chọn Làm mới." : "Đang tải dữ liệu tài chính…"}</p>}
       <section aria-label="Bức tranh tài chính 3D" aria-busy={state.kind === "loading"} className={styles.frame + " rounded-3xl border border-[var(--finance-border)] bg-[var(--finance-surface-soft)] p-2 sm:p-3"}>
         <div className={styles.sceneSpace}>
         <div className={styles.stage} data-landscape-stage="true" data-landscape-renderer={active3D ? "webgl" : "svg"} data-landscape-weather={weather} data-landscape-motion={running && !active3D ? "running" : "paused"} ref={stageRef} onPointerMove={onPointerMove} onPointerLeave={resetTilt} onPointerCancel={resetTilt}>
@@ -164,7 +191,7 @@ export function FinancialLandscapeView({ state, period, hidden, selected, onSele
                 <button key={zone.id} type="button" data-financial-world-zone={zone.id} aria-pressed={selected === zone.id} onClick={() => onSelect(zone.id)}
                   style={{ "--zone-x": zone.anchor.x / 10 + "%", "--zone-y": zone.anchor.y / 5.2 + "%" } as CSSProperties}
                   className={styles.label}>
-                  <span className={styles.labelName}><RegionIcon size={14} aria-hidden="true" className={styles.regionIcon} />{zone.label}</span>
+                  <span className={styles.labelName}><RegionIcon size={14} aria-hidden="true" className={styles.regionIcon} />{zoneLabel(zone.id)}</span>
                   <strong className={styles.labelValue + (metric.warning ? " text-rose-600 dark:text-rose-400" : "")}>{metric.value}</strong>
                   <span className={styles.labelSub}>{metric.short ?? metric.sub}</span>
                   {share !== null && <span data-landscape-share={zone.id} className={styles.share}>{share} tổng tài sản</span>}
@@ -188,16 +215,17 @@ export function FinancialLandscapeView({ state, period, hidden, selected, onSele
       </section>
       <section aria-label="Chi tiết vùng đang chọn" className={styles.detailBar + " flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--finance-border)] bg-[var(--finance-surface)] px-3 py-2 sm:px-4"}>
         <div aria-live="polite" className="min-w-0 flex-1">
-          <p className="text-xs font-bold text-[var(--finance-text)]">{tourStep !== null && <span data-landscape-tour-progress="true" className="mr-2 text-[var(--finance-primary)]">Tham quan {tourStep + 1}/{LANDSCAPE_TOUR_ZONES.length}{!tourAllowed ? " (tạm dừng)" : ""}</span>}{active.label} <span className="font-normal text-[var(--finance-text-secondary)]">· {activeMetric.value}</span></p>
-          <p className="mt-1 text-[11px] leading-4 text-[var(--finance-text-secondary)]">{activeMetric.sub} · {active.description}</p>
+          <p className="text-xs font-bold text-[var(--finance-text)]">{tourStep !== null && <span data-landscape-tour-progress="true" className="mr-2 text-[var(--finance-primary)]">Tham quan {tourStep + 1}/{LANDSCAPE_TOUR_ZONES.length}{!tourAllowed ? " (tạm dừng)" : ""}</span>}{zoneLabel(active.id)} <span className="font-normal text-[var(--finance-text-secondary)]">· {activeMetric.value}</span></p>
+          <p className="mt-1 text-[11px] leading-4 text-[var(--finance-text-secondary)]">{activeMetric.sub}{historical ? " · Dữ liệu đã ghi nhận theo tháng" : " · "+active.description}</p>
         </div>
         <div className={styles.detailActions}>
-          <Link data-financial-world-open={active.id} href={active.href} prefetch={false} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[var(--finance-border)] px-3 py-2 text-xs font-bold text-[var(--finance-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--finance-primary)]">Xem chi tiết <ArrowRight size={15} aria-hidden="true" /></Link>
+          <Link data-financial-world-open={active.id} href={active.href} prefetch={false} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[var(--finance-border)] px-3 py-2 text-xs font-bold text-[var(--finance-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--finance-primary)]">{historical ? "Mở chức năng" : "Xem chi tiết"} <ArrowRight size={15} aria-hidden="true" /></Link>
           <details className={styles.legend}>
             <summary className={buttonClass}>Chú giải</summary>
             <div className={styles.legendPanel}>
               <p className="text-xs leading-5 text-[var(--finance-text-secondary)]">Mực thước hồ, 10 vị trí cây và 10 ô đầu tư biểu diễn tỷ trọng trên tổng tài sản (cây/ô làm tròn theo từng 10%). Sông xanh: dòng tiền dương; cam: âm; trung tính: bằng 0 hoặc chưa có dữ liệu. Đèn: ngân sách vượt mức. Núi và địa hình chỉ minh họa. {active3D ? " Chọn vật thể bằng chuột hoặc nhãn để xem chi tiết." : " Di chuột trên máy tính để nghiêng nhẹ cảnh quan."} Chuyển động tự dừng khi khuất màn hình hoặc thiết bị yêu cầu giảm chuyển động.</p>
               <p className="mt-2 text-xs leading-5 text-[var(--finance-text-secondary)]">Thời tiết chỉ minh họa dấu của dòng tiền hoạt động ròng trong kỳ: nắng khi dương, có mây khi bằng 0, mưa nhẹ khi âm. Không phải điểm sức khỏe tài chính hoặc dự báo. Khi ẩn số liệu, chưa có dữ liệu hoặc tắt hiệu ứng, cảnh quan dùng thời tiết trung tính.</p>
+              <p className="mt-2 text-xs leading-5 text-[var(--finance-text-secondary)]">Lịch sử sử dụng bản ghi số dư đã lưu. Thời điểm ghi nhận hiển thị theo giờ Việt Nam. Không phải số dư cuối tháng nếu chưa có lần chụp cuối tháng. Dòng tiền và ngân sách tính lại từ sổ hiện có của tháng đó. Ví & tài khoản là tổng ví, không phải thanh khoản; tiến độ mục tiêu, quỹ dự phòng và thanh khoản lịch sử chưa được lưu. Tháng chưa có bản ghi không sử dụng số dư hiện tại thay thế. Khi mở chức năng khác, số dư có thể là hiện tại. Quý/năm/khoảng tùy chỉnh vẫn hiển thị tài sản hiện tại và dòng tiền kỳ chọn.</p>
               {onToggleWeather && <button type="button" aria-label="Thời tiết tài chính" aria-pressed={weatherEnabled} data-landscape-weather-toggle="true" onClick={onToggleWeather} className={buttonClass + " mt-2 inline-flex items-center gap-2"}><CloudSun size={15} aria-hidden="true" />{weatherEnabled ? "Tắt thời tiết" : "Bật thời tiết"}</button>}
               <nav aria-label="Các chức năng tài chính" className="mt-2 flex flex-wrap gap-2">
                 <Link href="/recurring" prefetch={false} className={buttonClass}>Định kỳ</Link>
@@ -211,11 +239,12 @@ export function FinancialLandscapeView({ state, period, hidden, selected, onSele
   );
 }
 
-function LandscapeLoad({ userId, ownerId, start, end, budgetMonth, period, hidden, onToggle, motionEnabled, onToggleMotion, weatherEnabled, onToggleWeather }: {
+function LandscapeLoad({ userId, ownerId, start, end, budgetMonth, period, hidden, onToggle, motionEnabled, onToggleMotion, weatherEnabled, onToggleWeather, historicalMonth, currentMonth, futureMonth }: {
   userId: string; ownerId: string; start: string; end: string; budgetMonth: string | null;
   period: string; hidden: boolean; onToggle: () => void;
   motionEnabled: boolean; onToggleMotion: () => void;
   weatherEnabled: boolean; onToggleWeather: () => void;
+  historicalMonth: string | null; currentMonth: string; futureMonth: boolean;
 }) {
   const [state, setState] = useState<LoadState>({ kind: "loading" });
   const [selected, setSelected] = useState<FinancialWorldZoneId>(DEFAULT_FINANCIAL_WORLD_ZONE);
@@ -228,24 +257,33 @@ function LandscapeLoad({ userId, ownerId, start, end, budgetMonth, period, hidde
         setState({ kind: "error" });
       }
     }, 20000);
-    void loadFinancialLandscape({ userId, ownerId, start, end, budgetMonth }).then(
-      (data) => { if (!cancelled) setState({ kind: "ready", data }); },
+    const request: Promise<LoadState> = historicalMonth !== null
+      ? futureMonth
+        ? Promise.resolve({ kind:"historical", history:emptyHistoricalLandscape(historicalMonth) })
+        : loadHistoricalFinancialLandscape({userId,ownerId,month:historicalMonth,currentMonth}).then(history=>({kind:"historical",history}))
+      : loadFinancialLandscape({ userId, ownerId, start, end, budgetMonth }).then(data=>({kind:"ready",data}));
+    void request.then(
+      (nextState) => { if (!cancelled) setState(nextState); },
       () => { if (!cancelled) setState({ kind: "error" }); },
     ).finally(() => window.clearTimeout(timeout));
     return () => { cancelled = true; window.clearTimeout(timeout); };
-  }, [userId, ownerId, start, end, budgetMonth, generation]);
+  }, [userId, ownerId, start, end, budgetMonth, generation, historicalMonth, currentMonth, futureMonth]);
   function refresh() {
     setState({ kind: "loading" });
     setGeneration((value) => value + 1);
   }
-  useRealtimeTable(["wallets", "savings", "saving_transactions", "transactions", "categories", "investments", "forex_accounts", "forex_cash_transactions", "debts", "goals", "budgets"], refresh);
-  return <FinancialLandscapeView state={state} period={period} hidden={hidden} selected={selected} onSelect={setSelected} onToggle={onToggle} onRefresh={refresh} motionEnabled={motionEnabled} onToggleMotion={onToggleMotion} weatherEnabled={weatherEnabled} onToggleWeather={onToggleWeather} />;
+  useRealtimeTable(["wallets", "savings", "saving_transactions", "transactions", "categories", "investments", "forex_accounts", "forex_cash_transactions", "debts", "goals", "budgets", "net_worth_snapshots"], refresh);
+  return <FinancialLandscapeView state={state} period={period} hidden={hidden} selected={selected} onSelect={setSelected} onToggle={onToggle} onRefresh={refresh} motionEnabled={motionEnabled} onToggleMotion={onToggleMotion} weatherEnabled={weatherEnabled} onToggleWeather={onToggleWeather} historicalMonth={historicalMonth} futureMonth={futureMonth} />;
 }
 
 export default function FinancialWorldPage() {
   const { user } = useAuth();
   const { financeOwnerUserId, activeWorkspace, loading, error, refresh } = useHousehold();
-  const { dateRange, filterMode, selectedMonth, filterLabel } = useDateFilter();
+  const { dateRange, filterMode, selectedMonth, filterLabel, setSelectedMonth } = useDateFilter();
+  const currentMonth = formatLocalYearMonth();
+  const timeMode = resolveLandscapeMonthMode(filterMode,selectedMonth,currentMonth);
+  const historicalMonth = timeMode === "live" ? null : selectedMonth;
+  const futureMonth = timeMode === "future";
   const [hidden, setHidden] = useState(false);
   // Page-level preference survives period and workspace remounts.
   const [motionEnabled, setMotionEnabled] = useState(true);
@@ -254,11 +292,14 @@ export default function FinancialWorldPage() {
   const toggleMotion = () => setMotionEnabled((value) => !value);
   const toggle = () => setHidden((value) => !value);
   if (loading || error || !user?.id || !financeOwnerUserId) {
-    return <FinancialLandscapeView state={{ kind: error ? "error" : "loading" }} period={filterLabel} hidden={hidden} selected="overview" onSelect={() => {}} onToggle={toggle} onRefresh={() => { void refresh(); }} motionEnabled={motionEnabled} onToggleMotion={toggleMotion} weatherEnabled={weatherEnabled} onToggleWeather={toggleWeather} />;
+    return <FinancialLandscapeView state={{ kind: error ? "error" : "loading" }} period={filterLabel} hidden={hidden} selected="overview" onSelect={() => {}} onToggle={toggle} onRefresh={() => { void refresh(); }} motionEnabled={motionEnabled} onToggleMotion={toggleMotion} weatherEnabled={weatherEnabled} onToggleWeather={toggleWeather} historicalMonth={historicalMonth} futureMonth={futureMonth} />;
   }
   // Remount on scope or period changes so a previous household or date range
   // can never be painted with the new scope's labels, even for one render.
-  return <LandscapeLoad key={JSON.stringify([user.id, financeOwnerUserId, activeWorkspace?.householdId, dateRange.startDate, dateRange.endDate, filterMode])}
+  return <div className={styles.timelineLayout}>
+    <FinancialLandscapeTimeline currentMonth={currentMonth} selectedMonth={filterMode==="month"?selectedMonth:null} onSelectMonth={setSelectedMonth} />
+    <LandscapeLoad key={JSON.stringify([user.id, financeOwnerUserId, activeWorkspace?.householdId, dateRange.startDate, dateRange.endDate, filterMode, timeMode, currentMonth])}
     userId={user.id} ownerId={financeOwnerUserId} start={dateRange.startDate} end={dateRange.endDate}
-    budgetMonth={filterMode === "month" ? selectedMonth : null} period={filterLabel} hidden={hidden} onToggle={toggle} motionEnabled={motionEnabled} onToggleMotion={toggleMotion} weatherEnabled={weatherEnabled} onToggleWeather={toggleWeather} />;
+    budgetMonth={filterMode === "month" ? selectedMonth : null} period={filterLabel} hidden={hidden} onToggle={toggle} motionEnabled={motionEnabled} onToggleMotion={toggleMotion} weatherEnabled={weatherEnabled} onToggleWeather={toggleWeather} historicalMonth={historicalMonth} currentMonth={currentMonth} futureMonth={futureMonth} />
+  </div>;
 }
