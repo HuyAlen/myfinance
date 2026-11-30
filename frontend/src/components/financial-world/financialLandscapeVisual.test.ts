@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildFinancialLandscape, type LandscapeInput } from "./financialLandscapeModel";
-import { filledLandscapeSlots, formatAssetShare, getLandscapeVisual } from "./financialLandscapeVisual";
+import { filledLandscapeSlots, formatAssetShare, getLandscapeVisual, sameLandscapeVisual } from "./financialLandscapeVisual";
 
 const empty: LandscapeInput = {
   wallets: [], savings: [], investments: [], debts: [], goals: [], goalFundingTransactions: [],
@@ -41,5 +41,22 @@ describe("P2 truthful visual encoding", () => {
     expect(formatAssetShare(.00001)).toBe("<0,1%");
     expect(formatAssetShare(0)).toBe("0%");
     expect(formatAssetShare(null)).toBeNull();
+  });
+});
+
+describe("P9 finite and deduplicated presentation",()=>{
+  it.each([Infinity,-Infinity,NaN])("does not encode invalid operating flow %s as a river sign",amount=>{
+    const data={...fixture,flow:{...fixture.flow,operatingNetCashFlow:amount}};
+    expect(getLandscapeVisual(data,false).flow).toBe("neutral");
+  });
+  it("recognizes unchanged visuals without ignoring any finance or privacy signal",()=>{
+    const state=getLandscapeVisual(fixture,false);
+    expect(sameLandscapeVisual(state,{...state})).toBe(true);
+    expect(sameLandscapeVisual(state,{...state,liquidShare:null})).toBe(false);
+    expect(sameLandscapeVisual(state,{...state,savingShare:null})).toBe(false);
+    expect(sameLandscapeVisual(state,{...state,investmentShare:null})).toBe(false);
+    expect(sameLandscapeVisual(state,{...state,goalProgress:null})).toBe(false);
+    expect(sameLandscapeVisual(state,{...state,flow:"neutral"})).toBe(false);
+    expect(sameLandscapeVisual(state,{...state,budgetWarning:!state.budgetWarning})).toBe(false);
   });
 });

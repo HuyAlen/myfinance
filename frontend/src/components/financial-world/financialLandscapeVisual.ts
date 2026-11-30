@@ -34,7 +34,7 @@ export function getLandscapeVisual(data: FinancialLandscape | null, hidden: bool
   return {
     liquidShare: share(amounts[0]), savingShare: share(amounts[1]), investmentShare: share(amounts[2]),
     goalProgress: goals.progress !== null && Number.isFinite(goals.progress) ? Math.min(100, Math.max(0, goals.progress)) / 100 : null,
-    flow: flow.operatingNetCashFlow > 0 ? "positive" : flow.operatingNetCashFlow < 0 ? "negative" : "neutral",
+    flow: Number.isFinite(flow.operatingNetCashFlow) ? flow.operatingNetCashFlow > 0 ? "positive" : flow.operatingNetCashFlow < 0 ? "negative" : "neutral" : "neutral",
     budgetWarning: Boolean(budgets && budgets.over > 0),
   };
 }
@@ -49,4 +49,11 @@ export function formatAssetShare(share: AssetShare): string | null {
 /** Ten illustrative slots, rounded to the closest 10 percentage points. */
 export function filledLandscapeSlots(share: AssetShare): number | null {
   return share === null ? null : Math.round(Math.min(1, Math.max(0, share)) * 10);
+}
+
+/** Compare rendered presentation fields, not object identity or raw money. */
+export function sameLandscapeVisual(a: LandscapeVisual, b: LandscapeVisual): boolean {
+  return a.liquidShare===b.liquidShare && a.savingShare===b.savingShare &&
+    a.investmentShare===b.investmentShare && a.goalProgress===b.goalProgress &&
+    a.flow===b.flow && a.budgetWarning===b.budgetWarning;
 }
