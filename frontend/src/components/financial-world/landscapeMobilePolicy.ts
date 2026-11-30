@@ -3,6 +3,18 @@
 export const COMPACT_IDLE_MS = 8000;
 export const COMPACT_SLOW_FRAMES = 12;
 export type LandscapeRenderTier = "desktop" | "compact" | "economy";
+export type LandscapeQualityMode = "auto" | "high" | "balanced" | "economy";
+export const LANDSCAPE_QUALITY_MODES:readonly LandscapeQualityMode[]=["auto","high","balanced","economy"];
+export const LANDSCAPE_QUALITY_LABELS:Record<LandscapeQualityMode,string>={auto:"Tự động",high:"Chất lượng cao",balanced:"Cân bằng",economy:"Tiết kiệm"};
+
+/** Requested quality is not a promise to exceed a safe device budget.
+ * A sustained-pressure downgrade remains latched for this renderer session. */
+export function resolveLandscapeQuality(mode:LandscapeQualityMode,compact:boolean,pressureLimited:boolean):LandscapeRenderTier {
+  if(pressureLimited||mode==="economy")return "economy";
+  if(compact||mode==="balanced")return "compact";
+  return "desktop";
+}
+export function canAnimateLandscapeTier(tier:LandscapeRenderTier){return tier!=="economy";}
 
 export function landscapeRenderBudget(tier: LandscapeRenderTier) {
   switch (tier) {

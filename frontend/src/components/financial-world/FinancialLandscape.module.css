@@ -440,3 +440,12 @@
   .stage[data-landscape-motion="running"][data-landscape-weather="cloudy"] .cloudDrift { animation-duration:18s; }
   .stage[data-landscape-motion="running"][data-landscape-weather="cloudy"] .cloudDriftBack { animation-duration:23.6s; }
 }
+
+/* P10.6: bounded native settings, consistent touch targets and clear active state. */
+.effectPanel { min-width:0;border:0;padding:8px 0;margin:0 0 10px;border-bottom:1px solid var(--finance-border); }
+.effectHeading { font-size:12px;font-weight:700;color:var(--finance-text); }
+.effectGrid { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px; }
+.effectGrid button { min-width:0;min-height:44px;white-space:normal;overflow-wrap:anywhere; }
+.effectGrid button[aria-pressed="true"] { border-color:var(--finance-primary);color:var(--finance-primary);box-shadow:inset 0 0 0 1px var(--finance-primary); }
+@media (max-width:359px) { .effectGrid { grid-template-columns:minmax(0,1fr); } }
+@media (forced-colors:active) { .effectGrid button[aria-pressed="true"],.daylightModes button[aria-pressed="true"] { outline:2px solid Highlight;outline-offset:-3px; } }
