@@ -197,7 +197,7 @@
   pointer-events: none;
   overflow: hidden;
   border-radius: 26px;
-  background: radial-gradient(ellipse at 74% 15%, #fff1cd 0%, transparent 43%), linear-gradient(160deg,#a8cadc,#e2efeb 58%,#ede5c8);
+  background: radial-gradient(circle at 78% 14%, #fff9dd 0%, #f6dca1 3%, transparent 18%), radial-gradient(ellipse at 74% 15%, #fbe7bc 0%, transparent 45%), linear-gradient(160deg,#7ea7c4 0%,#b4d0dc 43%,#e0e9df 71%,#d9d8c1);
 }
 .webglHost[data-webgl-ready="true"] { visibility: visible; pointer-events: auto; }
 .webglHost canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: pan-y; }
@@ -206,6 +206,43 @@
 .stage[data-landscape-renderer="webgl"] .scene { visibility: hidden; }
 .stage[data-landscape-renderer="webgl"] .depthPlane { transform: none; transition: none; }
 @container (min-width: 880px) {
-  .stage[data-landscape-renderer="webgl"] { width: min(100%, 1200px, max(880px, calc(192.3dvh - 550px))); }
+  .stage[data-landscape-renderer="webgl"] { width: min(100%, 1320px, max(880px, calc(192.3dvh - 500px))); }
   .webglHost [data-landscape-3d-leaders] { display: block; }
+}
+
+/* P4.1: glass-like labels without expensive per-frame blur or remote fonts.
+ * The layout stays anchored to the same 1000x520 coordinate system. */
+.regionIcon { flex-shrink: 0; color: var(--finance-primary); }
+.labelName { display: flex; align-items: center; gap: 5px; }
+.cameraDock {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center;
+  gap: 4px; margin-top: 8px;
+}
+.cameraDock button { min-width: 44px; min-height: 44px; padding: 0 8px; display: inline-flex; align-items: center; justify-content: center; }
+.cameraHint { font-size: 10px; color: var(--finance-text-secondary); text-align: center; }
+@container (min-width: 880px) {
+  .labelName { justify-content: center; }
+  .stage[data-landscape-renderer="webgl"] .label {
+    background: color-mix(in srgb, var(--finance-surface) 94%, transparent);
+    border: 1px solid color-mix(in srgb, var(--finance-border) 70%, transparent);
+    box-shadow: 0 5px 16px #1d3d501b, inset 0 1px 0 #ffffff38;
+    border-radius: 15px;
+    padding: 9px 10px;
+  }
+  .stage[data-landscape-renderer="webgl"] .label[aria-pressed="true"] {
+    border-color: var(--finance-primary);
+    box-shadow: 0 0 0 1px var(--finance-primary), 0 5px 20px #24568e30;
+  }
+  .stage[data-landscape-renderer="webgl"] .cameraDock {
+    position: absolute; right: 2%; bottom: 2.2%; z-index: 3;
+    width: 22%; margin: 0; padding: 4px;
+    border: 1px solid var(--finance-border);
+    border-radius: 13px;
+    background: color-mix(in srgb, var(--finance-surface) 95%, transparent);
+    box-shadow: 0 3px 12px #1f41551a;
+  }
+  .cameraDock .cameraHint { display: none; }
+}
+@media (forced-colors: active) {
+  .stage[data-landscape-renderer="webgl"] .label[aria-pressed="true"] { outline: 2px solid Highlight; }
 }

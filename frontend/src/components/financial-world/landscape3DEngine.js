@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { makeLandscapeDiorama, REGION_POINTS } from "./landscape3DGeometry";
+import { makeLandscapeEnvironment } from "./landscape3DDetail";
 import { INITIAL_ORBIT, clampOrbit, changeLandscapeCamera } from "./landscape3DCamera";
 import { FINANCIAL_WORLD_ZONES } from "./financialWorldZones";
 
@@ -10,8 +11,13 @@ const NS="http://www.w3.org/2000/svg";
 export function createLandscape3D(host, onSelect, onFailure) {
   const compact=window.matchMedia("(pointer: coarse)").matches || host.clientWidth<880;
   const renderer=new THREE.WebGLRenderer({antialias:!compact,alpha:true,powerPreference:"low-power",failIfMajorPerformanceCaveat:true});
-  let world;
-  try { world=makeLandscapeDiorama(); } catch(error) {renderer.dispose();renderer.forceContextLoss();throw error;}
+  let world,environment;
+  try {
+    world=makeLandscapeDiorama({compact});
+    environment=makeLandscapeEnvironment();
+    world.scene.environment=environment;
+    world.scene.environmentIntensity=.72;
+  } catch(error) {environment?.dispose();world?.dispose();renderer.dispose();renderer.forceContextLoss();throw error;}
   const canvas=renderer.domElement;
   canvas.setAttribute("aria-hidden","true");
   canvas.setAttribute("data-landscape-webgl-canvas","true");
@@ -19,10 +25,10 @@ export function createLandscape3D(host, onSelect, onFailure) {
   renderer.shadowMap.enabled=true;
   renderer.shadowMap.type=THREE.PCFSoftShadowMap;
   renderer.toneMapping=THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure=1.12;
+  renderer.toneMappingExposure=1.03;
   world.key.shadow.mapSize.set(compact?512:1024,compact?512:1024);
   const camera=new THREE.PerspectiveCamera(39,1,.1,100);
-  const target=new THREE.Vector3(0,.8,0);
+  const target=new THREE.Vector3(0,1.08,0);
   const raycaster=new THREE.Raycaster();
   const pointer=new THREE.Vector2();
   const projection=new THREE.Vector3();
@@ -33,7 +39,7 @@ export function createLandscape3D(host, onSelect, onFailure) {
   leaders.setAttribute("data-landscape-3d-leaders","true");
   const lines=FINANCIAL_WORLD_ZONES.map(zone=>{
     const line=document.createElementNS(NS,"line"),dot=document.createElementNS(NS,"circle");
-    line.setAttribute("stroke","#557b83");line.setAttribute("stroke-width","1.5");line.setAttribute("stroke-dasharray","3 3");
+    line.setAttribute("stroke","#e9f6fa");line.setAttribute("stroke-width","1.75");line.setAttribute("stroke-dasharray","3 3");
     dot.setAttribute("r","3");dot.setAttribute("fill","#f7ffff");dot.setAttribute("stroke","#557b83");
     leaders.append(line,dot);return {zone,line,dot};
   });
@@ -135,7 +141,7 @@ export function createLandscape3D(host, onSelect, onFailure) {
     canvas.removeEventListener("pointerdown",down);canvas.removeEventListener("pointermove",move);canvas.removeEventListener("pointerup",up);
     canvas.removeEventListener("pointercancel",clearDrag);canvas.removeEventListener("lostpointercapture",clearDrag);
     canvas.removeEventListener("wheel",wheel);canvas.removeEventListener("webglcontextlost",lost);
-    world.dispose();renderer.dispose();renderer.forceContextLoss();canvas.remove();leaders.remove();
+    world.scene.environment=null;environment.dispose();world.dispose();renderer.dispose();renderer.forceContextLoss();canvas.remove();leaders.remove();
   };
   world.update(neutral,"overview");world.animate(0,false);resize();
   return {

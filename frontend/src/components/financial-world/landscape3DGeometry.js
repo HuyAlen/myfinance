@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { filledLandscapeSlots } from "./financialLandscapeVisual";
+import { makeAlpinePeak, makeMeadow, terrainNoise } from "./landscape3DDetail";
 
 // Coordinates are local world units; no personal finance amounts enter this scene.
 export const REGION_POINTS = Object.freeze({
@@ -17,7 +18,7 @@ function material(color, extra = {}) {
   return new THREE.MeshStandardMaterial({ color, roughness: .87, ...extra });
 }
 
-export function makeLandscapeDiorama() {
+export function makeLandscapeDiorama({ compact = false } = {}) {
   const scene = new THREE.Scene();
   const island = new THREE.Group();
   scene.add(island);
@@ -25,11 +26,15 @@ export function makeLandscapeDiorama() {
   const ownedMaterials = new Set();
   const zoneMeshes = [];
   const mats = {
+    meadow: material("#ffffff", { vertexColors: true }), alpine: material("#ffffff", { vertexColors: true, flatShading: true }),
+    cliffStone: material("#5e6a64", { flatShading: true }), path: material("#d5c3a0"),
+    roofDetail: material("#8a4739"), trim: material("#b59066"), windowLight: material("#ffd9a1", { emissive: "#c48835", emissiveIntensity: .17 }),
+    flower: material("#b999d2"), shrub: material("#71956b"), cloud: material("#f5f7ee", { transparent: true, opacity: .61, depthWrite: false }),
     grass: material("#83af76"), grassLight: material("#9fc38a"), rock: material("#7a8782", { flatShading: true }),
     darkRock: material("#52696b", { flatShading: true }), snow: material("#eef5f0", { flatShading: true }),
     soil: material("#8a806a"), sand: material("#e1cc9d"), timber: material("#997451"),
     wall: material("#f5e2bf"), roof: material("#b7654d"), glass: material("#79b0be", { roughness: .25 }),
-    water: material("#56afbd", { roughness: .23, metalness: .16 }), river: material("#60b7ba", { roughness: .26, metalness: .12 }),
+    water: new THREE.MeshPhysicalMaterial({ color: "#258fa9", roughness: .18, metalness: .12, clearcoat: 1, clearcoatRoughness: .12, envMapIntensity: 1.25 }), river: new THREE.MeshPhysicalMaterial({ color: "#46a9ba", roughness: .24, metalness: .08, clearcoat: .8, clearcoatRoughness: .15, envMapIntensity: 1.05 }),
     foam: new THREE.MeshBasicMaterial({ color: "#e4fff5", transparent: true, opacity: .7, depthWrite: false }),
     sun: new THREE.MeshBasicMaterial({ color: "#fff0b9" }), gold: material("#e2bb69", { metalness: .12 }),
     flag: material("#f0ad4e", { side: THREE.DoubleSide }),
@@ -44,7 +49,8 @@ export function makeLandscapeDiorama() {
   const cylinder = new THREE.CylinderGeometry(1,1,1,32);
   const sphere = new THREE.SphereGeometry(1,12,8);
   const torus = new THREE.TorusGeometry(1,.022,6,48);
-  for (const g of [unitBox,cone,cylinder,sphere,torus]) ownedGeometries.add(g);
+  const jagged = new THREE.IcosahedronGeometry(1,1);
+  for (const g of [unitBox,cone,cylinder,sphere,torus,jagged]) ownedGeometries.add(g);
   const make = (geometry, mat, x,y,z, sx=1,sy=1,sz=1, zone, parent=island) => {
     ownedGeometries.add(geometry);
     const mesh = new THREE.Mesh(geometry,mat);
@@ -71,31 +77,44 @@ export function makeLandscapeDiorama() {
   const landGeo=new THREE.ExtrudeGeometry(shape,{depth:.62,bevelEnabled:true,bevelSegments:1,steps:1,bevelSize:.24,bevelThickness:.18});
   const cliff=make(landGeo,mats.darkRock,0,-1.22,0);cliff.rotation.x=-Math.PI/2;
   const soil=make(landGeo,mats.soil,0,-.58,0,1,.98,.52);soil.rotation.x=-Math.PI/2;
-  const topGeo=new THREE.ShapeGeometry(shape);
-  const ground=make(topGeo,mats.grass,0,.035,0);ground.rotation.x=-Math.PI/2;
+  make(makeMeadow(outline,compact),mats.meadow,0,0,0);
   // Cliff facets use deterministic variation, no randomness/historical inference.
+  const cliffCount=compact?4:8;
   outline.forEach(([x,z],i)=>{
     const next=outline[(i+1)%outline.length];
-    for(let j=1;j<=3;j++){
-      const t=j/4;
-      const rock=make(sphere,i%2?mats.rock:mats.darkRock,x+(next[0]-x)*t,-.8,z+(next[1]-z)*t,.32,.57+(j%2)*.18,.29);
-      rock.rotation.z=(j-2)*.22;
+    for(let j=0;j<cliffCount;j++){
+      const t=(j+.5)/cliffCount,n=terrainNoise(i,j,11);
+      const px=x+(next[0]-x)*t,pz=z+(next[1]-z)*t;
+      // Keep the front river outlet free of rocks.
+      if(Math.abs(px-.2)<.65&&pz>4.1)continue;
+      const rock=make(jagged,i%3?mats.cliffStone:mats.rock,px,-.74-n*.14,pz,.29+n*.22,.52+n*.34,.32+n*.16);
+      rock.rotation.set(n*.18,j*.6,(n-.5)*.46);
     }
   });
-  // Faceted mountains and separate snow caps (not scaled by net worth).
-  const peak=(x,z,r,h)=>{
-    const body=make(new THREE.ConeGeometry(r,h,7),mats.rock,x,h/2+.05,z,1,1,1,"overview");
-    body.rotation.y=.23;
-    const cap=make(new THREE.ConeGeometry(r*.39,h*.39,7),mats.snow,x,h*.805+.065,z,1,1,1,"overview");
-    cap.rotation.y=.23;
-    make(sphere,mats.darkRock,x+r*.45,.5,z+r*.25,r*.5,.55,r*.43,"overview");
+  // Ridged alpine geometry; height is decorative, never a wealth score.
+  let mountainTriangles=0;
+  const peak=(x,z,r,h,seed)=>{
+    const geometry=makeAlpinePeak(r,h,seed,compact);
+    mountainTriangles+=geometry.index.count/3;
+    make(geometry,mats.alpine,x,.055,z,1,1,1,"overview");
+    make(jagged,mats.darkRock,x+r*.42,.36,z+r*.28,r*.43,.48,r*.39,"overview");
   };
-  peak(-1.75,-2.05,1.48,3.45);peak(.95,-2.45,1.72,3.7);peak(-.5,-1.6,2.05,4.6);
+  peak(-1.75,-2.05,1.48,3.45,11);peak(.95,-2.45,1.72,3.7,19);peak(-.5,-1.6,2.05,4.6,27);
+  // Quiet background foothills, not additional financial gauges.
+  make(jagged,mats.grassLight,-3.78,.18,-2.3,1.16,.43,1.0);
+  make(jagged,mats.grassLight,3.7,.12,-3.5,1.04,.36,.55);
   // Shallow elliptical lake with a readable vertical share gauge.
   disc(mats.sand,-3.35,.12,-.05,1.52,.22,.74,"wallets");
   disc(mats.water,-3.35,.26,-.05,1.39,.09,.68,"wallets");
   const rippleA=ring(mats.foam,-3.35,.32,-.05,.68,.68);
   const rippleB=ring(mats.foam,-3.35,.325,-.05,.96,.68);
+  for(let i=0;i<12;i++){
+    const a=i/12*Math.PI*2;
+    // Pebbles around the shore, excluding the river connection.
+    if(Math.cos(a)>.65&&Math.sin(a)>-.3)continue;
+    const r=.09+terrainNoise(i,2,16)*.10;
+    make(jagged,mats.rock,-3.35+Math.cos(a)*1.48,.19,-.05+Math.sin(a)*1.07,r,.10,r*.8,"wallets");
+  }
   const gaugeBack=box(mats.wall,-4.6,.64,.65,.17,1.05,.2,"wallets");
   const lakeGauge=box(mats.water,-4.6,.18,.77,.12,1,.075,"wallets");
   // River strip: a curved, flat water surface with actual depth-shaded banks.
@@ -118,6 +137,17 @@ export function makeLandscapeDiorama() {
   mats.river.side=THREE.DoubleSide;
   make(ribbon(.49,.11),bankMat,0,0,0,1,1,1,"cashflow");
   make(ribbon(.39,.145),mats.river,0,0,0,1,1,1,"cashflow");
+  // Falling water at the island's front edge, sharing the river's exact status tint.
+  const waterfallGeo=new THREE.BufferGeometry();
+  waterfallGeo.setAttribute("position",new THREE.Float32BufferAttribute([
+    -.19,.145,4.42, .59,.145,4.42, -.13,-.28,4.63, .53,-.28,4.63,
+    -.09,-.98,4.72, .49,-.98,4.72, -.04,-1.62,4.82, .44,-1.62,4.82,
+  ],3));
+  waterfallGeo.setIndex([0,2,1,1,2,3,2,4,3,3,4,5,4,6,5,5,6,7]);waterfallGeo.computeVertexNormals();
+  const cascade=make(waterfallGeo,mats.river,0,0,0,1,1,1,"cashflow");cascade.castShadow=false;
+  const waterfallFoam=Array.from({length:5},(_,i)=>{
+    const f=box(mats.foam,-.10+i*.14,0,4.65,.025,.32,.035);f.castShadow=false;f.receiveShadow=false;return f;
+  });
   const glints=Array.from({length:9},(_,i)=>{
     const glint=box(mats.foam,0,.19,0,.045,.012,.24);
     glint.castShadow=false;glint.receiveShadow=false;
@@ -129,12 +159,16 @@ export function makeLandscapeDiorama() {
   for(let i=0;i<10;i++){
     const x=-4.55+(i%5)*.78+(i>=5?.13:0),z=1.45+Math.floor(i/5)*.95+((i%2)*.12);
     const group=new THREE.Group();group.position.set(x,.1,z);island.add(group);
-    box(mats.timber,0,.18,0,.12,.36,.12,"savings",group);
+    const height=.86+terrainNoise(i,3,8)*.32;
+    group.scale.set(.93+height*.08,height,.93+height*.08);
+    box(mats.timber,0,.20,0,.105,.40,.105,"savings",group);
     const crowns=[
-      make(cone,mats.neutral,0,.55,0,.36,.65,.36,"savings",group),
-      make(cone,mats.neutral,0,.84,0,.29,.59,.29,"savings",group),
-      make(cone,mats.neutral,0,1.08,0,.21,.5,.21,"savings",group),
+      make(cone,mats.neutral,0,.52,0,.39,.60,.39,"savings",group),
+      make(cone,mats.neutral,0,.73,0,.34,.56,.34,"savings",group),
+      make(cone,mats.neutral,0,.93,0,.28,.53,.28,"savings",group),
+      make(cone,mats.neutral,0,1.13,0,.19,.48,.19,"savings",group),
     ];
+    crowns.forEach((c,j)=>{c.rotation.y=(i+j)*.23;});
     trees.push({group,crowns});
   }
   const plots=[];
@@ -145,6 +179,12 @@ export function makeLandscapeDiorama() {
     box(mats.timber,x,.41,z,.52,.12,.83,"investments");
     const crop=box(mats.neutral,x,.53,z,.43,.15,.7,"investments");
     plots.push(crop);
+  }
+  // Raised garden beds and fine slats, without adding countable investment slots.
+  for(let i=0;i<10;i++){
+    const x=2.02+(i%5)*.62,z=-1.34+Math.floor(i/5)*1.05;
+    box(mats.trim,x-.255,.48,z,.045,.15,.86,"investments");
+    box(mats.trim,x+.255,.48,z,.045,.15,.86,"investments");
   }
   // Bridge, house with separate pitched roof, windows, and goal podium.
   for(let i=0;i<7;i++) box(mats.timber,-3.3+(i-3)*.19,.44,3.55,.17,.12,.78,"debts");
@@ -161,6 +201,21 @@ export function makeLandscapeDiorama() {
   box(mats.timber,3.1,.44,3.285,.29,.62,.05,"budgets");
   box(mats.glass,3.57,.82,3.29,.35,.33,.055,"budgets");
   box(mats.glass,3.89,.82,2.38,.055,.34,.38,"budgets");
+  // Tiled roof, chimney, luminous windows and porch path.
+  for(const sign of [-1,1]){
+    for(let i=0;i<(compact?5:9);i++){
+      const z=1.86+i*(1.48/((compact?5:9)-1));
+      const ridge=box(mats.roofDetail,3.15+sign*.39,1.495,z,.92,.035,.035,"budgets");
+      ridge.rotation.z=-sign*.48;
+    }
+  }
+  box(mats.roofDetail,3.48,1.74,2.25,.19,.47,.22,"budgets");
+  box(mats.trim,3.48,1.99,2.25,.25,.065,.28,"budgets");
+  box(mats.windowLight,3.57,.82,3.326,.275,.25,.018,"budgets");
+  box(mats.trim,3.57,.82,3.343,.035,.31,.025,"budgets");
+  box(mats.trim,3.57,.82,3.343,.31,.035,.025,"budgets");
+  box(mats.windowLight,3.928,.82,2.38,.02,.26,.3,"budgets");
+  for(let i=0;i<5;i++)box(mats.path,2.8-i*.27,.075,3.8-i*.08,.24,.08,.24,"budgets");
   const beacon=make(sphere,mats.warning,3.95,1.88,2.65,.16,.16,.16,"budgets");
   const glow=make(sphere,mats.warningGlow,3.95,1.88,2.65,.26,.26,.26);
   disc(mats.rock,2.8,.34,-2.9,.83,.65,1,"goals");
@@ -171,21 +226,58 @@ export function makeLandscapeDiorama() {
   const flag=make(flagGeo,mats.flag,2.83,2.39,-2.9,1,1,1,"goals");
   box(mats.wall,2.8,.92,-2.02,1.05,.095,.085,"goals");
   const goalBar=box(mats.activeTreeLight,2.8,.93,-1.96,1,.075,.04,"goals");
-  // Decorative sun and ambient fill are not financial signals.
-  const sun=make(sphere,mats.sun,7,7.8,-5,.65,.65,.65);sun.castShadow=false;
+  // Decorative groundcover is instanced and fixed across all finance states.
+  let detailInstances=0;
+  const instanceBatch=(m,positions)=>{
+    const batch=new THREE.InstancedMesh(jagged,m,positions.length);
+    const dummy=new THREE.Object3D();
+    positions.forEach(([x,y,z,sx,sy,sz,a],i)=>{
+      dummy.position.set(x,y,z);dummy.scale.set(sx,sy,sz);dummy.rotation.set(0,a,0);dummy.updateMatrix();
+      batch.setMatrixAt(i,dummy.matrix);
+    });
+    batch.instanceMatrix.needsUpdate=true;batch.receiveShadow=true;batch.castShadow=false;island.add(batch);
+    detailInstances+=positions.length;return batch;
+  };
+  const gardenEdge=[],flowers=[],boulders=[];
+  // Deliberately use small shrubs rather than extra trees in the share gauge.
+  for(let i=0;i<(compact?16:42);i++){
+    const n=terrainNoise(i,3,12),m=terrainNoise(i,5,18);
+    const x=i%2===0?4.7+n*.34:-4.75-n*.12,z=-2.8+m*5.6;
+    const r=.10+n*.12;
+    gardenEdge.push([x,.09+r*.38,z,r,r*.63,r,n*6]);
+    if(i%3===0)flowers.push([x+.12,.16,z+.13,.055,.07,.055,m*6]);
+    if(i%4===0)boulders.push([x*.91,.09,z,.18,.14,.13,n*6]);
+  }
+  instanceBatch(mats.shrub,gardenEdge);instanceBatch(mats.flower,flowers);instanceBatch(mats.rock,boulders);
+  // Shaded receiver beneath the floating island, not a solid opaque floor.
+  const shadowMat=new THREE.ShadowMaterial({color:"#293d3f",opacity:.23});ownedMaterials.add(shadowMat);
+  const shadow=make(new THREE.PlaneGeometry(28,20),shadowMat,0,-1.84,0);
+  shadow.rotation.x=-Math.PI/2;shadow.castShadow=false;shadow.receiveShadow=true;
+  // Airy 3D cloud clusters behind the island. They do not encode cash flow.
+  const clouds=[];
+  const cloudPositions=[[-6.5,4.0,-6.4],[5.2,4.1,-7.0],[-7.2,1.2,-3.7]];
+  for(const [i,[x,y,z]] of cloudPositions.entries()){
+    const group=new THREE.Group();group.position.set(x,y,z);island.add(group);
+    for(let j=0;j<(compact?3:5);j++){
+      const c=make(sphere,mats.cloud,(j-2)*.48,Math.sin(j*1.8)*.12,Math.cos(j)*.13,.8,.29+.09*(j%3),.48,undefined,group);
+      c.castShadow=false;c.receiveShadow=false;
+    }
+    clouds.push({group,x,phase:i*2});
+  }
+  // Sky illumination remains independent of financial status.
   const selectedMarker=ring(mats.marker,0,0,0,.27);
   selectedMarker.rotation.x=-Math.PI/2;
-  scene.add(new THREE.HemisphereLight("#e5f4ff","#8a9471",2.05));
-  const key=new THREE.DirectionalLight("#fff1cf",2.65);
-  key.position.set(5.5,10,7.5);key.castShadow=true;
+  scene.add(new THREE.HemisphereLight("#d9edff","#6f7860",1.35));
+  const key=new THREE.DirectionalLight("#ffe4ae",3.1);
+  key.position.set(6.8,10,3.2);key.castShadow=true;
   key.shadow.camera.left=-8;key.shadow.camera.right=8;key.shadow.camera.top=8;key.shadow.camera.bottom=-8;
   key.shadow.camera.near=.5;key.shadow.camera.far=28;key.shadow.normalBias=.035;key.shadow.bias=-.00025;
   scene.add(key);scene.add(key.target);
-  const fill=new THREE.DirectionalLight("#a0d0ed",.85);fill.position.set(-6,5,-5);scene.add(fill);
+  const fill=new THREE.DirectionalLight("#b0d8f1",1.1);fill.position.set(-6,5,-5);scene.add(fill);
   let flow="neutral";
   const update=(visual,selected)=>{
     const forest=filledLandscapeSlots(visual.savingShare),garden=filledLandscapeSlots(visual.investmentShare);
-    trees.forEach(({crowns},i)=>crowns.forEach((mesh,j)=>{mesh.material=forest===null?mats.neutral:i<forest?(j===2?mats.activeTreeLight:mats.activeTree):mats.inactive;}));
+    trees.forEach(({crowns},i)=>crowns.forEach((mesh,j)=>{mesh.material=forest===null?mats.neutral:i<forest?(j>=2?mats.activeTreeLight:mats.activeTree):mats.inactive;}));
     plots.forEach((mesh,i)=>{mesh.material=garden===null?mats.neutral:i<garden?mats.crop:mats.inactive;});
     lakeGauge.visible=visual.liquidShare!==null&&visual.liquidShare>0;
     gaugeBack.material=visual.liquidShare===null?mats.neutral:mats.wall;
@@ -196,6 +288,7 @@ export function makeLandscapeDiorama() {
     flow=visual.flow;
     mats.river.color.set(flow==="negative"?"#bc8166":flow==="positive"?"#46adba":"#8faebc");
     glints.forEach(mesh=>{mesh.visible=flow!=="neutral";});
+    waterfallFoam.forEach(mesh=>{mesh.visible=flow!=="neutral";});
     const point=REGION_POINTS[selected]??REGION_POINTS.overview;
     selectedMarker.position.set(point[0],point[1]+.08,point[2]);
   };
@@ -205,6 +298,11 @@ export function makeLandscapeDiorama() {
       const p=riverCurve.getPoint(t),tangent=riverCurve.getTangent(t);
       mesh.position.set(p.x,.19,p.z);mesh.rotation.y=Math.atan2(tangent.x,tangent.z);
     });
+    waterfallFoam.forEach((mesh,i)=>{
+      const t=(i*.2+(ambient?seconds*.53:0))%1;
+      mesh.position.y=.07-t*1.58;mesh.position.z=4.49+t*.34;
+    });
+    clouds.forEach(({group,x,phase})=>{group.position.x=x+(ambient?Math.sin(seconds*.12+phase)*.44:0);});
     const wave=ambient?Math.sin(seconds*1.8):0;
     rippleA.scale.set(.68+wave*.10,(.68+wave*.10)*.68,1);
     rippleB.scale.set(.96+wave*.065,(.96+wave*.065)*.68,1);
@@ -213,6 +311,8 @@ export function makeLandscapeDiorama() {
     glow.scale.setScalar(.27+(ambient?(Math.sin(seconds*2)+1)*.035:0));
   };
   const snapshot=()=>({
+    mountainTriangles,detailInstances,
+    meshCount: (()=>{let count=0;scene.traverse(obj=>{if(obj.isMesh)count++;});return count;})(),
     treeSlots:trees.length,investmentSlots:plots.length,
     coloredTrees:trees.filter(t=>t.crowns[0].material===mats.activeTree).length,
     coloredPlots:plots.filter(p=>p.material===mats.crop).length,

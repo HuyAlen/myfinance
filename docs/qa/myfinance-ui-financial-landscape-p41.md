@@ -1,0 +1,7 @@
+# P4.1 — Premium 3D Graphics
+Base: c26f50ac5efd49c61b5353d59c35a9ee07ae0f05. Procedural art quality iteration on the existing Three.js renderer, no new package, migration or finance-calculation change.
+- Connected alpine ridge geometry with irregular snow, triangulated meadow, denser rock cliff facets, detailed tree crowns, garden-bed trim, tiled roof, chimney, window glow, path and instanced shrubs/flowers/rocks. Additional decorative elements are fixed and never increase the ten financial tree/plot slots.
+- Physical water materials, locally generated environment reflection texture, river waterfall and moving foam, lighting/shadow adjustments and drifting 3D clouds. Reflections are from a procedural sky, not real-time scene mirrors. No external models or textures.
+- Closer initial camera, wider responsive WebGL viewport, compact translucent labels with icons, desktop in-scene camera dock; normal mobile page scroll preserved. No automated camera focus in P4.1 (cinematic focus deferred to P4.2).
+- Mobile lower geometry/detail density and existing DPR, shadow-map, motion, context-loss and disposal guards. Environment texture disposed on teardown. Existing SVG fallback and privacy-neutral scene retained.
+- Tests: deterministic scene construction, mesh budget, compact detail level, status/hidden parity, SSR, local textures and control contracts. Full CI required. Authenticated browser visual and GPU performance checks on Desktop/iPhone still outstanding. Geometry rendering is stylized, not photographic parity with the reference mockup.
