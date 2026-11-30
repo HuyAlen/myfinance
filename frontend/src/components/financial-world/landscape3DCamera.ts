@@ -1,6 +1,6 @@
 export type CameraAction = "reset" | "left" | "right" | "in" | "out";
 export type OrbitState = { azimuth: number; elevation: number; distance: number };
-export const INITIAL_ORBIT: OrbitState = { azimuth: 0.52, elevation: 0.65, distance: 20 };
+export const INITIAL_ORBIT: OrbitState = { azimuth: 0.34, elevation: 0.67, distance: 17.8 };
 export const clampOrbit = (state: OrbitState): OrbitState => ({
   azimuth: Number.isFinite(state.azimuth) ? Math.atan2(Math.sin(state.azimuth), Math.cos(state.azimuth)) : INITIAL_ORBIT.azimuth,
   elevation: Number.isFinite(state.elevation) ? Math.max(.28, Math.min(1.12, state.elevation)) : INITIAL_ORBIT.elevation,

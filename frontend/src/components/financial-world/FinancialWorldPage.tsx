@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import Link from "next/link";
-import { ArrowRight, Eye, EyeOff, Map as MapIcon, Pause, Play, RotateCcw, Box, Minus, Plus, ChevronLeft, ChevronRight } from "lucide-react";
+import { ArrowRight, Eye, EyeOff, Map as MapIcon, Pause, Play, RotateCcw, Box, Minus, Plus, ChevronLeft, ChevronRight, Layers, Wallet, PiggyBank, TrendingUp, Waves, House, Link2, Flag } from "lucide-react";
 import { useAuth } from "@/src/components/auth/AuthProvider";
 import { useHousehold } from "@/src/components/household/HouseholdProvider";
 import { useDateFilter } from "@/src/components/layout/DateFilterProvider";
@@ -42,6 +42,8 @@ function getMetrics(data: FinancialLandscape, id: FinancialWorldZoneId): Metric 
       : { value: goals.progress + "%", sub: goals.completed + "/" + goals.count + " mục tiêu hoàn thành" };
   }
 }
+
+const regionIcons = { overview: Layers, wallets: Wallet, savings: PiggyBank, investments: TrendingUp, cashflow: Waves, budgets: House, debts: Link2, goals: Flag };
 
 const buttonClass = "min-h-11 rounded-xl border border-[var(--finance-border)] bg-[var(--finance-surface)] px-3 py-2 text-xs font-bold text-[var(--finance-text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--finance-primary)]";
 
@@ -88,7 +90,7 @@ export function FinancialLandscapeView({ state, period, hidden, selected, onSele
   const activeMetric = visibleMetric(active.id);
 
   return (
-    <div data-financial-world="true" data-financial-landscape="true" data-landscape-version="p4" className="min-w-0 space-y-3 pb-24 md:pb-0">
+    <div data-financial-world="true" data-financial-landscape="true" data-landscape-version="p4" data-landscape-quality="p4.1" className="min-w-0 space-y-3 pb-24 md:pb-0">
       <header className="flex flex-wrap items-center justify-between gap-2 px-1">
         <div className="min-w-0">
           <h1 className="flex items-center gap-2 text-lg font-black text-[var(--finance-text)]"><MapIcon size={18} aria-hidden="true" className="text-[var(--finance-primary)]" /> Bức tranh tài chính</h1>
@@ -113,12 +115,13 @@ export function FinancialLandscapeView({ state, period, hidden, selected, onSele
           <div role="group" aria-label="Chỉ số tài chính" className={styles.labels}>
             {FINANCIAL_WORLD_ZONES.map((zone) => {
               const metric = visibleMetric(zone.id);
+              const RegionIcon = regionIcons[zone.id];
               const share = zone.id === "wallets" || zone.id === "savings" || zone.id === "investments" ? formatAssetShare(shares[zone.id]) : null;
               return (
                 <button key={zone.id} type="button" data-financial-world-zone={zone.id} aria-pressed={selected === zone.id} onClick={() => onSelect(zone.id)}
                   style={{ "--zone-x": zone.anchor.x / 10 + "%", "--zone-y": zone.anchor.y / 5.2 + "%" } as CSSProperties}
                   className={styles.label}>
-                  <span className={styles.labelName}>{zone.label}</span>
+                  <span className={styles.labelName}><RegionIcon size={14} aria-hidden="true" className={styles.regionIcon} />{zone.label}</span>
                   <strong className={styles.labelValue + (metric.warning ? " text-rose-600 dark:text-rose-400" : "")}>{metric.value}</strong>
                   <span className={styles.labelSub}>{metric.short ?? metric.sub}</span>
                   {share !== null && <span data-landscape-share={zone.id} className={styles.share}>{share} tổng tài sản</span>}
@@ -128,14 +131,14 @@ export function FinancialLandscapeView({ state, period, hidden, selected, onSele
             })}
           </div>
           </div>
-        </div>
-        {active3D && <div data-landscape-camera-controls="true" className="mt-2 flex flex-wrap items-center justify-center gap-2" aria-label="Điều khiển góc nhìn 3D">
+        {active3D && <div data-landscape-camera-controls="true" className={styles.cameraDock} aria-label="Điều khiển góc nhìn 3D">
           <button type="button" aria-label="Xoay trái" onClick={() => sendCamera("left")} className={buttonClass}><ChevronLeft size={17} aria-hidden="true" /></button>
           <button type="button" aria-label="Xoay phải" onClick={() => sendCamera("right")} className={buttonClass}><ChevronRight size={17} aria-hidden="true" /></button>
           <button type="button" aria-label="Thu nhỏ" onClick={() => sendCamera("out")} className={buttonClass}><Minus size={17} aria-hidden="true" /></button>
           <button type="button" aria-label="Phóng to" onClick={() => sendCamera("in")} className={buttonClass}><Plus size={17} aria-hidden="true" /></button>
-          <span className="text-[11px] text-[var(--finance-text-secondary)]">Kéo chuột để xoay · Ctrl + cuộn để zoom · Chạm nhãn để xem chi tiết</span>
+          <span className={styles.cameraHint}>Kéo để xoay · Ctrl + cuộn để zoom</span>
         </div>}
+        </div>
         {prefer3D && webglStatus === "failed" && <p role="status" className="mt-2 text-center text-xs text-[var(--finance-text-secondary)]">Thiết bị chưa hỗ trợ 3D hoặc GPU không khả dụng. Đang dùng bức tranh 2.5D; số liệu không đổi.</p>}
         <p className="px-2 pt-2 text-center text-[11px] leading-5 text-[var(--finance-text-secondary)]">Mực thước hồ, 10 vị trí cây và 10 ô đầu tư biểu diễn tỷ trọng trên tổng tài sản (cây/ô làm tròn theo từng 10%). Sông xanh: dòng tiền dương; cam: âm; trung tính: bằng 0 hoặc chưa có dữ liệu. Đèn: ngân sách vượt mức. Núi và địa hình chỉ minh họa. {active3D ? " Chọn vật thể bằng chuột hoặc nhãn để xem chi tiết." : " Di chuột trên máy tính để nghiêng nhẹ cảnh quan."} Chuyển động tự dừng khi khuất màn hình hoặc thiết bị yêu cầu giảm chuyển động.</p>
       </section>
