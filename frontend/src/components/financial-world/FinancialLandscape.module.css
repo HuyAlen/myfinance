@@ -308,3 +308,27 @@
 .stage[data-landscape-weather="rain"] .webglHost {
   background: radial-gradient(ellipse at 74% 12%,#c8d5df 0%,transparent 44%), linear-gradient(160deg,#748da7,#a9bfce 60%,#dae3e4);
 }
+
+/* P6: timeline remains outside the period-keyed scene so keyboard focus
+ * and month-picker interaction survive scene remounts. Never fake availability. */
+.timelineLayout { display:flex;flex-direction:column;gap:8px;min-width:0;container: landscape-timeline / inline-size; }
+.timeline { display:flex;align-items:center;flex-wrap:wrap;gap:6px;flex-shrink:0;min-width:0;padding:4px 6px;border:1px solid var(--finance-border);border-radius:14px;background:var(--finance-surface);color:var(--finance-text); }
+.timelineTitle { display:inline-flex;align-items:center;gap:5px;font-size:11px;white-space:nowrap;color:var(--finance-text-secondary); }
+.timelineMonths { display:none;flex:1 1 auto;min-width:0;gap:3px; }
+.timelineControls { display:flex;align-items:center;flex-wrap:wrap;gap:3px;margin-left:auto; }
+.timeline button,.timeline input { min-height:44px;min-width:44px;border-radius:8px;border:1px solid var(--finance-border);background:var(--finance-surface);color:var(--finance-text);font-size:11px;padding:4px 6px;font-weight:650; }
+.timeline button { display:inline-flex;align-items:center;justify-content:center;cursor:pointer; }
+.timeline input { width:132px;max-width:100%; }
+.timeline button[aria-pressed="true"] { border-color:var(--finance-primary);color:var(--finance-primary);box-shadow:inset 0 0 0 1px var(--finance-primary); }
+.timeline button:disabled { opacity:.45;cursor:default; }
+.timeline :is(button,input):focus-visible { outline:2px solid var(--finance-primary);outline-offset:2px; }
+@container landscape-timeline (min-width: 1010px) {
+  .timelineMonths { display:grid;grid-template-columns:repeat(12,minmax(44px,1fr)); }
+}
+@media (min-width: 64rem) and (min-height: 43rem) {
+  .timelineLayout { height:100%; }
+  .timelineLayout .viewport { height:auto;flex:1 1 auto;min-height:0; }
+}
+@media (forced-colors: active) {
+  .timeline button[aria-pressed="true"] { outline:2px solid Highlight; }
+}
