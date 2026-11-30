@@ -8,6 +8,10 @@
   width: min(100%, 1060px);
   margin-inline: auto;
 }
+.depthPlane {
+  position: relative;
+  min-width: 0;
+}
 .scene {
   display: block;
   width: 100%;
@@ -113,10 +117,71 @@
 @media (hover: hover) and (pointer: fine) {
   .label:hover { border-color: var(--finance-primary); }
 }
+/* P3: animations exist only for motion-safe clients, and are paused until
+ * the mounted stage is visible, foregrounded and explicitly enabled.
+ * These are decorative, not a new financial signal. */
 @media (prefers-reduced-motion: no-preference) {
-  .riverGlint { animation: landscape-flow 1.8s ease-in-out 2; }
+  .riverGlint { animation: landscape-flow 2.4s linear infinite; }
+  .cloudDrift { animation: landscape-cloud 13s ease-in-out infinite alternate; }
+  .cloudDriftBack { animation: landscape-cloud-back 17s ease-in-out infinite alternate; }
+  .sunHalo { animation: landscape-light 7s ease-in-out infinite alternate; }
+  .waterRipple, .waterRippleDelayed {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: landscape-ripple 3.6s ease-out infinite;
+  }
+  .waterRippleDelayed { animation-delay: -1.8s; }
+  .treeCrown {
+    transform-box: fill-box;
+    transform-origin: center bottom;
+    animation: landscape-sway 4.8s ease-in-out infinite alternate;
+  }
+  .flagWave {
+    transform-box: fill-box;
+    transform-origin: left center;
+    animation: landscape-flag 2.2s ease-in-out infinite alternate;
+  }
+  .budgetPulse {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: landscape-beacon 2.8s ease-out infinite;
+  }
+  .stage :is(.riverGlint, .cloudDrift, .cloudDriftBack, .sunHalo, .waterRipple, .waterRippleDelayed, .treeCrown, .flagWave, .budgetPulse) {
+    animation-play-state: paused;
+  }
+  .stage[data-landscape-motion="running"] :is(.riverGlint, .cloudDrift, .cloudDriftBack, .sunHalo, .waterRipple, .waterRippleDelayed, .treeCrown, .flagWave, .budgetPulse) {
+    animation-play-state: running;
+  }
+}
+@container (min-width: 880px) {
+  @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+    /* The whole art/label plane tilts together, preserving leader alignment.
+     * The outer pointer region never transforms. */
+    .stage[data-landscape-motion="running"] .depthPlane {
+      transform: perspective(1300px) rotateX(var(--landscape-tilt-x, 0deg)) rotateY(var(--landscape-tilt-y, 0deg));
+      transform-origin: center;
+      transition: transform 180ms ease-out;
+    }
+  }
+}
+@media (hover: none), (pointer: coarse) {
+  /* Mobile: keep the river/lake effects but avoid many moving SVG subtrees. */
+  .stage[data-landscape-motion="running"] :is(.treeCrown, .cloudDrift, .cloudDriftBack, .sunHalo, .flagWave) {
+    animation-play-state: paused;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .depthPlane { transform: none; transition: none; }
+  .stage :is(.riverGlint, .cloudDrift, .cloudDriftBack, .sunHalo, .waterRipple, .waterRippleDelayed, .treeCrown, .flagWave, .budgetPulse) { animation: none; }
 }
 @keyframes landscape-flow { to { stroke-dashoffset: -46; } }
+@keyframes landscape-cloud { from { transform: translateX(-12px); } to { transform: translateX(16px); } }
+@keyframes landscape-cloud-back { from { transform: translateX(14px); } to { transform: translateX(-15px); } }
+@keyframes landscape-light { from { opacity: .5; } to { opacity: .92; } }
+@keyframes landscape-ripple { 0% { transform: scale(.7); opacity: .45; } 100% { transform: scale(2.1); opacity: 0; } }
+@keyframes landscape-sway { from { transform: rotate(-1.4deg); } to { transform: rotate(1.4deg); } }
+@keyframes landscape-flag { from { transform: skewY(-3deg) scaleX(.92); } to { transform: skewY(4deg) scaleX(1); } }
+@keyframes landscape-beacon { 0% { transform: scale(.85); opacity: .65; } 85%, 100% { transform: scale(1.2); opacity: 0; } }
 @media (forced-colors: active) {
   .label[aria-pressed="true"] { outline: 2px solid Highlight; }
   .label:focus-visible { outline: 2px solid Highlight; }

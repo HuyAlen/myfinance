@@ -38,10 +38,13 @@ describe("P2 immersive scene", () => {
     expect(html).not.toMatch(/<canvas|<image|<foreignObject|<script/);
     expect(Buffer.byteLength(html, "utf8")).toBeLessThan(32 * 1024);
   });
-  it("uses bounded, reduced-motion-safe river motion and visible focus", () => {
+  it("keeps river motion paused by default, explicitly gated and reduced-motion-safe", () => {
     expect(css).toContain("@media (prefers-reduced-motion: no-preference)");
-    expect(css).toContain("animation: landscape-flow 1.8s ease-in-out 2");
-    expect(css).not.toMatch(/infinite|will-change|backdrop-filter/);
+    expect(css).toContain("animation: landscape-flow 2.4s linear infinite");
+    expect(css).toContain("animation-play-state: paused");
+    expect(css).toContain('[data-landscape-motion="running"]');
+    expect(css).toContain("@media (prefers-reduced-motion: reduce)");
+    expect(css).not.toMatch(/will-change|backdrop-filter/);
     expect(css).toContain(":focus-visible");
     expect(css).toContain("@media (forced-colors: active)");
   });

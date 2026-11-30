@@ -30,7 +30,7 @@ const data = buildFinancialLandscape({
   goals: [{ id: "g", name: "Goal", currentAmount: 200, targetAmount: 1000 }],
 });
 const view = (state: Parameters<typeof FinancialLandscapeView>[0]["state"], hidden = false) =>
-  renderToStaticMarkup(createElement(FinancialLandscapeView, { state, hidden, period: "tháng 11 năm 2026", selected: "overview", onSelect: noop, onToggle: noop, onRefresh: noop }));
+  renderToStaticMarkup(createElement(FinancialLandscapeView, { state, hidden, period: "tháng 11 năm 2026", selected: "overview", onSelect: noop, onToggle: noop, onRefresh: noop, motionEnabled: true, onToggleMotion: noop }));
 
 describe("Financial Landscape 3D overview", () => {
   it("keeps the existing authenticated route and real module destinations", () => {

@@ -1,18 +1,20 @@
 import { useId } from "react";
 import { filledLandscapeSlots, type LandscapeVisual } from "./financialLandscapeVisual";
-import { FINANCIAL_WORLD_ZONES } from "./financialWorldZones";
+import { FINANCIAL_WORLD_ZONES, type FinancialWorldZoneId } from "./financialWorldZones";
 import styles from "./FinancialLandscape.module.css";
 
-type SceneProps = { visual: LandscapeVisual };
+type SceneProps = { visual: LandscapeVisual; selected?: FinancialWorldZoneId };
 
-function Pine({ x, y, scale = 1, filled }: { x: number; y: number; scale?: number; filled: boolean | null }) {
+function Pine({ x, y, scale = 1, filled, index }: { x: number; y: number; scale?: number; filled: boolean | null; index: number }) {
   return (
     <g transform={`translate(${x} ${y}) scale(${scale})`}>
       <ellipse cx="6" cy="3" rx="17" ry="5" fill="#244D43" opacity=".13" />
       <path d="M-2 0V-15h4V0Z" fill={filled === true ? "#896C4E" : "#91A79A"} />
-      <path d="M0-51 18-13 0-4-18-13Z" fill={filled === true ? "#70B994" : filled === null ? "#B4C5BB" : "#DCE6D7"} stroke={filled === true ? "#4B987A" : "#9FB8A7"} strokeWidth="1" />
+      <g className={styles.treeCrown} style={{ animationDelay: -(index % 5) * .7 + "s" }}>
+        <path d="M0-51 18-13 0-4-18-13Z" fill={filled === true ? "#70B994" : filled === null ? "#B4C5BB" : "#DCE6D7"} stroke={filled === true ? "#4B987A" : "#9FB8A7"} strokeWidth="1" />
       <path d="M0-51 18-13 0-4Z" fill={filled === true ? "#387D66" : filled === null ? "#91A99E" : "#CAD9CC"} />
-      <path d="M0-64 14-34 0-25-14-34Z" fill={filled === true ? "#B2D9A9" : "#DFE8DD"} />
+        <path d="M0-64 14-34 0-25-14-34Z" fill={filled === true ? "#B2D9A9" : "#DFE8DD"} />
+      </g>
     </g>
   );
 }
@@ -59,7 +61,7 @@ function InvestmentTile({ x, y, filled }: { x: number; y: number; filled: boolea
 /** Decorative scene; semantic values and all controls are native HTML.
  * Only the explicitly described gauges encode ratios. No animated JS loop.
  */
-export default function FinancialLandscapeScene({ visual }: SceneProps) {
+export default function FinancialLandscapeScene({ visual, selected = "overview" }: SceneProps) {
   const id = useId();
   const river = visual.flow === "negative" ? "#C28C70" : visual.flow === "positive" ? "#5CAFAF" : "#9CB5C1";
   const forest = filledLandscapeSlots(visual.savingShare);
@@ -70,13 +72,22 @@ export default function FinancialLandscapeScene({ visual }: SceneProps) {
     <svg viewBox="0 0 1000 520" aria-hidden="true" focusable="false" data-landscape-scene="true" className={styles.scene}>
       <defs>
         <linearGradient id={id + "-sky"} x1="0" y1="0" x2="0" y2="1"><stop stopColor="#DDEEF3" /><stop offset=".7" stopColor="#EEF1E5" /><stop offset="1" stopColor="#F5F0DE" /></linearGradient>
-        <radialGradient id={id + "-sun"}><stop stopColor="#FFF8D9" /><stop offset="1" stopColor="#F8D495" /></radialGradient>
+        <radialGradient id={id + "-sun"}><stop stopColor="#FFFBE5" /><stop offset=".68" stopColor="#FBE2A7" /><stop offset="1" stopColor="#F5C77B" /></radialGradient>
+        <radialGradient id={id + "-halo"}><stop stopColor="#FDE4A4" stopOpacity=".55" /><stop offset="1" stopColor="#FDE4A4" stopOpacity="0" /></radialGradient>
+        <linearGradient id={id + "-river"} x1="0" y1="0" x2="1" y2="1"><stop stopColor={river} /><stop offset=".52" stopColor={river} /><stop offset="1" stopColor={visual.flow === "negative" ? "#A96953" : visual.flow === "positive" ? "#368B9E" : "#7897AA"} /></linearGradient>
         <linearGradient id={id + "-land"} x1="0" y1="0" x2="1" y2="1"><stop stopColor="#F1E5B5" /><stop offset=".6" stopColor="#C2D8A9" /><stop offset="1" stopColor="#8FBDA7" /></linearGradient>
         <linearGradient id={id + "-edge"} x1="0" y1="0" x2="0" y2="1"><stop stopColor="#82AE91" /><stop offset="1" stopColor="#426E70" /></linearGradient>
         <linearGradient id={id + "-water"} x1="0" y1="0" x2="1" y2="1"><stop stopColor="#B9E3DF" /><stop offset="1" stopColor="#5FAEBA" /></linearGradient>
       </defs>
       <rect width="1000" height="520" rx="26" fill={`url(#${id}-sky)`} />
-      <g opacity=".8"><circle cx="719" cy="77" r="46" fill={`url(#${id}-sun)`} /><path d="M280 141 390 67 475 122 570 55 705 133 790 86 879 155" fill="#C9DCE0" opacity=".7" /><path d="M160 104h115m480 8h92" stroke="#F8FCFA" strokeWidth="9" strokeLinecap="round" opacity=".55" /></g>
+      <circle cx="719" cy="77" r="79" fill={`url(#${id}-halo)`} className={styles.sunHalo} />
+      <circle cx="719" cy="77" r="46" fill={`url(#${id}-sun)`} opacity=".95" />
+      <path d="M280 141 390 67 475 122 570 55 705 133 790 86 879 155" fill="#C9DCE0" opacity=".7" />
+      <g className={styles.cloudDrift} fill="#F9FCF9" opacity=".67">
+        <path d="M184 98c0-8 8-14 18-13 6-10 22-11 30-2 11-4 24 2 25 10 11-1 19 4 19 10H184Z" />
+        <path d="M755 130c3-10 14-14 25-12 8-9 26-8 33 2 12-3 24 2 26 10Z" />
+      </g>
+      <g className={styles.cloudDriftBack} fill="#F6FBF9" opacity=".48"><path d="M311 69c5-6 15-9 24-7 11-10 29-8 35 3 11-2 20 2 22 7h-81Z" /></g>
       <ellipse cx="500" cy="439" rx="344" ry="46" fill="#597C76" opacity=".12" />
       <ellipse cx="500" cy="439" rx="276" ry="31" fill="#597C76" opacity=".12" />
       <path d="M190 267 500 441 810 267 810 293 500 470 190 293Z" fill={`url(#${id}-edge)`} />
@@ -88,11 +99,12 @@ export default function FinancialLandscapeScene({ visual }: SceneProps) {
       <Peak x={425} y={197} scale={.73} />
       <Peak x={574} y={202} scale={.79} />
       <Peak x={501} y={197} scale={.94} />
-      <path d="M502 249C461 229 409 226 373 241C340 254 387 274 439 283C496 293 456 312 461 337C466 366 532 360 504 425L544 417C578 365 518 344 501 330C484 316 538 295 487 271L514 250Z" fill={river} stroke="#E8F3DE" strokeWidth="3.5" />
+      <path d="M502 249C461 229 409 226 373 241C340 254 387 274 439 283C496 293 456 312 461 337C466 366 532 360 504 425L544 417C578 365 518 344 501 330C484 316 538 295 487 271L514 250Z" fill={`url(#${id}-river)`} stroke="#E8F3DE" strokeWidth="3.5" />
       <path d="M420 272C457 281 486 289 478 310C464 342 533 350 527 382L519 406" fill="none" stroke="#F8FCF1" strokeWidth="2.6" strokeLinecap="round" strokeDasharray="9 14" opacity=".8" className={visual.flow === "neutral" ? undefined : styles.riverGlint} />
       <ellipse cx="332" cy="239" rx="80" ry="35" fill="#7BAEA3" stroke="#ECEDCC" strokeWidth="4" />
       <ellipse cx="332" cy="237" rx="72" ry="29" fill={`url(#${id}-water)`} />
       <path d="M287 230q22-12 47-11m8 32q16-1 31-7" fill="none" stroke="#EBFAF4" strokeWidth="3" opacity=".85" strokeLinecap="round" />
+      <g fill="none" stroke="#F1FCF4" strokeWidth="1.5"><ellipse cx="332" cy="237" rx="26" ry="10" className={styles.waterRipple} /><ellipse cx="332" cy="237" rx="26" ry="10" className={styles.waterRippleDelayed} /></g>
       {/* Lake gauge: height is a share of total assets, not an emergency target. */}
       <g transform="translate(389 218)">
         <rect width="14" height="47" fill="#E8F2EC" stroke="#6F9A9A" strokeWidth="1.2" rx="3" />
@@ -100,7 +112,7 @@ export default function FinancialLandscapeScene({ visual }: SceneProps) {
         <path d="M15 2h4m-4 21h4m-4 22h4" stroke="#6F9A9A" strokeWidth="1.3" />
       </g>
       <path d="M267 312 343 273 439 321 361 401Z" fill="#C0D6A5" stroke="#E5E9B6" strokeWidth="2" />
-      {trees.map(([x,y,scale], i) => <Pine key={i} x={x} y={y} scale={scale} filled={forest === null ? null : i < forest} />)}
+      {trees.map(([x,y,scale], i) => <Pine key={i} x={x} y={y} scale={scale} filled={forest === null ? null : i < forest} index={i} />)}
       <path d="M596 260 656 224 756 273 691 309Z" fill="#C8D1A1" stroke="#E7E6B9" strokeWidth="3" />
       <path d="M607 260 691 300M637 240 721 280" stroke="#EEF0D1" strokeWidth="3" />
       {tiles.map(([x,y], i) => <InvestmentTile key={i} x={x} y={y} filled={garden === null ? null : i < garden} />)}
@@ -109,11 +121,14 @@ export default function FinancialLandscapeScene({ visual }: SceneProps) {
       {[0,1,2,3].map(i => <path key={i} d={`M${277+i*7} ${355+i*3.5}v10`} stroke="#FAE2BA" strokeWidth="2.5" />)}
       <path d="M643 354 720 314 785 346 717 385Z" fill="#E7D5AA" stroke="#F1E8C8" strokeWidth="3" />
       <House x={718} y={347} />
-      {visual.budgetWarning && <g><circle cx="763" cy="313" r="14" fill="#FBE1C3" /><circle cx="763" cy="313" r="9" fill="#AE5748" /><path d="M763 308v6m0 3v1" stroke="#FFF" strokeWidth="2" strokeLinecap="round" /></g>}
+      {visual.budgetWarning && <g data-landscape-budget-alert="true"><circle cx="763" cy="313" r="19" fill="#F7B98F" className={styles.budgetPulse} /><circle cx="763" cy="313" r="14" fill="#FBE1C3" /><circle cx="763" cy="313" r="9" fill="#AE5748" /><path d="M763 308v6m0 3v1" stroke="#FFF" strokeWidth="2" strokeLinecap="round" /></g>}
       <path d="M634 186 672 166 710 185 673 207Z" fill="#D1DCAC" stroke="#F0E9C9" strokeWidth="2" />
       <path d="M673 179v-61" stroke="#607C7D" strokeWidth="3" strokeLinecap="round" />
-      <path d="M675 119 705 128 675 144Z" fill="#E4B270" />
+      <g className={styles.flagWave}><path d="M675 119 705 128 675 144Z" fill="#E4B270" /><path d="M675 119 695 129 675 134Z" fill="#F5D295" /></g>
       {visual.goalProgress !== null && <g data-landscape-goal-fill="true"><rect x="651" y="188" width="44" height="5" rx="2.5" fill="#EFF2DB" stroke="#A1B39C" strokeWidth=".7" /><rect x="651" y="188" width={44 * visual.goalProgress} height="5" rx="2.5" fill="#548F76" /></g>}
+      <g data-landscape-selection="true" fill="none" pointerEvents="none">
+        {FINANCIAL_WORLD_ZONES.filter((zone) => zone.id === selected).map(({ id, anchor }) => <g key={id}><circle cx={anchor.point[0]} cy={anchor.point[1]} r="12" stroke="#FEFFF7" strokeWidth="3" opacity=".9" /><circle cx={anchor.point[0]} cy={anchor.point[1]} r="12" stroke="#397C91" strokeWidth="1.6" strokeDasharray="4 3" /></g>)}
+      </g>
       <g className={styles.leaders} fill="none" stroke="#557B83" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" opacity=".75">
         {FINANCIAL_WORLD_ZONES.map(({ id, anchor }) => {
           const [x,y] = anchor.point;
