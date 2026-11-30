@@ -1,0 +1,123 @@
+/* Local to the landscape; never changes the app's scroll owner. */
+.frame {
+  container-type: inline-size;
+  min-width: 0;
+}
+.stage {
+  position: relative;
+  width: min(100%, 1060px);
+  margin-inline: auto;
+}
+.scene {
+  display: block;
+  width: 100%;
+  height: auto;
+  pointer-events: none;
+}
+.leaders { display: none; }
+.labels {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+.label {
+  min-width: 0;
+  min-height: 44px;
+  text-align: left;
+  padding: 7px 9px;
+  border: 1px solid var(--finance-border);
+  border-radius: 12px;
+  background: var(--finance-surface);
+  color: var(--finance-text);
+  overflow-wrap: anywhere;
+}
+.label[aria-pressed="true"] {
+  border-color: var(--finance-primary);
+  box-shadow: 0 0 0 1px var(--finance-primary);
+}
+.label:focus-visible {
+  outline: 2px solid var(--finance-primary);
+  outline-offset: 3px;
+}
+.labelName {
+  display: block;
+  font-size: 11px;
+  line-height: 1.3;
+  font-weight: 700;
+  color: var(--finance-text-secondary);
+}
+.labelValue {
+  display: block;
+  margin-top: 3px;
+  font-size: 14px;
+  line-height: 1.2;
+  font-weight: 850;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.025em;
+}
+.labelSub {
+  display: block;
+  font-size: 10px;
+  line-height: 1.35;
+  margin-top: 3px;
+  color: var(--finance-text-secondary);
+}
+.share {
+  font-size: 10px;
+  font-weight: 650;
+  color: var(--finance-text-secondary);
+  display: block;
+  margin-top: 3px;
+}
+.goalTrack {
+  height: 4px;
+  border-radius: 4px;
+  background: var(--finance-border);
+  margin-top: 5px;
+  overflow: hidden;
+}
+.goalFill { display: block; height: 100%; background: #4C9879; border-radius: inherit; }
+@container (max-width: 340px) {
+  .labels { grid-template-columns: minmax(0, 1fr); }
+}
+@container (min-width: 880px) {
+  .labels {
+    position: absolute;
+    inset: 0;
+    display: block;
+    margin: 0;
+    pointer-events: none;
+  }
+  .leaders { display: inline; }
+  .label {
+    position: absolute;
+    left: var(--zone-x);
+    top: var(--zone-y);
+    transform: translate(-50%, -50%);
+    width: 19%;
+    min-height: 44px;
+    pointer-events: auto;
+    background: color-mix(in srgb, var(--finance-surface) 92%, transparent);
+    border-color: transparent;
+    box-shadow: 0 3px 12px #31586615;
+    padding: 7px 10px;
+    text-align: center;
+  }
+  .label[data-financial-world-zone="overview"] { width: 29%; }
+  .label[data-financial-world-zone="cashflow"] { width: 31%; }
+  .labelValue { font-size: clamp(13px, 1.55cqi, 17px); }
+  .label[data-financial-world-zone="overview"] .labelValue { font-size: clamp(18px, 2.5cqi, 26px); }
+  .label[data-financial-world-zone="cashflow"] .labelValue { font-size: clamp(15px, 1.8cqi, 20px); }
+}
+@media (hover: hover) and (pointer: fine) {
+  .label:hover { border-color: var(--finance-primary); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .riverGlint { animation: landscape-flow 1.8s ease-in-out 2; }
+}
+@keyframes landscape-flow { to { stroke-dashoffset: -46; } }
+@media (forced-colors: active) {
+  .label[aria-pressed="true"] { outline: 2px solid Highlight; }
+  .label:focus-visible { outline: 2px solid Highlight; }
+}

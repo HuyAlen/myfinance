@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { FinancialLandscapeView } from "./FinancialWorldPage";
 import FinancialLandscapeScene from "./FinancialLandscapeScene";
+import { getLandscapeVisual } from "./financialLandscapeVisual";
 import { buildFinancialLandscape, type LandscapeInput } from "./financialLandscapeModel";
 import { FINANCIAL_WORLD_ZONES } from "./financialWorldZones";
 import { MOBILE_MORE_ROUTES, isMobileMorePath } from "../layout/mobileNavigation";
@@ -77,7 +78,7 @@ describe("Financial Landscape 3D overview", () => {
   });
 
   it("keeps the scene decorative and native controls accessible", () => {
-    const html = renderToStaticMarkup(createElement(FinancialLandscapeScene, { flow: "neutral", budgetWarning: false }));
+    const html = renderToStaticMarkup(createElement(FinancialLandscapeScene, { visual: getLandscapeVisual(null, false) }));
     expect(html).toContain('viewBox="0 0 1000 520"');
     expect(html).toContain('aria-hidden="true"');
     expect(html).not.toMatch(/<a\s|<script|<foreignObject|<image/);
@@ -85,6 +86,8 @@ describe("Financial Landscape 3D overview", () => {
     expect(page).toContain("aria-pressed={selected === zone.id}");
     expect(page).toContain("focus-visible:outline-2");
     expect(page).toContain("min-h-11");
+    expect(page).toContain("styles.label");
+    expect(page).not.toContain("zone.marker");
     expect(page).toContain("prefetch={false}");
   });
 

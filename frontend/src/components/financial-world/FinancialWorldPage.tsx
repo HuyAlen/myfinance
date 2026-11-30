@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import { ArrowRight, Eye, EyeOff, Map as MapIcon, RotateCcw } from "lucide-react";
 import { useAuth } from "@/src/components/auth/AuthProvider";
@@ -11,19 +11,21 @@ import { formatVND } from "@/src/services/finance/financeCalculations";
 import { loadFinancialLandscape } from "./loadFinancialLandscape";
 import type { FinancialLandscape } from "./financialLandscapeModel";
 import FinancialLandscapeScene from "./FinancialLandscapeScene";
+import { formatAssetShare, getLandscapeVisual } from "./financialLandscapeVisual";
+import styles from "./FinancialLandscape.module.css";
 import { DEFAULT_FINANCIAL_WORLD_ZONE, FINANCIAL_WORLD_ZONES, getFinancialWorldZone, type FinancialWorldZoneId } from "./financialWorldZones";
 
 type LoadState = { kind: "loading" | "error" } | { kind: "ready"; data: FinancialLandscape };
 
-type Metric = { value: string; sub: string; warning?: boolean };
+type Metric = { value: string; sub: string; short?: string; warning?: boolean };
 
 function getMetrics(data: FinancialLandscape, id: FinancialWorldZoneId): Metric {
   const { balance, flow, goals, budgets } = data;
   switch (id) {
     case "overview": return { value: formatVND(balance.netWorth), sub: "Tổng tài sản " + formatVND(balance.totalAssets), warning: balance.netWorth < 0 };
-    case "wallets": return { value: formatVND(balance.liquidAssets), sub: "Ví, ngân hàng, ví điện tử" };
+    case "wallets": return { value: formatVND(balance.liquidAssets), sub: "Ví, ngân hàng, ví điện tử", short: "Tiền khả dụng" };
     case "savings": return { value: formatVND(balance.savings), sub: "Quỹ dự phòng " + formatVND(data.emergencyFund) };
-    case "investments": return { value: formatVND(balance.investments + balance.forex), sub: data.forexFallbackCount > 0 ? "Forex: có tài khoản tạm tính theo vốn nạp ròng" : "Bao gồm Forex" };
+    case "investments": return { value: formatVND(balance.investments + balance.forex), sub: data.forexFallbackCount > 0 ? "Forex: có tài khoản tạm tính theo vốn nạp ròng" : "Bao gồm Forex", short: data.forexFallbackCount > 0 ? "Forex · có giá trị ước tính" : "Bao gồm Forex" };
     case "cashflow": return { value: formatVND(flow.operatingNetCashFlow), sub: "Thu " + formatVND(flow.income) + " · Chi " + formatVND(flow.realExpense), warning: flow.operatingNetCashFlow < 0 };
     case "budgets": return budgets === null
       ? { value: "Chọn kỳ tháng", sub: "Hạn mức tính theo tháng" }
@@ -50,7 +52,8 @@ export function FinancialLandscapeView({ state, period, hidden, selected, onSele
 }) {
   const data = state.kind === "ready" ? state.data : null;
   const active = getFinancialWorldZone(selected);
-  const flow = !data || hidden || data.flow.operatingNetCashFlow === 0 ? "neutral" : data.flow.operatingNetCashFlow > 0 ? "positive" : "negative";
+  const visual = getLandscapeVisual(data, hidden);
+  const shares = { wallets: visual.liquidShare, savings: visual.savingShare, investments: visual.investmentShare };
   const visibleMetric = (id: FinancialWorldZoneId): Metric => {
     if (hidden) return { value: "••••••", sub: "Đã ẩn số liệu" };
     if (!data) return { value: "—", sub: state.kind === "error" ? "Chưa tải được" : "Đang tải dữ liệu" };
@@ -59,55 +62,49 @@ export function FinancialLandscapeView({ state, period, hidden, selected, onSele
   const activeMetric = visibleMetric(active.id);
 
   return (
-    <div data-financial-world="true" data-financial-landscape="true" className="min-w-0 space-y-4 pb-24 md:pb-0">
-      <header className="flex flex-wrap items-start justify-between gap-3 rounded-3xl border border-[var(--finance-border)] bg-[var(--finance-surface)] p-4 sm:p-5">
-        <div className="flex min-w-0 items-start gap-3">
-          <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-[var(--finance-surface-muted)] text-[var(--finance-primary)]"><MapIcon size={22} aria-hidden="true" /></span>
-          <div className="min-w-0">
-            <p className="text-xs font-bold text-[var(--finance-primary)]">TOÀN CẢNH · 3D</p>
-            <h1 className="mt-1 text-xl font-black text-[var(--finance-text)] sm:text-2xl">Bức tranh tài chính</h1>
-            <p className="mt-1 text-xs leading-5 text-[var(--finance-text-secondary)]">Nhìn một bức tranh, hiểu toàn bộ tài chính của bạn.</p>
-          </div>
+    <div data-financial-world="true" data-financial-landscape="true" data-landscape-version="p2" className="min-w-0 space-y-3 pb-24 md:pb-0">
+      <header className="flex flex-wrap items-center justify-between gap-2 px-1">
+        <div className="min-w-0">
+          <h1 className="flex items-center gap-2 text-lg font-black text-[var(--finance-text)]"><MapIcon size={18} aria-hidden="true" className="text-[var(--finance-primary)]" /> Bức tranh tài chính</h1>
+          <p className="mt-1 text-xs text-[var(--finance-text-secondary)]">Tài sản hiện tại · Dòng tiền {period}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" onClick={onToggle} aria-pressed={hidden} aria-label={hidden ? "Hiện số liệu" : "Ẩn số liệu"} className={buttonClass + " inline-flex items-center gap-2"}>{hidden ? <Eye size={16} /> : <EyeOff size={16} />}{hidden ? "Hiện số liệu" : "Ẩn số liệu"}</button>
+          <button type="button" onClick={onToggle} aria-pressed={hidden} aria-label={hidden ? "Hiện số liệu" : "Ẩn số liệu"} className={buttonClass + " inline-flex items-center gap-2"}>{hidden ? <Eye size={16} aria-hidden="true" /> : <EyeOff size={16} aria-hidden="true" />}{hidden ? "Hiện số liệu" : "Ẩn số liệu"}</button>
           <button type="button" onClick={onRefresh} disabled={state.kind === "loading"} className={buttonClass + " inline-flex items-center gap-2 disabled:opacity-50"}><RotateCcw size={15} aria-hidden="true" /> Làm mới</button>
-        </div>
-        <div className="flex w-full flex-wrap gap-x-4 gap-y-1 border-t border-[var(--finance-border)] pt-3 text-xs text-[var(--finance-text-secondary)]">
-          <span><strong className="text-[var(--finance-text)]">Dòng tiền:</strong> {period}</span>
-          <span><strong className="text-[var(--finance-text)]">Tài sản, nợ, mục tiêu:</strong> hiện tại</span>
         </div>
       </header>
       {state.kind !== "ready" && <p role="status" className="rounded-xl border border-[var(--finance-border)] bg-[var(--finance-surface)] p-3 text-sm text-[var(--finance-text-secondary)]">{state.kind === "error" ? "Chưa tải được bức tranh tài chính. Kiểm tra kết nối và chọn Làm mới." : "Đang tải dữ liệu tài chính…"}</p>}
-      <section aria-label="Bức tranh tài chính 3D" aria-busy={state.kind === "loading"} className="relative min-w-0 rounded-3xl border border-[var(--finance-border)] bg-[var(--finance-surface-soft)] p-2 sm:p-3">
-        <div className="relative min-w-0">
-          <FinancialLandscapeScene flow={flow} budgetWarning={Boolean(!hidden && data?.budgets && data.budgets.over > 0)} />
-          <div role="group" aria-label="Chỉ số tài chính" className="mt-2 grid min-w-0 grid-cols-2 gap-2 xl:absolute xl:inset-4 xl:mt-0 xl:grid-cols-3 xl:grid-rows-3 xl:items-center xl:gap-3 xl:pointer-events-none">
+      <section aria-label="Bức tranh tài chính 3D" aria-busy={state.kind === "loading"} className={styles.frame + " rounded-3xl border border-[var(--finance-border)] bg-[var(--finance-surface-soft)] p-2 sm:p-3"}>
+        <div className={styles.stage} data-landscape-stage="true">
+          <FinancialLandscapeScene visual={visual} />
+          <div role="group" aria-label="Chỉ số tài chính" className={styles.labels}>
             {FINANCIAL_WORLD_ZONES.map((zone) => {
               const metric = visibleMetric(zone.id);
+              const share = zone.id === "wallets" || zone.id === "savings" || zone.id === "investments" ? formatAssetShare(shares[zone.id]) : null;
               return (
                 <button key={zone.id} type="button" data-financial-world-zone={zone.id} aria-pressed={selected === zone.id} onClick={() => onSelect(zone.id)}
-                  className={zone.position + " min-h-11 min-w-0 rounded-2xl border px-2.5 py-3 text-left shadow-sm xl:pointer-events-auto xl:shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--finance-primary)] sm:px-3 " + (selected === zone.id ? "border-[var(--finance-primary)] ring-1 ring-inset ring-[var(--finance-primary)] bg-[var(--finance-surface)]" : "border-[var(--finance-border)] bg-[var(--finance-surface)]")}>
-                  <span className="flex items-center gap-1.5 text-[11px] font-bold text-[var(--finance-text-secondary)] sm:text-xs"><span className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-[var(--finance-surface-muted)] text-[var(--finance-primary)]">{zone.marker}</span>{zone.label}</span>
-                  <strong className={"mt-1 block break-words text-sm font-black tabular-nums leading-snug sm:text-lg " + (metric.warning ? "text-rose-600 dark:text-rose-400" : "text-[var(--finance-text)]")}>{metric.value}</strong>
-                  <span className="mt-1 block break-words text-[10px] leading-4 text-[var(--finance-text-secondary)] sm:text-xs">{metric.sub}</span>
+                  style={{ "--zone-x": zone.anchor.x / 10 + "%", "--zone-y": zone.anchor.y / 5.2 + "%" } as CSSProperties}
+                  className={styles.label}>
+                  <span className={styles.labelName}>{zone.label}</span>
+                  <strong className={styles.labelValue + (metric.warning ? " text-rose-600 dark:text-rose-400" : "")}>{metric.value}</strong>
+                  <span className={styles.labelSub}>{metric.short ?? metric.sub}</span>
+                  {share !== null && <span data-landscape-share={zone.id} className={styles.share}>{share} tổng tài sản</span>}
+                  {zone.id === "goals" && visual.goalProgress !== null && <span aria-hidden="true" className={styles.goalTrack}><span className={styles.goalFill} style={{ width: visual.goalProgress * 100 + "%" }} /></span>}
                 </button>
               );
             })}
           </div>
         </div>
-        <p className="px-2 pb-1 pt-3 text-[11px] leading-5 text-[var(--finance-text-secondary)]">Dòng sông đổi màu theo dòng tiền ròng (xanh: dương, cam: âm, trung tính: bằng 0 hoặc chưa có số liệu). Đèn cảnh báo hiện khi có ngân sách vượt mức. Kích thước phong cảnh chỉ mang tính minh họa.</p>
+        <p className="px-2 pt-2 text-center text-[11px] leading-5 text-[var(--finance-text-secondary)]">Mực thước hồ, 10 vị trí cây và 10 ô đầu tư biểu diễn tỷ trọng trên tổng tài sản (cây/ô làm tròn theo từng 10%). Sông xanh: dòng tiền dương; cam: âm; trung tính: bằng 0 hoặc chưa có dữ liệu. Đèn: ngân sách vượt mức. Núi và địa hình chỉ minh họa.</p>
       </section>
-      <section aria-label="Chi tiết vùng đang chọn" className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-[var(--finance-border)] bg-[var(--finance-surface)] p-4 sm:p-5">
+      <section aria-label="Chi tiết vùng đang chọn" className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--finance-border)] bg-[var(--finance-surface)] px-3 py-2 sm:px-4">
         <div aria-live="polite" className="min-w-0 flex-1">
-          <p className="text-xs font-bold text-[var(--finance-text-secondary)]">Khu vực {active.marker} · {active.label}</p>
-          <h2 className="mt-1 break-words text-lg font-black text-[var(--finance-text)]">{activeMetric.value}</h2>
-          <p className="mt-1 text-xs leading-5 text-[var(--finance-text-secondary)]">{active.description}</p>
+          <p className="text-xs font-bold text-[var(--finance-text)]">{active.label} <span className="font-normal text-[var(--finance-text-secondary)]">· {activeMetric.value}</span></p>
+          <p className="mt-1 text-[11px] leading-4 text-[var(--finance-text-secondary)]">{activeMetric.sub} · {active.description}</p>
         </div>
-        <Link data-financial-world-open={active.id} href={active.href} prefetch={false} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#2563EB] px-4 py-2 text-sm font-bold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--finance-primary)]">Mở khu vực <ArrowRight size={16} aria-hidden="true" /></Link>
+        <Link data-financial-world-open={active.id} href={active.href} prefetch={false} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[var(--finance-border)] px-3 py-2 text-xs font-bold text-[var(--finance-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--finance-primary)]">Xem chi tiết <ArrowRight size={15} aria-hidden="true" /></Link>
       </section>
-      <nav aria-label="Các chức năng tài chính" className="flex flex-wrap gap-2">
-        {FINANCIAL_WORLD_ZONES.map((zone) => <Link key={zone.id} data-financial-world-list-link={zone.id} href={zone.href} prefetch={false} className={buttonClass}>{zone.label}</Link>)}
+      <nav aria-label="Các chức năng tài chính" className="flex flex-wrap items-center justify-end gap-2">
         <Link href="/recurring" prefetch={false} className={buttonClass}>Định kỳ</Link>
         <Link href="/reports" prefetch={false} className={buttonClass}>Báo cáo</Link>
       </nav>
@@ -146,12 +143,12 @@ function LandscapeLoad({ userId, ownerId, start, end, budgetMonth, period, hidde
 
 export default function FinancialWorldPage() {
   const { user } = useAuth();
-  const { financeOwnerUserId, activeWorkspace, loading, error } = useHousehold();
+  const { financeOwnerUserId, activeWorkspace, loading, error, refresh } = useHousehold();
   const { dateRange, filterMode, selectedMonth, filterLabel } = useDateFilter();
   const [hidden, setHidden] = useState(false);
   const toggle = () => setHidden((value) => !value);
   if (loading || error || !user?.id || !financeOwnerUserId) {
-    return <FinancialLandscapeView state={{ kind: error ? "error" : "loading" }} period={filterLabel} hidden={hidden} selected="overview" onSelect={() => {}} onToggle={toggle} onRefresh={() => {}} />;
+    return <FinancialLandscapeView state={{ kind: error ? "error" : "loading" }} period={filterLabel} hidden={hidden} selected="overview" onSelect={() => {}} onToggle={toggle} onRefresh={() => { void refresh(); }} />;
   }
   // Remount on scope or period changes so a previous household or date range
   // can never be painted with the new scope's labels, even for one render.
