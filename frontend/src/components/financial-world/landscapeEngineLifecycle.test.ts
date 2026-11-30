@@ -133,3 +133,19 @@ describe("P10.2 transport control on the existing engine",()=>{
     e.dispose();e.setTransportEnabled(true);expect(h.render).toHaveBeenCalledTimes(before+1);expect(frames.size).toBe(0);
   });
 });
+
+describe("P10.3 wildlife control on the existing engine",()=>{
+  it("repaints once per changed wildlife preference without remounting or adding a frame",()=>{
+    const e=mount(),canvas=host.nodes[0],baseline=h.render.mock.calls.length;
+    e.setWildlifeEnabled(false);expect(h.render).toHaveBeenCalledTimes(baseline+1);
+    e.setWildlifeEnabled(false);expect(h.render).toHaveBeenCalledTimes(baseline+1);
+    e.setWildlifeEnabled(true);expect(h.render).toHaveBeenCalledTimes(baseline+2);
+    expect(host.nodes[0]).toBe(canvas);expect(frames.size).toBe(0);
+  });
+  it("does not submit wildlife visibility changes in hidden tabs or after disposal",()=>{
+    const e=mount();visibility("hidden");const before=h.render.mock.calls.length;
+    e.setWildlifeEnabled(false);expect(h.render).toHaveBeenCalledTimes(before);
+    visibility("visible");expect(h.render).toHaveBeenCalledTimes(before+1);
+    e.dispose();e.setWildlifeEnabled(true);expect(h.render).toHaveBeenCalledTimes(before+1);expect(frames.size).toBe(0);
+  });
+});
