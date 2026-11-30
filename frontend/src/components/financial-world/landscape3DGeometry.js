@@ -267,6 +267,8 @@ export function makeLandscapeDiorama({ compact = false } = {}) {
   // Sky illumination remains independent of financial status.
   const selectedMarker=ring(mats.marker,0,0,0,.27);
   selectedMarker.rotation.x=-Math.PI/2;
+  const haloMat=new THREE.MeshBasicMaterial({color:"#a4f2ff",transparent:true,opacity:.5,depthWrite:false});ownedMaterials.add(haloMat);
+  const markerHalo=ring(haloMat,0,0,0,.36);
   scene.add(new THREE.HemisphereLight("#d9edff","#6f7860",1.35));
   const key=new THREE.DirectionalLight("#ffe4ae",3.1);
   key.position.set(6.8,10,3.2);key.castShadow=true;
@@ -291,6 +293,7 @@ export function makeLandscapeDiorama({ compact = false } = {}) {
     waterfallFoam.forEach(mesh=>{mesh.visible=flow!=="neutral";});
     const point=REGION_POINTS[selected]??REGION_POINTS.overview;
     selectedMarker.position.set(point[0],point[1]+.08,point[2]);
+    markerHalo.position.copy(selectedMarker.position);
   };
   const animate=(seconds,ambient)=>{
     glints.forEach(mesh=>{
@@ -304,6 +307,9 @@ export function makeLandscapeDiorama({ compact = false } = {}) {
     });
     clouds.forEach(({group,x,phase})=>{group.position.x=x+(ambient?Math.sin(seconds*.12+phase)*.44:0);});
     const wave=ambient?Math.sin(seconds*1.8):0;
+    const markerSize=.36+(ambient?(wave+1)*.075:0);
+    markerHalo.scale.set(markerSize,markerSize,1);
+    haloMat.opacity=ambient?.32+(wave+1)*.14:.48;
     rippleA.scale.set(.68+wave*.10,(.68+wave*.10)*.68,1);
     rippleB.scale.set(.96+wave*.065,(.96+wave*.065)*.68,1);
     trees.forEach(({group},i)=>{group.rotation.z=ambient?Math.sin(seconds*1.1+i)*.018:0;});

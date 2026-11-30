@@ -16,7 +16,8 @@ import styles from "./FinancialLandscape.module.css";
 import { useLandscapeMotion } from "./useLandscapeMotion";
 import { getLandscapeTilt } from "./landscapeMotion";
 import FinancialLandscapeWebGL, { type CameraCommand, type WebGLStatus } from "./FinancialLandscapeWebGL";
-import type { CameraAction } from "./landscape3DCamera";
+import type { CameraCommandAction } from "./landscape3DCamera";
+import { LANDSCAPE_TOUR_ZONES, LANDSCAPE_TOUR_DWELL_MS, canRunLandscapeTour, nextLandscapeTourStep } from "./landscapeTour";
 import { DEFAULT_FINANCIAL_WORLD_ZONE, FINANCIAL_WORLD_ZONES, getFinancialWorldZone, type FinancialWorldZoneId } from "./financialWorldZones";
 
 type LoadState = { kind: "loading" | "error" } | { kind: "ready"; data: FinancialLandscape };
@@ -47,7 +48,7 @@ const regionIcons = { overview: Layers, wallets: Wallet, savings: PiggyBank, inv
 
 const buttonClass = "min-h-11 rounded-xl border border-[var(--finance-border)] bg-[var(--finance-surface)] px-3 py-2 text-xs font-bold text-[var(--finance-text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--finance-primary)]";
 
-export function FinancialLandscapeView({ state, period, hidden, selected, onSelect, onToggle, onRefresh, motionEnabled, onToggleMotion }: {
+export function FinancialLandscapeView({ state, period, hidden, selected, onSelect: selectZone, onToggle, onRefresh, motionEnabled, onToggleMotion }: {
   state: LoadState;
   period: string;
   hidden: boolean;
@@ -65,7 +66,40 @@ export function FinancialLandscapeView({ state, period, hidden, selected, onSele
   const [webglStatus, setWebglStatus] = useState<WebGLStatus>("loading");
   const [cameraCommand, setCameraCommand] = useState<CameraCommand>({ action: "reset", sequence: 0 });
   const active3D = prefer3D && webglStatus === "ready";
-  const sendCamera = (action: CameraAction) => setCameraCommand((previous) => ({ action, sequence: previous.sequence + 1 }));
+  const [tourStep, setTourStep] = useState<number | null>(null);
+  const tourAllowed = canRunLandscapeTour({ active3D, running, ready: state.kind === "ready" });
+  const stopTour = () => setTourStep(null);
+  const sendCamera = (action: CameraCommandAction, zone?: FinancialWorldZoneId) => {
+    stopTour();
+    if (action === "reset") selectZone("overview");
+    setCameraCommand((previous) => ({ action, zone, sequence: previous.sequence + 1 }));
+  };
+  const onSelect = (id: FinancialWorldZoneId) => {
+    selectZone(id);
+    stopTour();
+    if (active3D) sendCamera("focus", id);
+  };
+  const toggleTour = () => {
+    if (tourStep !== null) { stopTour(); return; }
+    if (!tourAllowed) return;
+    setTourStep(0);
+    selectZone(LANDSCAPE_TOUR_ZONES[0]);
+    setCameraCommand(previous => ({ action: "focus", zone: LANDSCAPE_TOUR_ZONES[0], sequence: previous.sequence + 1 }));
+  };
+  // One cancellable timer per step, only while visible and motion is allowed.
+  // Tour is explicitly started by the user and never loops automatically.
+  useEffect(() => {
+    if (tourStep === null || !tourAllowed) return;
+    const timeout = window.setTimeout(() => {
+      if (document.visibilityState !== "visible" || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      const next = nextLandscapeTourStep(tourStep);
+      setTourStep(next);
+      const zone = next === null ? "overview" : LANDSCAPE_TOUR_ZONES[next];
+      selectZone(zone);
+      setCameraCommand(previous => ({ action: next === null ? "reset" : "focus", zone, sequence: previous.sequence + 1 }));
+    }, LANDSCAPE_TOUR_DWELL_MS);
+    return () => window.clearTimeout(timeout);
+  }, [tourStep, tourAllowed, selectZone]);
   const resetTilt = () => {
     stageRef.current?.style.removeProperty("--landscape-tilt-x");
     stageRef.current?.style.removeProperty("--landscape-tilt-y");
@@ -90,27 +124,29 @@ export function FinancialLandscapeView({ state, period, hidden, selected, onSele
   const activeMetric = visibleMetric(active.id);
 
   return (
-    <div data-financial-world="true" data-financial-landscape="true" data-landscape-version="p4" data-landscape-quality="p4.1" className="min-w-0 space-y-3 pb-24 md:pb-0">
-      <header className="flex flex-wrap items-center justify-between gap-2 px-1">
+    <div data-financial-world="true" data-financial-landscape="true" data-landscape-version="p4" data-landscape-quality="p4.1" data-landscape-interaction="p4.2" className={styles.viewport}>
+      <header className={styles.viewportHeader + " flex flex-wrap items-center justify-between gap-2 px-1"}>
         <div className="min-w-0">
           <h1 className="flex items-center gap-2 text-lg font-black text-[var(--finance-text)]"><MapIcon size={18} aria-hidden="true" className="text-[var(--finance-primary)]" /> Bức tranh tài chính</h1>
           <p className="mt-1 text-xs text-[var(--finance-text-secondary)]">Tài sản hiện tại · Dòng tiền {period}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" data-landscape-renderer-toggle="true" aria-pressed={active3D} onClick={() => { resetTilt(); if (prefer3D && webglStatus !== "failed") setPrefer3D(false); else { setWebglStatus("loading"); setPrefer3D(true); } }} className={buttonClass + " inline-flex items-center gap-2"}><Box size={15} aria-hidden="true" />{active3D ? "3D đang bật" : prefer3D && webglStatus === "loading" ? "Đang tải 3D…" : "Bật 3D"}</button>
+          <button type="button" data-landscape-renderer-toggle="true" aria-pressed={active3D} onClick={() => { resetTilt(); stopTour(); if (prefer3D && webglStatus !== "failed") setPrefer3D(false); else { setWebglStatus("loading"); setPrefer3D(true); } }} className={buttonClass + " inline-flex items-center gap-2"}><Box size={15} aria-hidden="true" />{active3D ? "3D đang bật" : prefer3D && webglStatus === "loading" ? "Đang tải 3D…" : "Bật 3D"}</button>
+          {active3D && <button type="button" data-landscape-tour="true" aria-pressed={tourStep !== null} disabled={!tourAllowed && tourStep === null} title={!tourAllowed && tourStep === null ? "Cần bật chuyển động và tải xong dữ liệu" : undefined} onClick={toggleTour} className={buttonClass + " inline-flex items-center gap-2 disabled:opacity-50"}>{tourStep === null ? <Play size={15} aria-hidden="true" /> : <Pause size={15} aria-hidden="true" />}{tourStep === null ? "Tham quan 3D" : "Dừng tham quan"}</button>}
           {active3D && <button type="button" data-landscape-reset-camera="true" onClick={() => sendCamera("reset")} className={buttonClass + " inline-flex items-center gap-2"}><RotateCcw size={15} aria-hidden="true" /> Góc nhìn gốc</button>}
-          <button type="button" aria-label="Chuyển động 3D" aria-pressed={motionEnabled} data-landscape-motion-toggle="true" onClick={() => { resetTilt(); onToggleMotion(); }} className={buttonClass + " inline-flex items-center gap-2"}>{motionEnabled ? <Pause size={15} aria-hidden="true" /> : <Play size={15} aria-hidden="true" />}{motionEnabled ? "Tắt chuyển động" : "Bật chuyển động"}</button>
+          <button type="button" aria-label="Chuyển động 3D" aria-pressed={motionEnabled} data-landscape-motion-toggle="true" onClick={() => { resetTilt(); stopTour(); onToggleMotion(); }} className={buttonClass + " inline-flex items-center gap-2"}>{motionEnabled ? <Pause size={15} aria-hidden="true" /> : <Play size={15} aria-hidden="true" />}{motionEnabled ? "Tắt chuyển động" : "Bật chuyển động"}</button>
           <button type="button" onClick={onToggle} aria-pressed={hidden} aria-label={hidden ? "Hiện số liệu" : "Ẩn số liệu"} className={buttonClass + " inline-flex items-center gap-2"}>{hidden ? <Eye size={16} aria-hidden="true" /> : <EyeOff size={16} aria-hidden="true" />}{hidden ? "Hiện số liệu" : "Ẩn số liệu"}</button>
-          <button type="button" onClick={onRefresh} disabled={state.kind === "loading"} className={buttonClass + " inline-flex items-center gap-2 disabled:opacity-50"}><RotateCcw size={15} aria-hidden="true" /> Làm mới</button>
+          <button type="button" onClick={() => { stopTour(); onRefresh(); }} disabled={state.kind === "loading"} className={buttonClass + " inline-flex items-center gap-2 disabled:opacity-50"}><RotateCcw size={15} aria-hidden="true" /> Làm mới</button>
         </div>
       </header>
       {state.kind !== "ready" && <p role="status" className="rounded-xl border border-[var(--finance-border)] bg-[var(--finance-surface)] p-3 text-sm text-[var(--finance-text-secondary)]">{state.kind === "error" ? "Chưa tải được bức tranh tài chính. Kiểm tra kết nối và chọn Làm mới." : "Đang tải dữ liệu tài chính…"}</p>}
       <section aria-label="Bức tranh tài chính 3D" aria-busy={state.kind === "loading"} className={styles.frame + " rounded-3xl border border-[var(--finance-border)] bg-[var(--finance-surface-soft)] p-2 sm:p-3"}>
+        <div className={styles.sceneSpace}>
         <div className={styles.stage} data-landscape-stage="true" data-landscape-renderer={active3D ? "webgl" : "svg"} data-landscape-motion={running && !active3D ? "running" : "paused"} ref={stageRef} onPointerMove={onPointerMove} onPointerLeave={resetTilt} onPointerCancel={resetTilt}>
           <div className={styles.depthPlane}>
           <div className={styles.artFrame}>
             <FinancialLandscapeScene visual={visual} selected={selected} />
-            {prefer3D && webglStatus !== "failed" && <FinancialLandscapeWebGL visual={visual} selected={selected} running={running} ready={active3D} command={cameraCommand} onStatus={setWebglStatus} onSelect={onSelect} />}
+            {prefer3D && webglStatus !== "failed" && <FinancialLandscapeWebGL visual={visual} selected={selected} running={running} ready={active3D} command={cameraCommand} onStatus={setWebglStatus} onSelect={onSelect} onInteract={stopTour} />}
           </div>
           <div role="group" aria-label="Chỉ số tài chính" className={styles.labels}>
             {FINANCIAL_WORLD_ZONES.map((zone) => {
@@ -139,20 +175,29 @@ export function FinancialLandscapeView({ state, period, hidden, selected, onSele
           <span className={styles.cameraHint}>Kéo để xoay · Ctrl + cuộn để zoom</span>
         </div>}
         </div>
+        </div>
         {prefer3D && webglStatus === "failed" && <p role="status" className="mt-2 text-center text-xs text-[var(--finance-text-secondary)]">Thiết bị chưa hỗ trợ 3D hoặc GPU không khả dụng. Đang dùng bức tranh 2.5D; số liệu không đổi.</p>}
-        <p className="px-2 pt-2 text-center text-[11px] leading-5 text-[var(--finance-text-secondary)]">Mực thước hồ, 10 vị trí cây và 10 ô đầu tư biểu diễn tỷ trọng trên tổng tài sản (cây/ô làm tròn theo từng 10%). Sông xanh: dòng tiền dương; cam: âm; trung tính: bằng 0 hoặc chưa có dữ liệu. Đèn: ngân sách vượt mức. Núi và địa hình chỉ minh họa. {active3D ? " Chọn vật thể bằng chuột hoặc nhãn để xem chi tiết." : " Di chuột trên máy tính để nghiêng nhẹ cảnh quan."} Chuyển động tự dừng khi khuất màn hình hoặc thiết bị yêu cầu giảm chuyển động.</p>
+
       </section>
-      <section aria-label="Chi tiết vùng đang chọn" className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--finance-border)] bg-[var(--finance-surface)] px-3 py-2 sm:px-4">
+      <section aria-label="Chi tiết vùng đang chọn" className={styles.detailBar + " flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--finance-border)] bg-[var(--finance-surface)] px-3 py-2 sm:px-4"}>
         <div aria-live="polite" className="min-w-0 flex-1">
-          <p className="text-xs font-bold text-[var(--finance-text)]">{active.label} <span className="font-normal text-[var(--finance-text-secondary)]">· {activeMetric.value}</span></p>
+          <p className="text-xs font-bold text-[var(--finance-text)]">{tourStep !== null && <span data-landscape-tour-progress="true" className="mr-2 text-[var(--finance-primary)]">Tham quan {tourStep + 1}/{LANDSCAPE_TOUR_ZONES.length}{!tourAllowed ? " (tạm dừng)" : ""}</span>}{active.label} <span className="font-normal text-[var(--finance-text-secondary)]">· {activeMetric.value}</span></p>
           <p className="mt-1 text-[11px] leading-4 text-[var(--finance-text-secondary)]">{activeMetric.sub} · {active.description}</p>
         </div>
-        <Link data-financial-world-open={active.id} href={active.href} prefetch={false} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[var(--finance-border)] px-3 py-2 text-xs font-bold text-[var(--finance-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--finance-primary)]">Xem chi tiết <ArrowRight size={15} aria-hidden="true" /></Link>
+        <div className={styles.detailActions}>
+          <Link data-financial-world-open={active.id} href={active.href} prefetch={false} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[var(--finance-border)] px-3 py-2 text-xs font-bold text-[var(--finance-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--finance-primary)]">Xem chi tiết <ArrowRight size={15} aria-hidden="true" /></Link>
+          <details className={styles.legend}>
+            <summary className={buttonClass}>Chú giải</summary>
+            <div className={styles.legendPanel}>
+              <p className="text-xs leading-5 text-[var(--finance-text-secondary)]">Mực thước hồ, 10 vị trí cây và 10 ô đầu tư biểu diễn tỷ trọng trên tổng tài sản (cây/ô làm tròn theo từng 10%). Sông xanh: dòng tiền dương; cam: âm; trung tính: bằng 0 hoặc chưa có dữ liệu. Đèn: ngân sách vượt mức. Núi và địa hình chỉ minh họa. {active3D ? " Chọn vật thể bằng chuột hoặc nhãn để xem chi tiết." : " Di chuột trên máy tính để nghiêng nhẹ cảnh quan."} Chuyển động tự dừng khi khuất màn hình hoặc thiết bị yêu cầu giảm chuyển động.</p>
+              <nav aria-label="Các chức năng tài chính" className="mt-2 flex flex-wrap gap-2">
+                <Link href="/recurring" prefetch={false} className={buttonClass}>Định kỳ</Link>
+                <Link href="/reports" prefetch={false} className={buttonClass}>Báo cáo</Link>
+              </nav>
+            </div>
+          </details>
+        </div>
       </section>
-      <nav aria-label="Các chức năng tài chính" className="flex flex-wrap items-center justify-end gap-2">
-        <Link href="/recurring" prefetch={false} className={buttonClass}>Định kỳ</Link>
-        <Link href="/reports" prefetch={false} className={buttonClass}>Báo cáo</Link>
-      </nav>
     </div>
   );
 }
