@@ -1,14 +1,14 @@
 import * as THREE from "three";
 import { makeLandscapeDiorama, REGION_POINTS } from "./landscape3DGeometry";
 import { makeLandscapeEnvironment } from "./landscape3DDetail";
-import { INITIAL_ORBIT, clampOrbit, changeLandscapeCamera } from "./landscape3DCamera";
+import { INITIAL_CAMERA_POSE, CAMERA_TRANSITION_SECONDS, clampOrbit, changeLandscapePose, focusLandscapePose, interpolateLandscapePose } from "./landscape3DCamera";
 import { FINANCIAL_WORLD_ZONES } from "./financialWorldZones";
 
 const neutral={liquidShare:null,savingShare:null,investmentShare:null,goalProgress:null,flow:"neutral",budgetWarning:false};
 const NS="http://www.w3.org/2000/svg";
 
 // This module is loaded only by the mounted financial-landscape renderer.
-export function createLandscape3D(host, onSelect, onFailure) {
+export function createLandscape3D(host, onSelect, onFailure, onInteract = () => {}) {
   const compact=window.matchMedia("(pointer: coarse)").matches || host.clientWidth<880;
   const renderer=new THREE.WebGLRenderer({antialias:!compact,alpha:true,powerPreference:"low-power",failIfMajorPerformanceCaveat:true});
   let world,environment;
@@ -28,11 +28,12 @@ export function createLandscape3D(host, onSelect, onFailure) {
   renderer.toneMappingExposure=1.03;
   world.key.shadow.mapSize.set(compact?512:1024,compact?512:1024);
   const camera=new THREE.PerspectiveCamera(39,1,.1,100);
-  const target=new THREE.Vector3(0,1.08,0);
+  const target=new THREE.Vector3(...INITIAL_CAMERA_POSE.target);
   const raycaster=new THREE.Raycaster();
   const pointer=new THREE.Vector2();
   const projection=new THREE.Vector3();
-  let orbit={...INITIAL_ORBIT},running=false,frame=0,disposed=false,failed=false,lastFrame=0,elapsed=0,drag=null;
+  let pose=changeLandscapePose(INITIAL_CAMERA_POSE,"reset"),transition=null,selectedRegion="overview";
+  let running=false,frame=0,disposed=false,failed=false,lastFrame=0,elapsed=0,drag=null;
   const leaders=document.createElementNS(NS,"svg");
   leaders.setAttribute("viewBox","0 0 1000 520");
   leaders.setAttribute("aria-hidden","true");
@@ -47,9 +48,10 @@ export function createLandscape3D(host, onSelect, onFailure) {
   const cancel=()=>{if(frame){cancelAnimationFrame(frame);frame=0;}};
   const fail=()=>{if(disposed||failed)return;failed=true;cancel();onFailure();};
   const updateCamera=()=>{
-    orbit=clampOrbit(orbit);
+    const orbit=clampOrbit(pose.orbit);
+    target.set(...pose.target);
     const r=orbit.distance*Math.cos(orbit.elevation);
-    camera.position.set(Math.sin(orbit.azimuth)*r,Math.sin(orbit.elevation)*orbit.distance+target.y,Math.cos(orbit.azimuth)*r);
+    camera.position.set(target.x+Math.sin(orbit.azimuth)*r,Math.sin(orbit.elevation)*orbit.distance+target.y,target.z+Math.cos(orbit.azimuth)*r);
     camera.lookAt(target);camera.updateMatrixWorld();
   };
   const updateLeaders=()=>{
@@ -60,6 +62,10 @@ export function createLandscape3D(host, onSelect, onFailure) {
       if(!visible)continue;
       const x=(projection.x+1)*500,y=(1-projection.y)*260;
       const a=zone.anchor;
+      const highlighted=zone.id===selectedRegion;
+      line.setAttribute("stroke",highlighted?"#236b8e":"#e9f6fa");
+      line.setAttribute("stroke-width",highlighted?"2.4":"1.75");
+      dot.setAttribute("r",highlighted?"4.5":"3");
       line.setAttribute("x1",String(a.side==="left"?a.x+91:a.side==="right"?a.x-91:a.x));
       line.setAttribute("y1",String(a.side==="center"?a.y+(zone.id==="overview"?26:-24):a.y));
       line.setAttribute("x2",String(x));line.setAttribute("y2",String(y));
@@ -79,11 +85,28 @@ export function createLandscape3D(host, onSelect, onFailure) {
     camera.fov=w/h<1.5?48:39;camera.updateProjectionMatrix();
     renderer.setSize(w,h,false);draw();
   };
+  // Reuse the existing visibility-gated animation loop; no second RAF chain.
+  const transitionTo=(next)=>{
+    if(disposed||failed)return;
+    if(!running||document.visibilityState!=="visible"){
+      pose=next;transition=null;draw();return;
+    }
+    transition={from:pose,to:next,elapsed:0};
+  };
+  const advanceCamera=(dt)=>{
+    if(!transition)return;
+    transition.elapsed+=dt;
+    const progress=Math.min(1,transition.elapsed/CAMERA_TRANSITION_SECONDS);
+    pose=interpolateLandscapePose(transition.from,transition.to,progress);
+    if(progress===1)transition=null;
+  };
+  const stopCamera=()=>{transition=null;onInteract();};
   const tick=(now)=>{
     frame=0;
     if(disposed||failed||!running||document.visibilityState!=="visible")return;
     if(now-lastFrame>= (compact?50:33)){
-      elapsed+=lastFrame?Math.min(.08,(now-lastFrame)/1000):0;
+      const dt=lastFrame?Math.min(.08,(now-lastFrame)/1000):0;
+      elapsed+=dt;advanceCamera(dt);
       lastFrame=now;world.animate(elapsed,true);draw();
     }
     if(!failed&&!disposed&&running)frame=requestAnimationFrame(tick);
@@ -91,11 +114,12 @@ export function createLandscape3D(host, onSelect, onFailure) {
   const setRunning=(next)=>{
     running=next;cancel();lastFrame=0;
     if(running&&document.visibilityState==="visible"&&!failed&&!disposed)frame=requestAnimationFrame(tick);
-    else {world.animate(elapsed,false);draw();}
+    else {if(transition){pose=transition.to;transition=null;}world.animate(elapsed,false);draw();}
   };
   const onVisibility=()=>{if(document.visibilityState!=="visible"){cancel();lastFrame=0;}else if(running&&!frame&&!failed&&!disposed){lastFrame=0;frame=requestAnimationFrame(tick);}};
   const down=e=>{
     if(e.button!==0||e.pointerType==="touch")return;
+    stopCamera();
     drag={id:e.pointerId,x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY,moved:false};
     canvas.setPointerCapture(e.pointerId);
   };
@@ -103,7 +127,8 @@ export function createLandscape3D(host, onSelect, onFailure) {
     if(!drag||drag.id!==e.pointerId)return;
     if(Math.hypot(e.clientX-drag.startX,e.clientY-drag.startY)>5)drag.moved=true;
     if(drag.moved){
-      orbit=clampOrbit({...orbit,azimuth:orbit.azimuth-(e.clientX-drag.x)*.008,elevation:orbit.elevation+(e.clientY-drag.y)*.006});
+      const orbit=pose.orbit;
+      pose={...pose,orbit:clampOrbit({...orbit,azimuth:orbit.azimuth-(e.clientX-drag.x)*.008,elevation:orbit.elevation+(e.clientY-drag.y)*.006})};
       draw();
     }
     drag.x=e.clientX;drag.y=e.clientY;
@@ -126,7 +151,9 @@ export function createLandscape3D(host, onSelect, onFailure) {
     // Do not capture normal page scrolling. Ctrl/Command + wheel is intentional zoom.
     if(!e.ctrlKey&&!e.metaKey)return;
     e.preventDefault();
-    orbit=clampOrbit({...orbit,distance:orbit.distance*Math.exp(Math.max(-100,Math.min(100,e.deltaY))*.003)});draw();
+    stopCamera();
+    const orbit=pose.orbit;
+    pose={...pose,orbit:clampOrbit({...orbit,distance:orbit.distance*Math.exp(Math.max(-100,Math.min(100,e.deltaY))*.003)})};draw();
   };
   const lost=e=>{e.preventDefault();fail();};
   canvas.addEventListener("pointerdown",down);canvas.addEventListener("pointermove",move);canvas.addEventListener("pointerup",up);
@@ -145,9 +172,16 @@ export function createLandscape3D(host, onSelect, onFailure) {
   };
   world.update(neutral,"overview");world.animate(0,false);resize();
   return {
-    update(visual,selected){if(disposed||failed)return;world.update(visual,selected);draw();},
+    update(visual,selected){if(disposed||failed)return;selectedRegion=selected;world.update(visual,selected);draw();},
     setRunning,
-    command(action){if(disposed||failed)return;orbit=changeLandscapeCamera(orbit,action);draw();},
+    command(action,zone){
+      if(disposed||failed)return;
+      if(action==="focus"){
+        const point=REGION_POINTS[zone]??REGION_POINTS.overview;
+        transitionTo(focusLandscapePose(point,!zone||zone==="overview"));return;
+      }
+      transitionTo(changeLandscapePose(transition?.to??pose,action));
+    },
     dispose,
   };
 }
