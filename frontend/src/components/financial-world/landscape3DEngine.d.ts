@@ -5,6 +5,7 @@ import type { CameraCommandAction } from "./landscape3DCamera";
 export type Landscape3DEngine = {
   update(visual: LandscapeVisual, selected: FinancialWorldZoneId, weather?: LandscapeWeather): void;
   setRunning(running: boolean): void;
+  setTouchEnabled(enabled: boolean): void;
   command(action: CameraCommandAction, zone?: FinancialWorldZoneId): void;
   dispose(): void;
 };

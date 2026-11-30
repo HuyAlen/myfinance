@@ -3,13 +3,18 @@ import { makeLandscapeDiorama, REGION_POINTS } from "./landscape3DGeometry";
 import { makeLandscapeEnvironment } from "./landscape3DDetail";
 import { INITIAL_CAMERA_POSE, CAMERA_TRANSITION_SECONDS, clampOrbit, changeLandscapePose, focusLandscapePose, interpolateLandscapePose } from "./landscape3DCamera";
 import { FINANCIAL_WORLD_ZONES } from "./financialWorldZones";
+import { COMPACT_IDLE_MS, isCompactLandscape, landscapeRenderBudget, sampleLandscapePressure, shouldRenderLandscapeFrame } from "./landscapeMobilePolicy";
+import { applyLandscapeTouch, emptyLandscapeTouch } from "./landscapeTouch";
 
 const neutral={liquidShare:null,savingShare:null,investmentShare:null,goalProgress:null,flow:"neutral",budgetWarning:false};
 const NS="http://www.w3.org/2000/svg";
 
 // This module is loaded only by the mounted financial-landscape renderer.
 export function createLandscape3D(host, onSelect, onFailure, onInteract = () => {}) {
-  const compact=window.matchMedia("(pointer: coarse)").matches || host.clientWidth<880;
+  const compact=isCompactLandscape(window.matchMedia("(any-pointer: coarse)").matches,host.clientWidth,navigator.deviceMemory);
+  let tier=compact?"compact":"desktop",budget=landscapeRenderBudget(tier),slowFrames=0;
+  let activeUntil=0,manualDirty=false,warmupFrames=3;
+  let touchEnabled=false,touch=emptyLandscapeTouch();
   const renderer=new THREE.WebGLRenderer({antialias:!compact,alpha:true,powerPreference:"low-power",failIfMajorPerformanceCaveat:true});
   let world,environment;
   try {
@@ -21,7 +26,8 @@ export function createLandscape3D(host, onSelect, onFailure, onInteract = () => 
   const canvas=renderer.domElement;
   canvas.setAttribute("aria-hidden","true");
   canvas.setAttribute("data-landscape-webgl-canvas","true");
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,compact?1:1.5));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,budget.pixelRatio));
+  canvas.setAttribute("data-landscape-render-tier",tier);
   renderer.shadowMap.enabled=true;
   renderer.shadowMap.type=THREE.PCFSoftShadowMap;
   renderer.toneMapping=THREE.ACESFilmicToneMapping;
@@ -73,8 +79,18 @@ export function createLandscape3D(host, onSelect, onFailure, onInteract = () => 
     }
   };
   const draw=()=>{
-    if(disposed||failed)return;
-    try{updateCamera();renderer.render(world.scene,camera);updateLeaders();}catch{fail();}
+    if(disposed||failed)return null;
+    const start=performance.now();
+    try{updateCamera();renderer.render(world.scene,camera);updateLeaders();return performance.now()-start;}catch{fail();return null;}
+  };
+  const applyTier=(next)=>{
+    if(next===tier)return;
+    tier=next;budget=landscapeRenderBudget(tier);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,budget.pixelRatio));
+    renderer.shadowMap.enabled=budget.shadows;
+    // Three.js recompiles materials after a renderer shadow configuration change.
+    world.scene.traverse(obj=>{if(obj.isMesh){for(const m of Array.isArray(obj.material)?obj.material:[obj.material]){if(m)m.needsUpdate=true;}}});
+    canvas.setAttribute("data-landscape-render-tier",tier);
   };
   const resize=()=>{
     if(disposed||failed)return;
@@ -91,7 +107,7 @@ export function createLandscape3D(host, onSelect, onFailure, onInteract = () => 
     if(!running||document.visibilityState!=="visible"){
       pose=next;transition=null;draw();return;
     }
-    transition={from:pose,to:next,elapsed:0};
+    transition={from:pose,to:next,elapsed:0};wake();
   };
   const advanceCamera=(dt)=>{
     if(!transition)return;
@@ -101,35 +117,80 @@ export function createLandscape3D(host, onSelect, onFailure, onInteract = () => 
     if(progress===1)transition=null;
   };
   const stopCamera=()=>{transition=null;onInteract();};
+  const wantsFrame=(now)=>shouldRenderLandscapeFrame({
+    disposed,failed,visible:document.visibilityState==="visible",running,compact,now,activeUntil,transitioning:transition!==null,dirty:manualDirty,
+  });
+  // A single scheduled frame owner for ambient animation, transitions and
+  // coalesced touch paints. Idle compact scenes schedule no frames at all.
+  const schedule=()=>{if(!frame&&wantsFrame(performance.now()))frame=requestAnimationFrame(tick);};
+  const wake=()=>{if(compact)activeUntil=performance.now()+COMPACT_IDLE_MS;schedule();};
+  const queueTouchPaint=()=>{manualDirty=true;wake();};
   const tick=(now)=>{
     frame=0;
-    if(disposed||failed||!running||document.visibilityState!=="visible")return;
-    if(now-lastFrame>= (compact?50:33)){
-      const dt=lastFrame?Math.min(.08,(now-lastFrame)/1000):0;
-      elapsed+=dt;advanceCamera(dt);
-      lastFrame=now;world.animate(elapsed,true);draw();
+    if(!wantsFrame(now)){lastFrame=0;return;}
+    const animated=running&&(!compact||transition!==null||now<activeUntil);
+    if(!lastFrame||now-lastFrame>=budget.intervalMs){
+      const gap=lastFrame?now-lastFrame:0;
+      const dt=lastFrame?Math.min(.08,gap/1000):0;
+      if(animated){elapsed+=dt;advanceCamera(dt);world.animate(elapsed,true);}
+      manualDirty=false;
+      const submit=draw();
+      if(animated&&compact&&gap>0&&submit!==null&&!failed){
+        if(warmupFrames>0)warmupFrames--;
+        else {
+          const sampled=sampleLandscapePressure(tier,slowFrames,gap,submit);
+          slowFrames=sampled.streak;
+          if(sampled.tier!==tier)applyTier(sampled.tier);
+        }
+      }
+      lastFrame=now;
     }
-    if(!failed&&!disposed&&running)frame=requestAnimationFrame(tick);
+    if(wantsFrame(now))schedule();else{lastFrame=0;slowFrames=0;warmupFrames=3;}
   };
   const setRunning=(next)=>{
-    running=next;cancel();lastFrame=0;
-    if(running&&document.visibilityState==="visible"&&!failed&&!disposed)frame=requestAnimationFrame(tick);
+    running=next;cancel();lastFrame=0;slowFrames=0;warmupFrames=3;manualDirty=false;
+    if(running&&document.visibilityState==="visible"&&!failed&&!disposed)wake();
     else {if(transition){pose=transition.to;transition=null;}world.animate(elapsed,false);draw();}
   };
-  const onVisibility=()=>{if(document.visibilityState!=="visible"){cancel();lastFrame=0;}else if(running&&!frame&&!failed&&!disposed){lastFrame=0;frame=requestAnimationFrame(tick);}};
+  const onVisibility=()=>{
+    if(document.visibilityState!=="visible"){cancel();lastFrame=0;slowFrames=0;warmupFrames=3;clearTouch();clearMouse();}
+    else if(!failed&&!disposed){draw();if(running)wake();else schedule();}
+  };
+  const pointOf=e=>({id:e.pointerId,x:e.clientX,y:e.clientY});
+  const release=id=>{if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);};
+  const clearTouch=()=>{
+    const ids=touch.points.map(p=>p.id);touch=emptyLandscapeTouch();
+    for(const id of ids)release(id);
+  };
+  const clearMouse=()=>{const id=drag?.id;drag=null;if(id!==undefined)release(id);};
+  const setTouchEnabled=next=>{touchEnabled=Boolean(next);if(!touchEnabled)clearTouch();};
   const down=e=>{
-    if(e.button!==0||e.pointerType==="touch")return;
-    stopCamera();
+    if(e.pointerType==="touch"){
+      if(!touchEnabled||drag||touch.points.length>=2||touch.points.some(p=>p.id===e.pointerId))return;
+      e.preventDefault();stopCamera();
+      touch=applyLandscapeTouch(touch,{kind:"down",point:pointOf(e)},pose.orbit).state;
+      canvas.setPointerCapture(e.pointerId);wake();return;
+    }
+    if(e.button!==0||touch.points.length)return;
+    stopCamera();wake();
     drag={id:e.pointerId,x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY,moved:false};
     canvas.setPointerCapture(e.pointerId);
   };
   const move=e=>{
+    if(e.pointerType==="touch"){
+      if(!touchEnabled||!touch.points.some(p=>p.id===e.pointerId))return;
+      e.preventDefault();
+      const result=applyLandscapeTouch(touch,{kind:"move",point:pointOf(e)},pose.orbit);
+      touch=result.state;
+      if(result.changed){pose={...pose,orbit:result.orbit};queueTouchPaint();}
+      return;
+    }
     if(!drag||drag.id!==e.pointerId)return;
     if(Math.hypot(e.clientX-drag.startX,e.clientY-drag.startY)>5)drag.moved=true;
     if(drag.moved){
       const orbit=pose.orbit;
       pose={...pose,orbit:clampOrbit({...orbit,azimuth:orbit.azimuth-(e.clientX-drag.x)*.008,elevation:orbit.elevation+(e.clientY-drag.y)*.006})};
-      draw();
+      draw();wake();
     }
     drag.x=e.clientX;drag.y=e.clientY;
   };
@@ -141,17 +202,28 @@ export function createLandscape3D(host, onSelect, onFailure, onInteract = () => 
     if(hit?.object.userData.zone)onSelect(hit.object.userData.zone);
   };
   const up=e=>{
+    if(e.pointerType==="touch"){
+      if(!touch.points.some(p=>p.id===e.pointerId))return;
+      const result=applyLandscapeTouch(touch,{kind:"up",point:pointOf(e)},pose.orbit);
+      touch=result.state;release(e.pointerId);
+      // A touch tap selects a landmark only when no drag or pinch occurred.
+      if(result.pick){draw();pick(e);}
+      return;
+    }
     if(!drag||drag.id!==e.pointerId)return;
     const moved=drag.moved;drag=null;
     if(canvas.hasPointerCapture(e.pointerId))canvas.releasePointerCapture(e.pointerId);
     if(!moved)pick(e);
   };
-  const clearDrag=()=>{drag=null;};
+  const clearDrag=e=>{
+    if(touch.points.some(p=>p.id===e.pointerId))clearTouch();
+    if(drag?.id===e.pointerId)clearMouse();
+  };
   const wheel=e=>{
     // Do not capture normal page scrolling. Ctrl/Command + wheel is intentional zoom.
     if(!e.ctrlKey&&!e.metaKey)return;
     e.preventDefault();
-    stopCamera();
+    stopCamera();wake();
     const orbit=pose.orbit;
     pose={...pose,orbit:clampOrbit({...orbit,distance:orbit.distance*Math.exp(Math.max(-100,Math.min(100,e.deltaY))*.003)})};draw();
   };
@@ -163,7 +235,7 @@ export function createLandscape3D(host, onSelect, onFailure, onInteract = () => 
   document.addEventListener("visibilitychange",onVisibility);
   const observer=new ResizeObserver(resize);observer.observe(host);
   const dispose=()=>{
-    if(disposed)return;disposed=true;cancel();observer.disconnect();
+    if(disposed)return;disposed=true;cancel();clearTouch();clearMouse();observer.disconnect();
     document.removeEventListener("visibilitychange",onVisibility);
     canvas.removeEventListener("pointerdown",down);canvas.removeEventListener("pointermove",move);canvas.removeEventListener("pointerup",up);
     canvas.removeEventListener("pointercancel",clearDrag);canvas.removeEventListener("lostpointercapture",clearDrag);
@@ -174,6 +246,7 @@ export function createLandscape3D(host, onSelect, onFailure, onInteract = () => 
   return {
     update(visual,selected,weather="neutral"){if(disposed||failed)return;selectedRegion=selected;world.update(visual,selected,weather);draw();},
     setRunning,
+    setTouchEnabled,
     command(action,zone){
       if(disposed||failed)return;
       if(action==="focus"){

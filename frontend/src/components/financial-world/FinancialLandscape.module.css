@@ -200,7 +200,7 @@
   background: radial-gradient(circle at 78% 14%, #fff9dd 0%, #f6dca1 3%, transparent 18%), radial-gradient(ellipse at 74% 15%, #fbe7bc 0%, transparent 45%), linear-gradient(160deg,#7ea7c4 0%,#b4d0dc 43%,#e0e9df 71%,#d9d8c1);
 }
 .webglHost[data-webgl-ready="true"] { visibility: visible; pointer-events: auto; }
-.webglHost canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: pan-y; }
+.webglHost canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: pan-y pinch-zoom; }
 .webglHost canvas:active { cursor: grabbing; }
 .webglHost [data-landscape-3d-leaders] { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; display: none; }
 .stage[data-landscape-renderer="webgl"] .scene { visibility: hidden; }
@@ -356,4 +356,49 @@
 @container landscape-timeline (max-width: 480px) {
   .timelineControls { width:100%;margin-left:0; }
   .timeline .immersiveToggle { flex:1 0 auto; }
+}
+
+/* P8: scope touch interception to the opted-in canvas, not the document.
+ * Preserve browser scrolling and zoom everywhere else, including other cards. */
+.webglHost[data-landscape-touch="true"] canvas { touch-action: none; }
+.cameraDock .touchControl,.cameraDock .touchHint { display:none; }
+.touchHint { font-size:11px;color:var(--finance-text-secondary);text-align:center;line-height:1.4; }
+@media (any-pointer: coarse) {
+  .cameraDock .touchControl { display:inline-flex;gap:5px; }
+  .cameraDock .touchHint { display:block;flex:1 0 100%; }
+  .cameraDock .cameraHint { display:none; }
+  .stage .cameraDock { flex-wrap:wrap; }
+}
+@container landscape-timeline (max-width: 879px) {
+  /* Controls precede the metrics on small screens; keep one canvas and
+   * preserve all 8 native metric buttons in the normal document flow. */
+  .stage[data-landscape-renderer="webgl"] { display:flex;flex-direction:column;gap:6px; }
+  .stage[data-landscape-renderer="webgl"] .depthPlane { display:contents; }
+  .stage[data-landscape-renderer="webgl"] .artFrame { order:0;width:100%; }
+  .stage[data-landscape-renderer="webgl"] .cameraDock { order:1;position:static;max-width:100%;width:auto;align-self:center;flex-wrap:wrap; }
+  .stage[data-landscape-renderer="webgl"] .labels { order:2;position:static;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin:0;gap:6px;pointer-events:auto; }
+  .stage[data-landscape-renderer="webgl"] .label[data-financial-world-zone] { position:static;transform:none;width:auto;text-align:left; }
+  .stage[data-landscape-renderer="webgl"] .webglHost [data-landscape-3d-leaders] { display:none; }
+  .viewportTools { gap:5px; }
+  .viewportTools button { flex:1 1 auto;min-width:0;justify-content:center; }
+  .timeline input { font-size:16px; }
+}
+@container landscape-timeline (max-width: 480px) {
+  .timelineTitle { display:none; }
+  .timelineControls { display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:4px;width:100%; }
+  .timelineControls input { width:100%;min-width:0; }
+  .timelineControls [data-landscape-present="true"] { grid-column:1 / 2;white-space:normal; }
+  .timelineControls .immersiveToggle { grid-column:2 / 4; }
+}
+@container landscape-timeline (max-width: 340px) {
+  .stage[data-landscape-renderer="webgl"] .labels { grid-template-columns:minmax(0,1fr); }
+}
+@media (any-pointer: coarse) and (orientation: landscape) and (max-height: 42.99rem) {
+  .timelineLayout[data-landscape-immersive="true"] .stage[data-landscape-renderer="webgl"] { display:flex;flex-direction:column;gap:6px;width:100%; }
+  .timelineLayout[data-landscape-immersive="true"] .stage[data-landscape-renderer="webgl"] .depthPlane { display:contents; }
+  .timelineLayout[data-landscape-immersive="true"] .artFrame { order:0;width:min(100%,max(280px,calc(145dvh - 150px)));align-self:center; }
+  .timelineLayout[data-landscape-immersive="true"] .cameraDock { order:1;position:static;align-self:center; }
+  .timelineLayout[data-landscape-immersive="true"] .labels { order:2;position:static;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:0;pointer-events:auto; }
+  .timelineLayout[data-landscape-immersive="true"] .stage .label[data-financial-world-zone] { position:static;transform:none;width:auto;text-align:left; }
+  .timelineLayout[data-landscape-immersive="true"] .leaders,.timelineLayout[data-landscape-immersive="true"] .webglHost [data-landscape-3d-leaders] { display:none; }
 }
