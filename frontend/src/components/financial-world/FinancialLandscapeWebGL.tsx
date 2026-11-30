@@ -11,7 +11,7 @@ import styles from "./FinancialLandscape.module.css";
 export type WebGLStatus = "loading" | "ready" | "failed";
 export type CameraCommand = { action: CameraCommandAction; sequence: number; zone?: FinancialWorldZoneId };
 
-export default function FinancialLandscapeWebGL({ visual, weather, selected, running, ready, command, touchEnabled=false, citizensEnabled=true, onStatus, onSelect, onInteract }: {
+export default function FinancialLandscapeWebGL({ visual, weather, selected, running, ready, command, touchEnabled=false, citizensEnabled=true, transportEnabled=true, onStatus, onSelect, onInteract }: {
   visual: LandscapeVisual;
   weather: LandscapeWeather;
   selected: FinancialWorldZoneId;
@@ -20,19 +20,21 @@ export default function FinancialLandscapeWebGL({ visual, weather, selected, run
   command: CameraCommand;
   touchEnabled?: boolean;
   citizensEnabled?: boolean;
+  transportEnabled?: boolean;
   onStatus: (status: WebGLStatus) => void;
   onSelect: (zone: FinancialWorldZoneId) => void;
   onInteract: () => void;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const engineRef = useRef<Landscape3DEngine | null>(null);
-  const latest = useRef({ visual, weather, selected, running, touchEnabled, citizensEnabled, onSelect, onInteract });
+  const latest = useRef({ visual, weather, selected, running, touchEnabled, citizensEnabled, transportEnabled, onSelect, onInteract });
   useLayoutEffect(() => {
-    latest.current = { visual, weather, selected, running, touchEnabled, citizensEnabled, onSelect, onInteract };
+    latest.current = { visual, weather, selected, running, touchEnabled, citizensEnabled, transportEnabled, onSelect, onInteract };
     engineRef.current?.setTouchEnabled(touchEnabled);
     engineRef.current?.setCitizensEnabled(citizensEnabled);
+    engineRef.current?.setTransportEnabled(transportEnabled);
     engineRef.current?.update(visual, selected, weather);
-  }, [visual, weather, selected, running, touchEnabled, citizensEnabled, onSelect, onInteract]);
+  }, [visual, weather, selected, running, touchEnabled, citizensEnabled, transportEnabled, onSelect, onInteract]);
   useEffect(() => {
     engineRef.current?.setRunning(running);
   }, [running]);
@@ -60,6 +62,7 @@ export default function FinancialLandscapeWebGL({ visual, weather, selected, run
       instance.update(latest.current.visual, latest.current.selected, latest.current.weather);
       instance.setTouchEnabled(latest.current.touchEnabled);
       instance.setCitizensEnabled(latest.current.citizensEnabled);
+      instance.setTransportEnabled(latest.current.transportEnabled);
       instance.setRunning(latest.current.running);
       if (!failure) onStatus("ready");
     }).catch(fail);
@@ -70,5 +73,5 @@ export default function FinancialLandscapeWebGL({ visual, weather, selected, run
     };
   }, [onStatus]);
 
-  return <div ref={hostRef} data-landscape-webgl-host="true" data-webgl-ready={ready ? "true" : "false"} data-landscape-touch={touchEnabled&&ready?"true":"false"} data-landscape-citizens={citizensEnabled&&ready?"visible":"hidden"} className={styles.webglHost} aria-hidden="true" />;
+  return <div ref={hostRef} data-landscape-webgl-host="true" data-webgl-ready={ready ? "true" : "false"} data-landscape-touch={touchEnabled&&ready?"true":"false"} data-landscape-citizens={citizensEnabled&&ready?"visible":"hidden"} data-landscape-transport={transportEnabled&&ready?"visible":"hidden"} className={styles.webglHost} aria-hidden="true" />;
 }

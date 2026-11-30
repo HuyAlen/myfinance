@@ -3,6 +3,7 @@ import { filledLandscapeSlots } from "./financialLandscapeVisual";
 import { getLandscapeWeatherPalette } from "./financialLandscapeWeather";
 import { makeAlpinePeak, makeMeadow, terrainNoise } from "./landscape3DDetail";
 import { makeLandscapeCitizens } from "./landscape3DCitizens";
+import { makeLandscapeRiverCurve, makeLandscapeTransport } from "./landscape3DTransport";
 
 // Coordinates are local world units; no personal finance amounts enter this scene.
 export const REGION_POINTS = Object.freeze({
@@ -120,11 +121,7 @@ export function makeLandscapeDiorama({ compact = false } = {}) {
   const gaugeBack=box(mats.wall,-4.6,.64,.65,.17,1.05,.2,"wallets");
   const lakeGauge=box(mats.water,-4.6,.18,.77,.12,1,.075,"wallets");
   // River strip: a curved, flat water surface with actual depth-shaded banks.
-  const riverCurve=new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-2.3,.12,.12),new THREE.Vector3(-1.3,.12,.55),
-    new THREE.Vector3(-.45,.12,1.55),new THREE.Vector3(.65,.12,2.4),
-    new THREE.Vector3(.2,.12,3.5),new THREE.Vector3(.2,.12,4.45),
-  ]);
+  const riverCurve=makeLandscapeRiverCurve();
   const ribbon=(width,y)=>{
     const vertices=[],indices=[];
     for(let i=0;i<=44;i++){
@@ -297,6 +294,7 @@ export function makeLandscapeDiorama({ compact = false } = {}) {
   island.add(rain);ownedGeometries.add(rainGeo);ownedMaterials.add(rainMaterial);
   // Decorative citizens are deliberately absent from zoneMeshes and update().
   const citizens=makeLandscapeCitizens(island,{compact});
+  const transport=makeLandscapeTransport(island,riverCurve,{compact});
   let weather="neutral",flow="neutral";
   const animateRain=(seconds,ambient)=>{
     if(!rain.visible)return;
@@ -342,6 +340,7 @@ export function makeLandscapeDiorama({ compact = false } = {}) {
   };
   const animate=(seconds,ambient)=>{
     citizens.animate(seconds,ambient);
+    transport.animate(seconds,ambient);
     animateRain(seconds,ambient);
     glints.forEach(mesh=>{
       const t=(mesh.userData.phase+(ambient?seconds*.16:0))%1;
@@ -364,7 +363,7 @@ export function makeLandscapeDiorama({ compact = false } = {}) {
     glow.scale.setScalar(.27+(ambient?(Math.sin(seconds*2)+1)*.035:0));
   };
   const snapshot=()=>({
-    mountainTriangles,detailInstances,citizens:citizens.snapshot(),
+    mountainTriangles,detailInstances,citizens:citizens.snapshot(),transport:transport.snapshot(),
     weather,rainCount,rainVisible:rain.visible,rainY:rain.visible?rainPositions[1]:null,
     keyIntensity:key.intensity,cloudOpacity:mats.cloud.opacity,environmentIntensity:scene.environmentIntensity,
     meshCount: (()=>{let count=0;scene.traverse(obj=>{if(obj.isMesh)count++;});return count;})(),
@@ -376,10 +375,11 @@ export function makeLandscapeDiorama({ compact = false } = {}) {
     flow,
   });
   const dispose=()=>{
+    transport.dispose();
     citizens.dispose();
     key.shadow.dispose();
     ownedGeometries.forEach(g=>g.dispose());ownedMaterials.forEach(m=>m.dispose());
     scene.clear();
   };
-  return {scene,key,zoneMeshes,update,animate,snapshot,dispose,setCitizenTier:citizens.setTier,setCitizensEnabled:citizens.setEnabled};
+  return {scene,key,zoneMeshes,update,animate,snapshot,dispose,setCitizenTier:citizens.setTier,setCitizensEnabled:citizens.setEnabled,setTransportTier:transport.setTier,setTransportEnabled:transport.setEnabled};
 }
