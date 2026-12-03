@@ -3761,6 +3761,7 @@ export default function DashboardPage() {
       {/* DASHBOARD-VISUAL-CONTRAST-1: stronger soft-blue surface depth. Keep the established airy palette, but separate the executive shell, nested financial cards, and supporting copy more clearly. */}
       <section
         data-dashboard-surface="hero-shell"
+        data-dashboard-net-worth-scope="current"
         data-dashboard-depth-card="hero"
         data-dashboard-reveal="true"
         className="overflow-hidden rounded-3xl border border-[#C6D8E6] bg-white shadow-[0_16px_38px_rgba(45,76,102,0.14)] sm:rounded-4xl"
@@ -3816,7 +3817,7 @@ export default function DashboardPage() {
               data-dashboard-ink="hero-copy"
               className="mt-2 max-w-xl text-[13px] font-medium leading-5 text-[#5C7388] sm:text-sm"
             >
-              Tổng tài sản sau khi trừ nợ phải trả.
+              Tổng tài sản sau khi trừ nợ phải trả. Số dư hiện tại, không phụ thuộc kỳ đang xem.
             </p>
 
             {/* DASHBOARD-PROFESSIONAL-POLISH-1: Net Worth change uses Net Worth history,
@@ -3834,7 +3835,7 @@ export default function DashboardPage() {
                 >
                   {netWorthHistorySummary.changeFromPrevious! >= 0 ? "↑" : "↓"}{" "}
                   {netWorthHistorySummary.changeFromPrevious! >= 0 ? "+" : ""}
-                  {formatVND(netWorthHistorySummary.changeFromPrevious!)} · so với bản ghi trước
+                  {formatVND(netWorthHistorySummary.changeFromPrevious!)} · so với bản ghi trước (kỳ xem)
                 </span>
               ) : hasNetWorthHistoryData ? (
                 <span className="inline-flex items-center rounded-full border border-[#D6E3ED] bg-[#F7FAFD] px-2.5 py-1 text-[11px] font-bold text-[#60778D] sm:px-3 sm:text-xs">
