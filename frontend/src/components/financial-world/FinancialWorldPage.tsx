@@ -31,23 +31,49 @@ import { DEFAULT_FINANCIAL_WORLD_ZONE, FINANCIAL_WORLD_ZONES, getFinancialWorldZ
 
 type LoadState = { kind: "loading" | "error" } | { kind: "ready"; data: FinancialLandscape } | { kind: "historical"; history: HistoricalLandscape };
 
-type Metric = { value: string; sub: string; short?: string; warning?: boolean };
+type Metric = { value: string; sub: string; short?: string; warning?: boolean; caution?: boolean; positive?: boolean; lines?: readonly string[] };
 
 const displayMoney = (amount:number) => Number.isFinite(amount) ? formatVND(amount) : "—";
+
+/** Share severity and labels between live and historical budgets. */
+function getBudgetMetric(budgets: NonNullable<FinancialLandscape["budgets"]>, historical = false): Metric {
+  if (budgets.count === 0) return historical
+    ? { value: "—", sub: "Chưa có hạn mức lưu trong kỳ" }
+    : { value: "Chưa lập ngân sách", sub: "Không có hạn mức trong tháng" };
+  const status = budgets.atLimit + " chạm mức · " + budgets.near + " gần mức";
+  return {
+    value: budgets.over + "/" + budgets.count + " vượt mức",
+    sub: historical ? status + " · Tính lại từ hạn mức đã lưu" : status,
+    short: status,
+    warning: budgets.over > 0,
+    caution: budgets.over === 0 && (budgets.atLimit > 0 || budgets.near > 0),
+    positive: budgets.over === 0 && budgets.atLimit === 0 && budgets.near === 0,
+  };
+}
+
+function getFlowMetric(flow: FinancialLandscape["flow"]): Metric {
+  const income = "Thu " + displayMoney(flow.income);
+  const expense = "Chi " + displayMoney(flow.realExpense);
+  return {
+    value: displayMoney(flow.operatingNetCashFlow),
+    sub: income + " · " + expense,
+    lines: [income, expense],
+    warning: Number.isFinite(flow.operatingNetCashFlow) && flow.operatingNetCashFlow < 0,
+    positive: Number.isFinite(flow.operatingNetCashFlow) && flow.operatingNetCashFlow > 0,
+  };
+}
 
 function getMetrics(data: FinancialLandscape, id: FinancialWorldZoneId): Metric {
   const { balance, flow, goals, budgets } = data;
   switch (id) {
-    case "overview": return { value: displayMoney(balance.netWorth), sub: "Tổng tài sản " + displayMoney(balance.totalAssets), warning: Number.isFinite(balance.netWorth) && balance.netWorth < 0 };
+    case "overview": return { value: displayMoney(balance.netWorth), sub: "Tổng tài sản " + displayMoney(balance.totalAssets) + " · Nợ " + displayMoney(balance.totalDebt), short: "Số dư hiện tại · Không theo kỳ giao dịch", warning: Number.isFinite(balance.netWorth) && balance.netWorth < 0 };
     case "wallets": return { value: displayMoney(balance.liquidAssets), sub: "Ví, ngân hàng, ví điện tử", short: "Tiền khả dụng" };
-    case "savings": return { value: displayMoney(balance.savings), sub: "Quỹ dự phòng " + displayMoney(data.emergencyFund) };
+    case "savings": return { value: displayMoney(balance.savings), sub: "Quỹ dự phòng " + displayMoney(data.emergencyFund), short: "Số dư tích lũy" };
     case "investments": return { value: displayMoney(balance.investments + balance.forex), sub: data.forexFallbackCount > 0 ? "Forex: có tài khoản tạm tính theo vốn nạp ròng" : "Bao gồm Forex", short: data.forexFallbackCount > 0 ? "Forex · có giá trị ước tính" : "Bao gồm Forex" };
-    case "cashflow": return { value: displayMoney(flow.operatingNetCashFlow), sub: "Thu " + displayMoney(flow.income) + " · Chi " + displayMoney(flow.realExpense), warning: Number.isFinite(flow.operatingNetCashFlow) && flow.operatingNetCashFlow < 0 };
+    case "cashflow": return getFlowMetric(flow);
     case "budgets": return budgets === null
       ? { value: "Chọn kỳ tháng", sub: "Hạn mức tính theo tháng" }
-      : budgets.count === 0
-        ? { value: "Chưa lập ngân sách", sub: "Không có hạn mức trong tháng" }
-        : { value: budgets.over + "/" + budgets.count + " vượt mức", sub: budgets.atLimit + " chạm mức · " + budgets.near + " gần mức", warning: budgets.over > 0 || budgets.atLimit > 0 || budgets.near > 0 };
+      : getBudgetMetric(budgets);
     case "debts": return { value: displayMoney(balance.totalDebt), sub: Number.isFinite(balance.debtRatio) && Number.isFinite(balance.totalAssets) && balance.totalAssets > 0 ? "Tỷ lệ nợ/tài sản " + balance.debtRatio + "%" : "Chưa xác định tỷ lệ nợ/tài sản" };
     case "goals": return goals.progress === null || !Number.isFinite(goals.progress)
       ? { value: "Chưa có mục tiêu", sub: "Thêm mục tiêu tích lũy" }
@@ -60,14 +86,14 @@ function getHistoricalMetrics(history: HistoricalLandscape, id: FinancialWorldZo
   const {snapshot,flow,budgets,netWorthChange}=history;
   const unavailable={value:"—",sub:"Chưa có dữ liệu lịch sử"};
   if(id==="goals")return {value:"—",sub:"Chưa lưu dữ liệu mục tiêu"};
-  if(id==="cashflow")return flow?{value:displayMoney(flow.operatingNetCashFlow),sub:"Thu "+displayMoney(flow.income)+" · Chi "+displayMoney(flow.realExpense),warning:flow.operatingNetCashFlow<0}:unavailable;
-  if(id==="budgets")return budgets?(budgets.count===0?{value:"—",sub:"Chưa có hạn mức lưu trong kỳ"}:{value:budgets.over+"/"+budgets.count+" vượt mức",sub:"Tính lại từ hạn mức đã lưu",warning:budgets.over>0||budgets.atLimit>0||budgets.near>0}):unavailable;
+  if(id==="cashflow")return flow?getFlowMetric(flow):unavailable;
+  if(id==="budgets")return budgets?getBudgetMetric(budgets,true):unavailable;
   if(!snapshot)return unavailable;
   switch(id){
-    case "overview":return {value:displayMoney(snapshot.netWorth),sub:"Tổng tài sản "+displayMoney(snapshot.totalAssets)+(netWorthChange===null?"":" · So với tháng trước "+(netWorthChange>0?"+":"")+displayMoney(netWorthChange)),short:"Tổng tài sản "+displayMoney(snapshot.totalAssets),warning:snapshot.netWorth<0};
+    case "overview":return {value:displayMoney(snapshot.netWorth),sub:"Tổng tài sản "+displayMoney(snapshot.totalAssets)+" · Nợ "+displayMoney(snapshot.totalDebt)+(netWorthChange===null?"":" · So với bản ghi tháng trước "+(netWorthChange>0?"+":"")+displayMoney(netWorthChange)),short:"Số dư đã ghi nhận · Không phải số dư hiện tại",warning:snapshot.netWorth<0};
     case "wallets":return {value:displayMoney(snapshot.cashAndWallets),sub:"Tổng ví & tài khoản, không tách thanh khoản",short:"Tổng ví & tài khoản"};
-    case "savings":return {value:displayMoney(snapshot.savings),sub:"Số dư đã ghi nhận"};
-    case "investments":return {value:displayMoney(snapshot.investments+snapshot.forex),sub:"Bao gồm Forex đã ghi nhận"};
+    case "savings":return {value:displayMoney(snapshot.savings),sub:"Số dư đã ghi nhận",short:"Số dư tích lũy"};
+    case "investments":return {value:displayMoney(snapshot.investments+snapshot.forex),sub:"Bao gồm Forex đã ghi nhận",short:"Bao gồm Forex"};
     case "debts":return {value:displayMoney(snapshot.totalDebt),sub:"Dư nợ đã ghi nhận"};
   }
 }
@@ -168,9 +194,15 @@ export function FinancialLandscapeView({ state, period, hidden, selected, onSele
   const snapshotText = !historical ? "Tài sản hiện tại" : futureMonth ? "Tháng chưa đến" : hidden ? "Lịch sử · Đã ẩn số liệu" : history?.snapshot ? "Ghi nhận lúc "+new Intl.DateTimeFormat("vi-VN",{dateStyle:"short",timeStyle:"short",timeZone:"Asia/Ho_Chi_Minh"}).format(new Date(history.snapshot.capturedAt)) : history ? "Chưa có bản ghi tháng này" : "Lịch sử theo tháng";
   const daylight=getLandscapeDaylight(daylightMinute);
   const DaylightIcon = daylightIcons[daylight.phase];
-  const shares = { wallets: visual.liquidShare, savings: visual.savingShare, investments: visual.investmentShare };
+  // Recorded wallet totals do not identify the liquid portion.
+  // Keep the 3D liquidity gauge neutral in history; only show the recorded share in text.
+  const recordedWalletShare = !hidden && history?.snapshot && visual.savingShare !== null
+    ? history.snapshot.cashAndWallets / history.snapshot.totalAssets
+    : null;
+  const shares = { wallets: historical ? recordedWalletShare : visual.liquidShare, savings: visual.savingShare, investments: visual.investmentShare };
   const visibleMetric = (id: FinancialWorldZoneId): Metric => {
     if (hidden) return { value: "••••••", sub: "Đã ẩn số liệu" };
+    if (futureMonth) return { value: "—", sub: "Tháng chưa đến" };
     if (history) return getHistoricalMetrics(history,id);
     if (!data) return { value: "—", sub: state.kind === "error" ? "Chưa tải được" : "Đang tải dữ liệu" };
     return getMetrics(data, id);
@@ -212,14 +244,15 @@ export function FinancialLandscapeView({ state, period, hidden, selected, onSele
             {FINANCIAL_WORLD_ZONES.map((zone) => {
               const metric = visibleMetric(zone.id);
               const RegionIcon = regionIcons[zone.id];
+              const tone = metric.warning ? "warning" : metric.caution ? "caution" : metric.positive ? "positive" : "neutral";
               const share = zone.id === "wallets" || zone.id === "savings" || zone.id === "investments" ? formatAssetShare(shares[zone.id]) : null;
               return (
                 <button key={zone.id} type="button" data-financial-world-zone={zone.id} aria-pressed={selected === zone.id} onClick={() => onSelect(zone.id)}
                   style={{ "--zone-x": zone.anchor.x / 10 + "%", "--zone-y": zone.anchor.y / 5.2 + "%" } as CSSProperties}
                   className={styles.label}>
                   <span className={styles.labelName}><RegionIcon size={14} aria-hidden="true" className={styles.regionIcon} />{zoneLabel(zone.id)}</span>
-                  <strong className={styles.labelValue + (metric.warning ? " text-rose-600 dark:text-rose-400" : "")}>{metric.value}</strong>
-                  <span className={styles.labelSub}>{metric.short ?? metric.sub}</span>
+                  <strong data-landscape-metric-tone={tone} className={styles.labelValue + (metric.warning ? " text-rose-600 dark:text-rose-400" : metric.caution ? " text-amber-700 dark:text-amber-400" : metric.positive ? " text-emerald-700 dark:text-emerald-400" : "")}>{metric.value}</strong>
+                  <span className={styles.labelSub}>{metric.lines ? metric.lines.map((line) => <span className={styles.metricLine} key={line}>{line}</span>) : metric.short ?? metric.sub}</span>
                   {share !== null && <span data-landscape-share={zone.id} className={styles.share}>{share} tổng tài sản</span>}
                   {zone.id === "goals" && visual.goalProgress !== null && <span aria-hidden="true" className={styles.goalTrack}><span className={styles.goalFill} style={{ width: visual.goalProgress * 100 + "%" }} /></span>}
                 </button>
@@ -249,7 +282,7 @@ export function FinancialLandscapeView({ state, period, hidden, selected, onSele
       <section data-landscape-detail="true" aria-label="Chi tiết vùng đang chọn" className={styles.detailBar + " rounded-2xl border border-[var(--finance-border)] bg-[var(--finance-surface)] px-3 py-2 sm:px-4"}>
         <div data-landscape-detail-copy="true" aria-live="polite" className={styles.detailText}>
           <p className="text-xs font-bold text-[var(--finance-text)]">{tourStep !== null && <span data-landscape-tour-progress="true" className="mr-2 text-[var(--finance-primary)]">Tham quan {tourStep + 1}/{LANDSCAPE_TOUR_ZONES.length}{!tourAllowed ? " (tạm dừng)" : ""}</span>}{zoneLabel(active.id)} <span className="font-normal text-[var(--finance-text-secondary)]">· {activeMetric.value}</span></p>
-          <p className="mt-1 text-[11px] leading-4 text-[var(--finance-text-secondary)]">{activeMetric.sub}{historical ? " · Dữ liệu đã ghi nhận theo tháng" : " · "+active.description}</p>
+          <p className="mt-1 text-[11px] leading-4 text-[var(--finance-text-secondary)]">{activeMetric.sub}{hidden || futureMonth ? "" : historical ? (active.id === "cashflow" || active.id === "budgets" ? " · Theo kỳ đang xem" : history?.snapshot && active.id !== "goals" ? " · Dữ liệu đã ghi nhận theo tháng" : "") : " · "+active.description}</p>
         </div>
         <div data-landscape-detail-actions="true" className={styles.detailActions}>
           <Link data-financial-world-open={active.id} href={active.href} prefetch={false} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[var(--finance-border)] px-3 py-2 text-xs font-bold text-[var(--finance-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--finance-primary)]">{historical ? "Mở chức năng" : "Xem chi tiết"} <ArrowRight size={15} aria-hidden="true" /></Link>

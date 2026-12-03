@@ -530,3 +530,46 @@
 @media (forced-colors:active) {
   .timelineSummary:focus-visible,.viewDisclosure > summary:focus-visible,.cameraDisclosure > summary:focus-visible { outline-color:Highlight; }
 }
+
+
+/* Financial metric polish: exact amounts and a clearer hierarchy on portrait
+ * phones. Preserve desktop overlay, landscape and immersive behavior. */
+.metricLine { display: block; }
+@media (max-width: 639px) and (orientation: portrait) {
+  .stage .labels {
+    gap: 8px;
+    align-items: stretch;
+  }
+  .stage .label[data-financial-world-zone] {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: flex-start;
+    padding: 10px;
+    border-radius: 14px;
+  }
+  .stage .label[data-financial-world-zone="overview"],
+  .stage .label[data-financial-world-zone="goals"] {
+    grid-column: 1 / -1;
+  }
+  .stage .label[data-financial-world-zone="overview"] {
+    padding: 12px;
+    background: color-mix(in srgb, var(--finance-primary) 5%, var(--finance-surface));
+  }
+  .stage .labelName { font-size: 12px; gap: 6px; }
+  .stage .labelValue {
+    max-width: 100%;
+    margin-top: 5px;
+    font-size: clamp(14px, 4.1vw, 17px);
+    line-height: 1.25;
+    letter-spacing: -.025em;
+    overflow-wrap: anywhere;
+  }
+  .stage .label[data-financial-world-zone="overview"] .labelValue {
+    font-size: clamp(22px, 6.8vw, 28px);
+    letter-spacing: -.035em;
+  }
+  .stage .labelSub { font-size: 11px; line-height: 1.4; }
+  .stage .share { margin-top: auto; padding-top: 5px; font-size: 10px; }
+  .stage .goalTrack { display: block; width: 100%; }
+}
