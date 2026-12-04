@@ -43,6 +43,10 @@ describe("P12 unified financial calendar",()=>{
     expect(path[0].balance).toBe(100);
     expect(path.at(-1)?.balance).toBe(120);
   });
+  it("preserves the original anchor in the shared forecast across February",()=>{
+    const r=buildCalendarCashForecast(data,"2026-02-15",90);
+    expect(r.occurrences.filter(o=>o.scheduleId==="category-pay").map(o=>[o.date.getMonth()+1,o.date.getDate()])).toEqual([[2,28],[3,31],[4,30]]);
+  });
   it("aggregates same-day flows and carries balances across empty days",()=>{
     const fixture={...data,transactions:[],wallets:[{...data.wallets[0],balance:10}]};
     const r=buildCalendarCashForecast(fixture,"2026-02-25",7);

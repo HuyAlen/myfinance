@@ -555,6 +555,7 @@ export function toRecurringScheduleInputs(schedules: RecurringMoneySchedule[]) {
       type: schedule.type,
       nextRunDate:
         schedule.effectiveNextRunDate ?? schedule.nextRunDate!,
+      anchorDate: schedule.nextRunDate,
       recurrence: schedule.recurrence,
       categoryId: schedule.categoryId,
       categoryName: schedule.categoryName,

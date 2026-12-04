@@ -118,7 +118,7 @@ function emptyEditor(categories: Category[], wallets: Wallet[]): EditorState {
   };
 }
 
-export default function RecurringMoneyPage() {
+export default function RecurringMoneyPage({ focusScheduleId = "" }: { focusScheduleId?: string } = {}) {
   const dateDisplayFormat = useAccountDateFormat();
   const { selectedMonth, filterMode: globalFilterMode } = useDateFilter();
   const router = useRouter();
@@ -314,6 +314,18 @@ export default function RecurringMoneyPage() {
       return true;
     });
   }, [filterMode, schedules]);
+
+  // P12 hands off to the existing schedule manager without creating a
+  // transaction or selecting an inferred occurrence.
+  useEffect(() => {
+    if (!focusScheduleId || isLoading || loadError) return;
+    const timer = window.setTimeout(() => {
+      const element = document.getElementById("recurring-schedule-" + focusScheduleId);
+      element?.scrollIntoView({ block: "center", behavior: "auto" });
+      element?.focus({ preventScroll: true });
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [focusScheduleId, isLoading, loadError]);
 
   const groupedOccurrences = useMemo(() => {
     const groups = new Map<string, typeof occurrences>();
@@ -1108,7 +1120,7 @@ function ScheduleCard({
   onClear: () => void;
 }) {
   return (
-    <article data-recurring-schedule-card="true" className={`flex h-full min-w-0 flex-col rounded-3xl border bg-white p-4 shadow-sm sm:p-5 xl:p-4 ${schedule.issues.length > 0 ? "border-amber-200" : "border-slate-200/80"}`}>
+    <article id={"recurring-schedule-" + schedule.id} tabIndex={-1} data-recurring-schedule-card="true" className={`flex h-full min-w-0 flex-col rounded-3xl border bg-white p-4 shadow-sm sm:p-5 xl:p-4 ${schedule.issues.length > 0 ? "border-amber-200" : "border-slate-200/80"}`}>
       <div className="flex min-w-0 flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-2">
