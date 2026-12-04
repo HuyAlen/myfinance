@@ -14,6 +14,7 @@ import { useAuth } from "@/src/components/auth/AuthProvider";
 import { useHousehold } from "@/src/components/household/HouseholdProvider";
 import { supabase } from "@/src/lib/supabase";
 import { markInstant, measureAndReport } from "@/src/lib/performance/performanceMarks";
+import { createEventBatch } from "@/src/lib/performance/refreshCoalescing";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -114,6 +115,26 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     ];
 
     const channel = supabase.channel(`myfinance-global-${financeOwnerUserId}`);
+    let closed = false;
+    // One bounded window for a multi-table atomic mutation; notify each mounted
+    // consumer once, even when it subscribes to several affected tables.
+    const batch = createEventBatch<RealtimeTable>((changedTables) => {
+      if (closed) return;
+      setLastSync(new Date());
+      const callbacks = new Set<ReloadCallback>();
+      for (const table of changedTables) {
+        listenersRef.current.get(table)?.forEach((cb) => callbacks.add(cb));
+      }
+      for (const cb of callbacks) {
+        try {
+          void Promise.resolve(cb()).catch((error: unknown) => {
+            console.error("[RealtimeProvider] refresh failed", error);
+          });
+        } catch (error) {
+          console.error("[RealtimeProvider] refresh failed", error);
+        }
+      }
+    });
 
     for (const table of tables) {
       channel.on(
@@ -125,15 +146,13 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
           filter: `user_id=eq.${financeOwnerUserId}`,
         },
         () => {
-          setLastSync(new Date());
-          listenersRef.current.get(table)?.forEach((cb) => {
-            void cb();
-          });
+          if (!closed) batch.add(table);
         },
       );
     }
 
     channel.subscribe((state) => {
+      if (closed) return;
       setStatus(state);
       if (state === "SUBSCRIBED" && !hasReportedRealtimeReadyRef.current) {
         hasReportedRealtimeReadyRef.current = true;
@@ -147,6 +166,8 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     });
 
     return () => {
+      closed = true;
+      batch.dispose();
       void supabase.removeChannel(channel);
     };
   }, [financeOwnerUserId, user?.id]);

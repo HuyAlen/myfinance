@@ -6,6 +6,7 @@ import SavingsReconciliationModal from "@/src/components/savings/SavingsReconcil
 import { useHousehold } from "@/src/components/household/HouseholdProvider";
 import { useRealtimeTable } from "@/src/components/realtime/RealtimeProvider";
 import { supabase } from "@/src/lib/supabase";
+import { createLatestRefreshQueue } from "@/src/lib/performance/refreshCoalescing";
 import { formatVND } from "@/src/services/finance/financeCalculations";
 import {
   getSavingReconciliationStatus, getSavingCardReconciliationStatus, formatActualSavingBalanceInput, parseLocalizedSavingBalanceInput, savingReconciliationLabels,
@@ -44,30 +45,37 @@ function useScopedReconciliation({ savings, onApplied, owner, canWrite }: Scoped
   const [formError, setFormError] = useState("");
   const generation = useRef(0);
   const submitLock = useRef(false);
+  const refreshQueue = useRef(createLatestRefreshQueue());
 
   const refresh = useCallback(async () => {
     const request = ++generation.current;
     setLoading(true);
     setError("");
-    try {
-      const all: SavingReconciliationRow[] = [];
-      for (let offset = 0; ; offset += 200) {
-        const { data, error } = await supabase.rpc("get_saving_reconciliation_coverage", { p_owner_user_id: owner })
-          .order("saving_id", { ascending: true }).range(offset, offset + 199);
-        if (error) throw error;
-        const page = (data ?? []) as SavingReconciliationRow[];
-        all.push(...page);
-        if (page.length < 200) break;
+    return refreshQueue.current.request(async () => {
+      if (request !== generation.current) return;
+      try {
+        const all: SavingReconciliationRow[] = [];
+        for (let offset = 0; ; offset += 200) {
+          const { data, error } = await supabase.rpc("get_saving_reconciliation_coverage", { p_owner_user_id: owner })
+            .order("saving_id", { ascending: true }).range(offset, offset + 199);
+          // An intervening mutation/scope cleanup invalidates this entire read.
+          // Stop paging obsolete results and let the queued newest read win.
+          if (request !== generation.current) return;
+          if (error) throw error;
+          const page = (data ?? []) as SavingReconciliationRow[];
+          all.push(...page);
+          if (page.length < 200) break;
+        }
+        if (request === generation.current) setRows(all);
+      } catch {
+        if (request === generation.current) {
+          setRows([]);
+          setError("Không thể tải đối soát tiết kiệm. Hãy thử lại hoặc kiểm tra cập nhật cơ sở dữ liệu.");
+        }
+      } finally {
+        if (request === generation.current) setLoading(false);
       }
-      if (request === generation.current) setRows(all);
-    } catch {
-      if (request === generation.current) {
-        setRows([]);
-        setError("Không thể tải đối soát tiết kiệm. Hãy thử lại hoặc kiểm tra cập nhật cơ sở dữ liệu.");
-      }
-    } finally {
-      if (request === generation.current) setLoading(false);
-    }
+    });
   }, [owner]);
 
   useEffect(() => {

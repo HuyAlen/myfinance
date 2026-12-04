@@ -1186,6 +1186,9 @@ export async function getGoalFundingTransactions(): Promise<Transaction[]> {
     .from("transactions")
     .select("id,type,amount,categoryId,walletId,note,date", { count: "exact" })
     .eq("user_id", userId)
+    // The mapping below already excludes every other transaction type.
+    // Push the same predicate to PostgREST to avoid fetching irrelevant rows.
+    .in("type", ["expense", "saving"])
     .order("date", { ascending: false })
     .order("id", { ascending: true }));
   if (error) {
