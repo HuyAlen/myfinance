@@ -43,6 +43,14 @@ describe("Savings reconciliation discoverability", () => {
     expect(modal).toContain("event.preventDefault(); close();");
     expect(center).toContain("if (submitLock.current) return;");
   });
+  it("formats the actual balance at open and on input, and sends only the parsed number", () => {
+    expect(center).toContain("actual: formatActualSavingBalanceInput(String(row.balance))");
+    expect(center).toContain("parseLocalizedSavingBalanceInput(draft.actual)");
+    expect(modal).toContain('type="text" inputMode="decimal"');
+    expect(modal).toContain("normalizeActualSavingBalanceInput(event.target.value)");
+    expect(modal).toContain("parseLocalizedSavingBalanceInput(next) === null");
+    expect(center).toContain("p_actual_balance: actual");
+  });
   it("keeps validation, correction preview, and RPC authority separate", () => {
     expect(modal).toContain("actual !== null && Number.isSafeInteger(draft.row.balance_revision)");
     expect(modal).toContain("(!needsNote || !!draft.note.trim())");

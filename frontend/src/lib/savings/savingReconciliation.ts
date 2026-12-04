@@ -36,6 +36,30 @@ export function parseActualSavingBalance(raw: string): number | null {
     ? amount : null;
 }
 
+// The reconciliation form keeps a Vietnamese display string. Convert to the
+// canonical decimal string before validation; never strip the fractional part
+// or use a rounded currency label as a financial input.
+export function formatActualSavingBalanceInput(raw: string): string {
+  const match = /^(\d+)(?:\.(\d{0,6}))?$/.exec(raw);
+  if (!match) return raw;
+  const integer = match[1].replace(/^0+(?=\d)/, "").replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  return match[2] === undefined ? integer : integer + "," + match[2];
+}
+
+export function parseLocalizedSavingBalanceInput(display: string): number | null {
+  const value = display.trim();
+  if (!/^(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d{1,6})?$/.test(value)) return null;
+  return parseActualSavingBalance(value.replace(/\./g, "").replace(",", "."));
+}
+
+// A normal keystroke can temporarily break a grouping (e.g. appending a
+// digit to 1.000). Regroup the integer without numeric conversion, preserving
+// an optional comma and fractional digits, including a trailing comma.
+export function normalizeActualSavingBalanceInput(display: string): string {
+  if (!/^[\d.]+(?:,\d{0,6})?$/.test(display)) return display;
+  return formatActualSavingBalanceInput(display.replace(/\./g, "").replace(",", "."));
+}
+
 // Use the same authoritative coverage for card and center. A missing or
 // mismatching snapshot is not proof that a saving has never been reconciled.
 export function getSavingCardReconciliationStatus(

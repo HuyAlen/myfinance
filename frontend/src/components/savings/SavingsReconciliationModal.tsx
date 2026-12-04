@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, type FormEvent } from "react";
 import { Banknote, MessageSquareText, ShieldCheck, X } from "lucide-react";
 import { formatVND } from "@/src/services/finance/financeCalculations";
-import type { SavingReconciliationRow } from "@/src/lib/savings/savingReconciliation";
+import { normalizeActualSavingBalanceInput, parseLocalizedSavingBalanceInput, type SavingReconciliationRow } from "@/src/lib/savings/savingReconciliation";
 
 type Props = {
   draft: { row: SavingReconciliationRow; actual: string; note: string };
@@ -91,10 +91,24 @@ export default function SavingsReconciliationModal({
                 <span className="text-[10px] font-bold uppercase tracking-wide text-[#64748B] sm:text-xs">Số dư thực tế (VND)</span>
                 <div className="mt-1.5 flex min-h-12 items-center gap-2 rounded-xl border border-slate-200 bg-[#FBFDFF] px-3 transition focus-within:border-blue-300 focus-within:bg-white focus-within:ring-4 focus-within:ring-blue-100 sm:rounded-2xl sm:px-4">
                   <Banknote size={17} className="shrink-0 text-blue-500" aria-hidden="true" />
-                  <input inputMode="decimal" required value={draft.actual} disabled={saving} onChange={(event) => onChangeActual(event.target.value)}
-                    className="min-w-0 flex-1 bg-transparent text-base font-semibold text-[#4A6783] outline-none disabled:opacity-50" placeholder="0" />
+                  <input type="text" inputMode="decimal" required value={draft.actual} disabled={saving}
+                    onChange={(event) => onChangeActual(normalizeActualSavingBalanceInput(event.target.value))}
+                    onPaste={(event) => {
+                      // A pasted amount is not an intermediate keystroke.
+                      // Reject ambiguous foreign/malformed grouping rather than
+                      // silently changing its value (e.g. "1.25" into 125).
+                      const text = event.clipboardData.getData("text").trim();
+                      const input = event.currentTarget;
+                      const next = input.value.slice(0, input.selectionStart ?? 0) +
+                        text + input.value.slice(input.selectionEnd ?? input.value.length);
+                      if (parseLocalizedSavingBalanceInput(next) === null) {
+                        event.preventDefault();
+                        onChangeActual(next);
+                      }
+                    }}
+                    className="min-w-0 flex-1 bg-transparent text-base font-semibold text-[#4A6783] outline-none disabled:opacity-50" placeholder="10.000.000" />
                 </div>
-                {actual === null && <p className="mt-1 text-xs font-semibold text-rose-600">Nhập số tiền hợp lệ, không âm.</p>}
+                {actual === null && <p className="mt-1 text-xs font-semibold text-rose-600">Nhập số tiền hợp lệ, không âm (ví dụ: 10.000.000 hoặc 1.000,25).</p>}
               </label>
 
               <label className="mt-3 block min-w-0">
