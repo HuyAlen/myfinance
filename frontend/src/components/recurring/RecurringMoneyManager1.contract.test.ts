@@ -7,6 +7,7 @@ const read = (relativePath: string) => readFileSync(path.join(root, relativePath
 
 const page = read("src/components/recurring/RecurringMoneyPage.tsx");
 const route = read("app/recurring/page.tsx");
+const workspace = read("src/components/recurring/RecurringWorkspace.tsx");
 const dashboard = read("src/components/dashboard/DashboardPage.tsx");
 const sidebar = read("src/components/layout/Sidebar.tsx");
 const mobileNavigation = read("src/components/layout/mobileNavigation.ts");
@@ -15,7 +16,12 @@ const header = read("src/components/layout/Header.tsx");
 describe("RECURRING-MONEY-MANAGER-1 product wiring", () => {
   it("adds one authenticated recurring-money workspace", () => {
     expect(route).toContain("<AppShell>");
-    expect(route).toContain("<RecurringMoneyPage />");
+    expect(route).toContain('import RecurringWorkspace from "@/src/components/recurring/RecurringWorkspace"');
+    expect(route).toMatch(/<AppShell>\s*<RecurringWorkspace\s*\/>\s*<\/AppShell>/);
+    expect(workspace).toContain('import RecurringMoneyPage from "./RecurringMoneyPage"');
+    expect(workspace).toContain('useState<Tab>("recurring")');
+    expect(workspace).toContain('tab==="recurring"?<RecurringMoneyPage focusScheduleId={focusScheduleId}/>');
+    expect(workspace).toMatch(/function manage\(id:string\)\s*\{\s*setFocusScheduleId\(id\);\s*setTab\("recurring"\);\s*\}/);
     expect(sidebar).toContain('href: "/recurring"');
     expect(sidebar).toContain('label: "Định Kỳ"');
     expect(mobileNavigation).toContain('href: "/recurring"');
