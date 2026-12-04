@@ -18,12 +18,12 @@ const polishTest = readFileSync(
 ).replace(/\r\n/g, "\n");
 
 describe("SAVINGS-INTERNAL-TRANSFER-1 hotfix v2", () => {
-  it("keeps legacy savings-card contracts aligned with the new four-action layout", () => {
+  it("keeps legacy savings-card contracts aligned with the responsive reconciliation layout", () => {
     expect(mobileTest).toContain(
-      'expect(accounts).toContain("mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4");',
+      'expect(accounts).toContain("mt-3 grid grid-cols-2 gap-2 @min-[330px]:grid-cols-3");',
     );
     expect(polishTest).toContain(
-      'expect(accounts).toContain("mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4");',
+      'expect(accounts).toContain("mt-3 grid grid-cols-2 gap-2 @min-[330px]:grid-cols-3");',
     );
     expect(mobileTest).not.toContain(
       'expect(accounts).toContain("mt-3 grid grid-cols-3 gap-2");',
@@ -33,11 +33,12 @@ describe("SAVINGS-INTERNAL-TRANSFER-1 hotfix v2", () => {
     );
   });
 
-  it("preserves all four direct money actions", () => {
+  it("preserves all four existing actions and adds reconciliation", () => {
     expect(page).toContain('openMoneyMovementModal(item, "deposit")');
     expect(page).toContain('openMoneyMovementModal(item, "withdraw")');
     expect(page).toContain("openInternalTransfer(item)");
     expect(page).toContain("openHistoryModal(item)");
-    expect(page).toContain("mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4");
+    expect(page).toContain("<SavingReconciliationButton savingId={item.id} balance={item.balance} />");
+    expect(page).toContain("mt-3 grid grid-cols-2 gap-2 @min-[330px]:grid-cols-3 @min-[480px]:grid-cols-5");
   });
 });
