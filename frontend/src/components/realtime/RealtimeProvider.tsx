@@ -56,6 +56,10 @@ const RealtimeContext = createContext<RealtimeContextType>({
   _register: () => () => {},
 });
 
+// Listener registration is stable; do not subscribe every finance page to
+// connection status/lastSync updates just because it registers a callback.
+const RealtimeRegistrationContext = createContext<RealtimeContextType["_register"]>(() => () => {});
+
 // ─── Provider ─────────────────────────────────────────────────────────────────
 
 export function RealtimeProvider({ children }: { children: ReactNode }) {
@@ -182,15 +186,17 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
   const effectiveLastSync = user?.id && financeOwnerUserId ? lastSync : null;
 
   return (
-    <RealtimeContext.Provider
-      value={{
-        status: effectiveStatus,
-        lastSync: effectiveLastSync,
-        _register: register,
-      }}
-    >
-      {children}
-    </RealtimeContext.Provider>
+    <RealtimeRegistrationContext.Provider value={register}>
+      <RealtimeContext.Provider
+        value={{
+          status: effectiveStatus,
+          lastSync: effectiveLastSync,
+          _register: register,
+        }}
+      >
+        {children}
+      </RealtimeContext.Provider>
+    </RealtimeRegistrationContext.Provider>
   );
 }
 
@@ -207,7 +213,7 @@ export function useRealtime() {
  * receive a Supabase Realtime event.
  */
 export function useRealtimeTable(tables: RealtimeTable[], cb: ReloadCallback) {
-  const { _register } = useContext(RealtimeContext);
+  const _register = useContext(RealtimeRegistrationContext);
   const cbRef = useRef(cb);
 
   useEffect(() => {
