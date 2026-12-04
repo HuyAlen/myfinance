@@ -7,7 +7,7 @@ import {formatVND} from "@/src/services/finance/financeCalculations";
 import {PlannerValue} from "@/src/components/goals/PlannerValue";
 import {MAX_PLAN_EVENTS,MAX_PLAN_INPUT,parsePlanAssumptions,type PlanAssumptions} from "@/src/lib/goals/lifePlanner";
 import {buildTwinFrame,buildTwinProjection,defaultTwinPlan,twinEventsForZone,type TwinFrame,type TwinUpcoming} from "./financialWorldDigitalTwin";
-import {loadDigitalTwin,type TwinData} from "./loadDigitalTwin";
+import type {TwinData} from "./loadDigitalTwin";
 import {getFinancialWorldZone,type FinancialWorldZoneId} from "./financialWorldZones";
 
 const panel="min-w-0 shrink-0 rounded-2xl border border-[var(--finance-border)] bg-[var(--finance-surface)] p-3 sm:p-4";
@@ -51,8 +51,10 @@ export default function DigitalTwinWorkspace({userId,ownerId,selected,hidden,ren
     if(!enabled)return;
     const g=++generation.current;setLoading(true);setError("");
     try{
+      const {loadDigitalTwin}=await import("./loadDigitalTwin");
+      if(!active.current||g!==generation.current)return;
       const next=await loadDigitalTwin({userId,ownerId});
-      if(active.current&&g===generation.current){setData(next);setPlan(previous=>previous??defaultTwinPlan(next.snapshot));}
+      if(active.current&&g===generation.current){setData(next);const snapshot=next.snapshot;if(snapshot)setPlan(previous=>previous??defaultTwinPlan(snapshot));}
     }catch(e){if(active.current&&g===generation.current){setData(null);setError(e instanceof Error?e.message:"Không tải được dữ liệu.");}}
     finally{if(active.current&&g===generation.current)setLoading(false);}
   },[userId,ownerId,enabled]);
@@ -64,7 +66,7 @@ export default function DigitalTwinWorkspace({userId,ownerId,selected,hidden,ren
   },[reload,enabled]);
   useRealtimeTable(enabled?["wallets","savings","saving_transactions","transactions","categories","investments","forex_accounts","forex_cash_transactions","debts","goals"]:[],reload);
   const projection=useMemo(()=>{
-    if(!enabled||!data||!plan||tab!=="future"||loading)return {result:null,error:""};
+    if(!enabled||!data?.snapshot||!plan||tab!=="future"||loading)return {result:null,error:""};
     try{return {result:buildTwinProjection(data.snapshot,plan),error:""};}
     catch(e){return {result:null,error:e instanceof Error?e.message:"Không tính được mô phỏng."};}
   },[data,plan,tab,loading,enabled]);
@@ -78,7 +80,7 @@ export default function DigitalTwinWorkspace({userId,ownerId,selected,hidden,ren
     {tab==="future"&&plan&&<div className="mt-2 grid min-w-0 gap-1.5 sm:grid-cols-[auto_minmax(0,1fr)] sm:items-center"><div className="flex min-w-0 flex-wrap gap-1">{[0,12,60,120,240].filter(n=>n<=plan.months).map(n=><button key={n} type="button" aria-pressed={month===n} onClick={()=>setMonth(n)} className={btn+" px-2 "+(month===n?"ring-1 ring-[#2F80ED]":"")}>{n===0?"Mốc đầu":n/12+" năm"}</button>)}</div><label className="block min-w-0 text-xs font-bold text-[var(--finance-text)]">{frame?.label??"Tháng +"+Math.min(month,plan.months)} · +{Math.min(month,plan.months)}/{plan.months} tháng<input aria-label="Thời điểm mô phỏng" type="range" min={0} max={plan.months} step={1} value={Math.min(month,plan.months)} onChange={e=>setMonth(Number(e.currentTarget.value))} className="mt-1 w-full accent-[#2F80ED]"/></label></div>}
   </section>:<button type="button" disabled={hidden} aria-expanded={false} onClick={begin} className={btn+" w-full shrink-0"} data-p16-open><Clock3 size={15}/> Tương lai &amp; sự kiện tài chính <ChevronDown size={14}/></button>;
   function choosePlan(id:string){
-    if(!data)return;
+    if(!data?.snapshot)return;
     const selectedPlan=data.plans.find(p=>p.id===id);
     const next=selectedPlan?structuredClone(selectedPlan.assumptions):defaultTwinPlan(data.snapshot);
     setPlanId(id);setPlan(next);setMonth(m=>Math.min(m,next.months));setEventMonth(m=>Math.min(m,next.months));setFormError("");
@@ -99,6 +101,8 @@ export default function DigitalTwinWorkspace({userId,ownerId,selected,hidden,ren
       <div className="flex shrink-0 gap-1"><button type="button" aria-label="Làm mới Digital Twin" disabled={loading} onClick={()=>void reload()} className={btn+" px-2"}><RefreshCw size={15}/></button><button type="button" onClick={close} className={btn}>Đóng</button></div>
     </div>
     {loading?<p role="status" className={text+" mt-3"}>Đang tải dữ liệu P11/P12…</p>:error?<p role="alert" className="mt-3 text-xs text-rose-600">{error}</p>:data&&<>
+      {tab==="events"&&data.calendarError&&<p role="alert" className="mt-3 text-xs text-rose-600">{data.calendarError}</p>}
+      {tab==="future"&&data.plannerError&&<p role="alert" className="mt-3 text-xs text-rose-600">{data.plannerError}</p>}
       {tab==="events"&&upcoming&&<div className="mt-3 space-y-3" data-p16-live-events>
         <p className={text}>30 ngày tới · Sự kiện P12, không tự ghi giao dịch. Chọn vùng trên cảnh quan để lọc sự kiện.</p>
         <div className="grid grid-cols-2 gap-2">
@@ -115,7 +119,7 @@ export default function DigitalTwinWorkspace({userId,ownerId,selected,hidden,ren
         </div>
         <div className="rounded-xl border border-[var(--finance-border)] p-3"><p className={header}><ShieldCheck size={15} className="mr-1 inline"/> Phân tích sức khỏe tài chính</p><p className={text+" mt-1"}>Cảnh báo ở trên là quy tắc dựa trên dữ liệu, không phải nhận định do AI tạo. Mở AI Insights nếu cần phân tích sâu hơn.</p><Link href="/ai-insights" prefetch={false} className={btn+" mt-2 w-full"}>Mở AI Insights</Link></div>
       </div>}
-      {tab==="future"&&plan&&<div className="mt-3 space-y-3" data-p16-future-controls>
+      {tab==="future"&&plan&&data.snapshot&&<div className="mt-3 space-y-3" data-p16-future-controls>
         <p className="rounded-xl border border-indigo-200 bg-indigo-50 p-2.5 text-xs font-bold text-indigo-800">MÔ PHỎNG · Thay đổi cảnh 3D, không ghi vào tài chính thực tế. Không phải dự báo giá trị tài sản.</p>
         <label className="block text-xs font-bold text-[var(--finance-text)]">Kịch bản P11<select value={planId} onChange={e=>choosePlan(e.target.value)} className={field}><option value="">Giả định tạm thời (20 năm)</option>{data.plans.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
         {data.plansError&&<p role="status" className={text}>{data.plansError}</p>}

@@ -77,3 +77,29 @@ export function twinEventsForZone(upcoming:TwinUpcoming,zone:FinancialWorldZoneI
 export function safeTwinVisual(frame:TwinFrame,hidden:boolean):LandscapeVisual{
   return hidden?getLandscapeVisual(null,true):frame.visual;
 }
+
+/** Explanations for the selected region use only the already-read data.
+ * No AI provider, additional network request, guessed investment returns,
+ * or opaque financial score. Unknown zones are explicit in future mode. */
+export function twinZoneExplanation(zone:FinancialWorldZoneId,frame:TwinFrame|null,upcoming:TwinUpcoming|null):string|null{
+  if(frame){
+    if(zone==="overview"||zone==="wallets"){
+      if(frame.cash<0)return "Tiền mô phỏng âm tại mốc này. Thử điều chỉnh khoản thu, chi hoặc thời điểm sự kiện trong kịch bản.";
+      if(frame.reserveCoverage!==null&&frame.reserveCoverage<1)return "Tiền mô phỏng chưa phủ đủ mức dự phòng đã đặt.";
+      return frame.reserveCoverage===null?"Kịch bản không đặt mức dự phòng.":"Tiền mô phỏng đang phủ đủ mức dự phòng đã đặt tại mốc này.";
+    }
+    if(zone==="cashflow")return frame.delta===null?"Mốc đầu, chưa có tháng mô phỏng trước để so sánh.":frame.delta<0?"Tiền giảm so với tháng trước; kiểm tra các khoản chi và mục tiêu trong giả định.":"Tiền không giảm so với tháng mô phỏng trước.";
+    if(zone==="goals")return frame.goalsDue===0?"Chưa có mục tiêu đến hạn trong kịch bản tại mốc này.":frame.goalShortfall>0?"Một hoặc nhiều mục tiêu đến hạn chưa đủ nguồn vốn mô phỏng.":"Các mục tiêu đến hạn đủ vốn theo giả định; không phải xác nhận đã hoàn thành thực tế.";
+    return "Khu vực này không có dự báo từ P11; không suy diễn số dư hoặc lợi nhuận tương lai.";
+  }
+  if(!upcoming)return null;
+  if(zone==="overview"||zone==="wallets"||zone==="cashflow"){
+    const date=upcoming.forecast.firstNegativeDate;
+    return (date?"Lịch định kỳ đang dự báo âm tiền từ "+date+". Kiểm tra khả năng chi trả trước mốc này.":"Chưa phát hiện âm tiền trong các lịch định kỳ hợp lệ của 30 ngày tới.")+(upcoming.excludedCount?" Có "+upcoming.excludedCount+" lịch lỗi chưa được tính.":"");
+  }
+  if(zone==="savings")return (upcoming.counts.savings??0)>0?"Có mốc đáo hạn tiết kiệm trong 30 ngày tới. Kiểm tra kỳ hạn và số tiền thực nhận; chưa tự cộng vào ví.":"Chưa có mốc đáo hạn được xác định trong 30 ngày tới.";
+  if(zone==="debts")return (upcoming.counts.debts??0)>0?"Có mốc nợ đến hạn. Số dư nợ hiển thị chỉ tham chiếu; kiểm tra số tiền phải trả thực tế.":"Chưa có mốc nợ được xác định trong 30 ngày tới.";
+  if(zone==="goals")return "Chuyển sang Tương lai 3D để thử khả năng tài trợ mục tiêu theo kịch bản P11.";
+  if(zone==="budgets")return "Xem ngân sách và AI Insights để kiểm tra mức sử dụng hạn mức thực tế.";
+  return "P12 không dự báo giá trị đầu tư. Xem số liệu thực tế hoặc mở AI Insights.";
+}

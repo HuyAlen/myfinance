@@ -16,7 +16,7 @@ import FinancialLandscapeTimeline from "./FinancialLandscapeTimeline";
 import { useLandscapeImmersive } from "./useLandscapeImmersive";
 import type { FinancialLandscape } from "./financialLandscapeModel";
 import DigitalTwinWorkspace, { type TwinRender } from "./DigitalTwinWorkspace";
-import { safeTwinVisual, type TwinFrame } from "./financialWorldDigitalTwin";
+import { safeTwinVisual, twinZoneExplanation, type TwinFrame } from "./financialWorldDigitalTwin";
 import FinancialLandscapeScene from "./FinancialLandscapeScene";
 import { formatAssetShare, getLandscapeVisual } from "./financialLandscapeVisual";
 import { getFinancialWeather, LANDSCAPE_WEATHER_LABELS } from "./financialLandscapeWeather";
@@ -230,6 +230,7 @@ export function FinancialLandscapeView({ state, period, hidden, selected, onSele
     return getMetrics(data, id);
   };
   const activeMetric = visibleMetric(active.id);
+  const twinInsight=!hidden?twinZoneExplanation(active.id,twinFrame,upcoming):null;
 
   return (
     <div data-financial-world="true" data-financial-landscape="true" data-landscape-version="p4" data-landscape-quality="p4.1" data-landscape-interaction="p4.2" data-landscape-weather-version="p5" data-landscape-history-version="p6" data-landscape-mobile-version="p8" data-landscape-audit-version="p9" data-landscape-citizens-version="p10.1" data-landscape-transport-version="p10.2" data-landscape-wildlife-version="p10.3" data-landscape-daylight-version="p10.4" data-landscape-weather-reactions-version="p10.5" data-landscape-polish-version="p10.6" data-landscape-time-mode={simulation?"simulation":historical ? "history" : "live"} data-p16-panel-open={twin?.open&&!hidden?"true":"false"} data-landscape-digital-twin-version="p16" className={styles.viewport}>
@@ -309,6 +310,7 @@ export function FinancialLandscapeView({ state, period, hidden, selected, onSele
         <div data-landscape-detail-copy="true" aria-live="polite" className={styles.detailText}>
           <p className="text-xs font-bold text-[var(--finance-text)]">{tourStep !== null && <span data-landscape-tour-progress="true" className="mr-2 text-[var(--finance-primary)]">Tham quan {tourStep + 1}/{LANDSCAPE_TOUR_ZONES.length}{!tourAllowed ? " (tạm dừng)" : ""}</span>}{zoneLabel(active.id)} <span className="font-normal text-[var(--finance-text-secondary)]">· {activeMetric.value}</span></p>
           <p className="mt-1 text-[11px] leading-4 text-[var(--finance-text-secondary)]">{activeMetric.sub}{hidden || futureMonth || simulation ? "" : historical ? (active.id === "cashflow" || active.id === "budgets" ? " · Theo kỳ đang xem" : history?.snapshot && active.id !== "goals" ? " · Dữ liệu đã ghi nhận theo tháng" : "") : " · "+active.description}</p>
+          {twinInsight&&<p data-p16-zone-insight className="mt-1 text-xs font-semibold leading-snug text-[var(--finance-text)]">{twinInsight}</p>}
         </div>
         <div data-landscape-detail-actions="true" className={styles.detailActions}>
           <Link data-financial-world-open={active.id} href={active.href} prefetch={false} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[var(--finance-border)] px-3 py-2 text-xs font-bold text-[var(--finance-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--finance-primary)]">{simulation?"Mở dữ liệu thực tế":historical ? "Mở chức năng" : "Xem chi tiết"} <ArrowRight size={15} aria-hidden="true" /></Link>
