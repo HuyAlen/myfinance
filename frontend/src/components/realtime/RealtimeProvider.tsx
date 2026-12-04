@@ -14,6 +14,8 @@ import { useAuth } from "@/src/components/auth/AuthProvider";
 import { useHousehold } from "@/src/components/household/HouseholdProvider";
 import { supabase } from "@/src/lib/supabase";
 import { markInstant, measureAndReport } from "@/src/lib/performance/performanceMarks";
+import { createEventBatch } from "@/src/lib/performance/refreshCoalescing";
+import { invalidateFinanceReadFlights } from "@/src/lib/performance/financeReadTransport";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -53,6 +55,10 @@ const RealtimeContext = createContext<RealtimeContextType>({
   lastSync: null,
   _register: () => () => {},
 });
+
+// Listener registration is stable; do not subscribe every finance page to
+// connection status/lastSync updates just because it registers a callback.
+const RealtimeRegistrationContext = createContext<RealtimeContextType["_register"]>(() => () => {});
 
 // ─── Provider ─────────────────────────────────────────────────────────────────
 
@@ -114,6 +120,26 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     ];
 
     const channel = supabase.channel(`myfinance-global-${financeOwnerUserId}`);
+    let closed = false;
+    // One bounded window for a multi-table atomic mutation; notify each mounted
+    // consumer once, even when it subscribes to several affected tables.
+    const batch = createEventBatch<RealtimeTable>((changedTables) => {
+      if (closed) return;
+      setLastSync(new Date());
+      const callbacks = new Set<ReloadCallback>();
+      for (const table of changedTables) {
+        listenersRef.current.get(table)?.forEach((cb) => callbacks.add(cb));
+      }
+      for (const cb of callbacks) {
+        try {
+          void Promise.resolve(cb()).catch((error: unknown) => {
+            console.error("[RealtimeProvider] refresh failed", error);
+          });
+        } catch (error) {
+          console.error("[RealtimeProvider] refresh failed", error);
+        }
+      }
+    });
 
     for (const table of tables) {
       channel.on(
@@ -125,15 +151,18 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
           filter: `user_id=eq.${financeOwnerUserId}`,
         },
         () => {
-          setLastSync(new Date());
-          listenersRef.current.get(table)?.forEach((cb) => {
-            void cb();
-          });
+          if (!closed) {
+            // Invalidate immediately, not after the batching window: a new read
+            // must never join a request started before this mutation event.
+            invalidateFinanceReadFlights();
+            batch.add(table);
+          }
         },
       );
     }
 
     channel.subscribe((state) => {
+      if (closed) return;
       setStatus(state);
       if (state === "SUBSCRIBED" && !hasReportedRealtimeReadyRef.current) {
         hasReportedRealtimeReadyRef.current = true;
@@ -147,6 +176,8 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     });
 
     return () => {
+      closed = true;
+      batch.dispose();
       void supabase.removeChannel(channel);
     };
   }, [financeOwnerUserId, user?.id]);
@@ -155,15 +186,17 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
   const effectiveLastSync = user?.id && financeOwnerUserId ? lastSync : null;
 
   return (
-    <RealtimeContext.Provider
-      value={{
-        status: effectiveStatus,
-        lastSync: effectiveLastSync,
-        _register: register,
-      }}
-    >
-      {children}
-    </RealtimeContext.Provider>
+    <RealtimeRegistrationContext.Provider value={register}>
+      <RealtimeContext.Provider
+        value={{
+          status: effectiveStatus,
+          lastSync: effectiveLastSync,
+          _register: register,
+        }}
+      >
+        {children}
+      </RealtimeContext.Provider>
+    </RealtimeRegistrationContext.Provider>
   );
 }
 
@@ -180,7 +213,7 @@ export function useRealtime() {
  * receive a Supabase Realtime event.
  */
 export function useRealtimeTable(tables: RealtimeTable[], cb: ReloadCallback) {
-  const { _register } = useContext(RealtimeContext);
+  const _register = useContext(RealtimeRegistrationContext);
   const cbRef = useRef(cb);
 
   useEffect(() => {

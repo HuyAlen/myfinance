@@ -850,12 +850,16 @@ export default function SavingsPage({
       }))
       .filter((item) => item.value > 0);
 
+    // Build the lookup once instead of scanning every account for each ledger
+    // entry. Preserve the previous first-match and missing-account behavior.
+    const savingNamesById = new Map<string, string>();
+    for (const saving of localSavings) {
+      if (!savingNamesById.has(saving.id)) savingNamesById.set(saving.id, saving.name);
+    }
     const recentTransactions = allTransactions
       .map((transaction) => ({
         ...transaction,
-        savingName:
-          localSavings.find((saving) => saving.id === transaction.savingId)
-            ?.name ?? "Khoản tiết kiệm",
+        savingName: savingNamesById.get(transaction.savingId) ?? "Khoản tiết kiệm",
       }))
       .sort((left, right) => right.date.localeCompare(left.date));
 

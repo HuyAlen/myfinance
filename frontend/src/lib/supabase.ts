@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { createFinanceReadTransport, getFinanceReadRevision } from "@/src/lib/performance/financeReadTransport";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -27,6 +28,9 @@ const globalForSupabase = globalThis as SupabaseGlobal;
 export const supabase =
   globalForSupabase.__myFinanceSupabaseClient ??
   createClient(supabaseUrl, supabaseAnonKey, {
+    ...(typeof window !== "undefined" && process.env.NEXT_PUBLIC_FINANCE_READ_COALESCING !== "false"
+      ? { global: { fetch: createFinanceReadTransport(supabaseUrl, (input, init) => globalThis.fetch(input, init), getFinanceReadRevision) } }
+      : {}),
     auth: {
       persistSession: true,
       autoRefreshToken: true,

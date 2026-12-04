@@ -1,0 +1,335 @@
+{
+  "baseline": {
+    "origin": "http://127.0.0.1:3100",
+    "sha": "aeb3ec485f74b7177eb0f9e2f4f9b988de96e447",
+    "repoPath": "REPLACE_BASELINE_WORKTREE"
+  },
+  "candidate": {
+    "origin": "http://127.0.0.1:3101",
+    "sha": "REPLACE_EXACT_PR_HEAD",
+    "repoPath": "REPLACE_CANDIDATE_WORKTREE"
+  },
+  "supabaseOrigin": "http://127.0.0.1:54321",
+  "fixtureId": "REPLACE_DISPOSABLE_FIXTURE_ID",
+  "playwrightPackageJson": "REPLACE_PLAYWRIGHT_TOOL_DIRECTORY_PACKAGE_JSON",
+  "output": "REPLACE_PRIVATE_OUTPUT_PATH",
+  "cases": [
+    {
+      "id": "dashboard",
+      "path": "/",
+      "warmStart": "/wallets",
+      "first": [
+        {
+          "selector": "[data-dashboard-number=\"hero-net-worth\"]",
+          "expected": "REPLACE_EXACT_FIXTURE_VALUE"
+        }
+      ],
+      "complete": [
+        {
+          "selector": "REPLACE_UNIQUE_DATA_READY_SELECTOR",
+          "expected": "REPLACE_EXACT_COMPLETED_FIXTURE_VALUE"
+        }
+      ],
+      "warmActions": {
+        "desktop": [
+          "a[href=\"/\"]"
+        ],
+        "mobile": [
+          "REPLACE_MOBILE_NAV_ACTION"
+        ]
+      }
+    },
+    {
+      "id": "quick-record",
+      "path": "/",
+      "warmStart": "/",
+      "first": [
+        {
+          "selector": "[role=dialog]",
+          "expected": "REPLACE_EXACT_FIXTURE_VALUE"
+        }
+      ],
+      "complete": [
+        {
+          "selector": "REPLACE_UNIQUE_DATA_READY_SELECTOR",
+          "expected": "REPLACE_EXACT_COMPLETED_FIXTURE_VALUE"
+        }
+      ],
+      "warmActions": {
+        "desktop": [
+          "REPLACE_ACTUAL_UI_ACTION"
+        ],
+        "mobile": [
+          "REPLACE_MOBILE_NAV_ACTION"
+        ]
+      },
+      "coldActions": {
+        "desktop": [
+          "REPLACE_ACTUAL_UI_ACTION"
+        ],
+        "mobile": [
+          "REPLACE_ACTUAL_UI_ACTION"
+        ]
+      }
+    },
+    {
+      "id": "transactions",
+      "path": "/transactions",
+      "warmStart": "/",
+      "first": [
+        {
+          "selector": "[data-transaction-income-expense-scope=\"true\"]",
+          "expected": "REPLACE_EXACT_FIXTURE_VALUE"
+        }
+      ],
+      "complete": [
+        {
+          "selector": "REPLACE_UNIQUE_DATA_READY_SELECTOR",
+          "expected": "REPLACE_EXACT_COMPLETED_FIXTURE_VALUE"
+        }
+      ],
+      "warmActions": {
+        "desktop": [
+          "a[href=\"/transactions\"]"
+        ],
+        "mobile": [
+          "REPLACE_MOBILE_NAV_ACTION"
+        ]
+      }
+    },
+    {
+      "id": "wallets",
+      "path": "/wallets",
+      "warmStart": "/",
+      "first": [
+        {
+          "selector": "[data-finance-depth-value=\"wallet\"]",
+          "expected": "REPLACE_EXACT_FIXTURE_VALUE"
+        }
+      ],
+      "complete": [
+        {
+          "selector": "REPLACE_UNIQUE_DATA_READY_SELECTOR",
+          "expected": "REPLACE_EXACT_COMPLETED_FIXTURE_VALUE"
+        }
+      ],
+      "warmActions": {
+        "desktop": [
+          "a[href=\"/wallets\"]"
+        ],
+        "mobile": [
+          "REPLACE_MOBILE_NAV_ACTION"
+        ]
+      }
+    },
+    {
+      "id": "savings",
+      "path": "/savings",
+      "warmStart": "/",
+      "first": [
+        {
+          "selector": "[data-finance-premium-card=\"saving\"]",
+          "expected": "REPLACE_EXACT_FIXTURE_VALUE"
+        }
+      ],
+      "complete": [
+        {
+          "selector": "REPLACE_UNIQUE_DATA_READY_SELECTOR",
+          "expected": "REPLACE_EXACT_COMPLETED_FIXTURE_VALUE"
+        }
+      ],
+      "warmActions": {
+        "desktop": [
+          "a[href=\"/savings\"]"
+        ],
+        "mobile": [
+          "REPLACE_MOBILE_NAV_ACTION"
+        ]
+      }
+    },
+    {
+      "id": "investments",
+      "path": "/investments",
+      "warmStart": "/",
+      "first": [
+        {
+          "selector": "[data-finance-depth-card=\"asset\"]",
+          "expected": "REPLACE_EXACT_FIXTURE_VALUE"
+        }
+      ],
+      "complete": [
+        {
+          "selector": "REPLACE_UNIQUE_DATA_READY_SELECTOR",
+          "expected": "REPLACE_EXACT_COMPLETED_FIXTURE_VALUE"
+        }
+      ],
+      "warmActions": {
+        "desktop": [
+          "a[href=\"/investments\"]"
+        ],
+        "mobile": [
+          "REPLACE_MOBILE_NAV_ACTION"
+        ]
+      }
+    },
+    {
+      "id": "forex",
+      "path": "/investments",
+      "warmStart": "/",
+      "first": [
+        {
+          "selector": "[data-ui=forex-account-workstation]",
+          "expected": "REPLACE_EXACT_FIXTURE_VALUE"
+        }
+      ],
+      "complete": [
+        {
+          "selector": "REPLACE_UNIQUE_DATA_READY_SELECTOR",
+          "expected": "REPLACE_EXACT_COMPLETED_FIXTURE_VALUE"
+        }
+      ],
+      "warmActions": {
+        "desktop": [
+          "REPLACE_ACTUAL_UI_ACTION",
+          "REPLACE_FOREX_TAB_ACTION"
+        ],
+        "mobile": [
+          "REPLACE_MOBILE_NAV_ACTION"
+        ]
+      },
+      "coldActions": {
+        "desktop": [
+          "REPLACE_ACTUAL_UI_ACTION"
+        ],
+        "mobile": [
+          "REPLACE_ACTUAL_UI_ACTION"
+        ]
+      }
+    },
+    {
+      "id": "debts",
+      "path": "/debts",
+      "warmStart": "/",
+      "first": [
+        {
+          "selector": "main h1",
+          "expected": "REPLACE_EXACT_FIXTURE_VALUE"
+        }
+      ],
+      "complete": [
+        {
+          "selector": "REPLACE_UNIQUE_DATA_READY_SELECTOR",
+          "expected": "REPLACE_EXACT_COMPLETED_FIXTURE_VALUE"
+        }
+      ],
+      "warmActions": {
+        "desktop": [
+          "a[href=\"/debts\"]"
+        ],
+        "mobile": [
+          "REPLACE_MOBILE_NAV_ACTION"
+        ]
+      }
+    },
+    {
+      "id": "goals",
+      "path": "/goals",
+      "warmStart": "/",
+      "first": [
+        {
+          "selector": "[data-finance-premium-card=\"goal\"]",
+          "expected": "REPLACE_EXACT_FIXTURE_VALUE"
+        }
+      ],
+      "complete": [
+        {
+          "selector": "REPLACE_UNIQUE_DATA_READY_SELECTOR",
+          "expected": "REPLACE_EXACT_COMPLETED_FIXTURE_VALUE"
+        }
+      ],
+      "warmActions": {
+        "desktop": [
+          "a[href=\"/goals\"]"
+        ],
+        "mobile": [
+          "REPLACE_MOBILE_NAV_ACTION"
+        ]
+      }
+    },
+    {
+      "id": "budgets",
+      "path": "/budgets",
+      "warmStart": "/",
+      "first": [
+        {
+          "selector": "[data-finance-premium-card=\"budget\"]",
+          "expected": "REPLACE_EXACT_FIXTURE_VALUE"
+        }
+      ],
+      "complete": [
+        {
+          "selector": "REPLACE_UNIQUE_DATA_READY_SELECTOR",
+          "expected": "REPLACE_EXACT_COMPLETED_FIXTURE_VALUE"
+        }
+      ],
+      "warmActions": {
+        "desktop": [
+          "a[href=\"/budgets\"]"
+        ],
+        "mobile": [
+          "REPLACE_MOBILE_NAV_ACTION"
+        ]
+      }
+    },
+    {
+      "id": "reports",
+      "path": "/reports",
+      "warmStart": "/",
+      "first": [
+        {
+          "selector": "main h1",
+          "expected": "REPLACE_EXACT_FIXTURE_VALUE"
+        }
+      ],
+      "complete": [
+        {
+          "selector": "REPLACE_UNIQUE_DATA_READY_SELECTOR",
+          "expected": "REPLACE_EXACT_COMPLETED_FIXTURE_VALUE"
+        }
+      ],
+      "warmActions": {
+        "desktop": [
+          "a[href=\"/reports\"]"
+        ],
+        "mobile": [
+          "REPLACE_MOBILE_NAV_ACTION"
+        ]
+      }
+    },
+    {
+      "id": "financial-world",
+      "path": "/financial-world",
+      "warmStart": "/",
+      "first": [
+        {
+          "selector": "[data-financial-world=\"true\"]",
+          "expected": "REPLACE_EXACT_FIXTURE_VALUE"
+        }
+      ],
+      "complete": [
+        {
+          "selector": "REPLACE_UNIQUE_DATA_READY_SELECTOR",
+          "expected": "REPLACE_EXACT_COMPLETED_FIXTURE_VALUE"
+        }
+      ],
+      "warmActions": {
+        "desktop": [
+          "a[href=\"/financial-world\"]"
+        ],
+        "mobile": [
+          "REPLACE_MOBILE_NAV_ACTION"
+        ]
+      }
+    }
+  ]
+}

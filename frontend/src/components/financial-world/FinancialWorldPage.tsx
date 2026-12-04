@@ -104,7 +104,7 @@ const regionIcons = { overview: Layers, wallets: Wallet, savings: PiggyBank, inv
 
 const buttonClass = "min-h-11 rounded-xl border border-[var(--finance-border)] bg-[var(--finance-surface)] px-3 py-2 text-xs font-bold text-[var(--finance-text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--finance-primary)]";
 
-export function FinancialLandscapeView({ state, period, hidden, selected, onSelect: selectZone, onToggle, onRefresh, motionEnabled, onToggleMotion, weatherEnabled = true, onToggleWeather, citizensEnabled = true, onToggleCitizens, transportEnabled = true, onToggleTransport, wildlifeEnabled = true, onToggleWildlife, daylightMode = "auto", daylightMinute = DAYLIGHT_NOON, onDaylightMode, qualityMode = "auto", onQualityMode, historicalMonth = null, futureMonth = false }: {
+export function FinancialLandscapeView({ state, period, hidden, selected, onSelect: selectZone, onToggle, onRefresh, motionEnabled, onToggleMotion, weatherEnabled = true, onToggleWeather, citizensEnabled = true, onToggleCitizens, transportEnabled = true, onToggleTransport, wildlifeEnabled = true, onToggleWildlife, daylightMode = "auto", daylightMinute = DAYLIGHT_NOON, onDaylightMode, qualityMode = "auto", onQualityMode, historicalMonth = null, futureMonth = false, refreshing = false }: {
   state: LoadState;
   period: string;
   hidden: boolean;
@@ -129,6 +129,7 @@ export function FinancialLandscapeView({ state, period, hidden, selected, onSele
   onQualityMode?: (mode:LandscapeQualityMode)=>void;
   historicalMonth?: string | null;
   futureMonth?: boolean;
+  refreshing?: boolean;
 }) {
   // Keep the DOM ref local to the component. The hook returns only render-safe state.
   const stageRef = useRef<HTMLDivElement>(null);
@@ -224,7 +225,7 @@ export function FinancialLandscapeView({ state, period, hidden, selected, onSele
                 {active3D && <button type="button" data-landscape-reset-camera="true" onClick={() => sendCamera("reset")} className={buttonClass + " inline-flex items-center gap-2"}><RotateCcw size={15} aria-hidden="true" /> Góc nhìn gốc</button>}
                 <button type="button" aria-label="Chuyển động 3D" aria-pressed={motionEnabled} data-landscape-motion-toggle="true" onClick={() => { resetTilt(); stopTour(); onToggleMotion(); }} className={buttonClass + " inline-flex items-center gap-2"}>{motionEnabled ? <Pause size={15} aria-hidden="true" /> : <Play size={15} aria-hidden="true" />}{motionEnabled ? "Tắt chuyển động" : "Bật chuyển động"}</button>
                 <button type="button" onClick={onToggle} aria-pressed={hidden} aria-label={hidden ? "Hiện số liệu" : "Ẩn số liệu"} className={buttonClass + " inline-flex items-center gap-2"}>{hidden ? <Eye size={16} aria-hidden="true" /> : <EyeOff size={16} aria-hidden="true" />}{hidden ? "Hiện số liệu" : "Ẩn số liệu"}</button>
-                <button type="button" onClick={() => { stopTour(); onRefresh(); }} disabled={state.kind === "loading"} className={buttonClass + " inline-flex items-center gap-2 disabled:opacity-50"}><RotateCcw size={15} aria-hidden="true" /> Làm mới</button>
+                <button type="button" onClick={() => { stopTour(); onRefresh(); }} disabled={state.kind === "loading" || refreshing} className={buttonClass + " inline-flex items-center gap-2 disabled:opacity-50"}><RotateCcw size={15} aria-hidden="true" /> Làm mới</button>
               </div>
             </div>
           </details>
@@ -232,7 +233,8 @@ export function FinancialLandscapeView({ state, period, hidden, selected, onSele
         <p className={styles.sceneStatus + " flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--finance-text-secondary)]"}>{snapshotText} · Dòng tiền {period}<span className={styles.weatherStatus} aria-live="polite" data-landscape-weather-label="true"><DaylightIcon size={13} aria-hidden="true" />{DAYLIGHT_PHASE_LABELS[daylight.phase]} · {LANDSCAPE_WEATHER_LABELS[weather]}</span></p>
       </header>
       {(state.kind === "loading" || state.kind === "error") && <p role="status" className="rounded-xl border border-[var(--finance-border)] bg-[var(--finance-surface)] p-3 text-sm text-[var(--finance-text-secondary)]">{state.kind === "error" ? "Chưa tải được bức tranh tài chính. Kiểm tra kết nối và chọn Làm mới." : "Đang tải dữ liệu tài chính…"}</p>}
-      <section aria-label="Bức tranh tài chính 3D" aria-busy={state.kind === "loading"} className={styles.frame + " rounded-3xl border border-[var(--finance-border)] bg-[var(--finance-surface-soft)] p-2 sm:p-3"}>
+      {refreshing && (state.kind === "ready" || state.kind === "historical") && <p role="status" className="rounded-xl border border-[var(--finance-border)] bg-[var(--finance-surface)] px-3 py-2 text-xs text-[var(--finance-text-secondary)]">Đang đồng bộ · Hiển thị dữ liệu lần tải trước.</p>}
+      <section aria-label="Bức tranh tài chính 3D" aria-busy={state.kind === "loading" || refreshing} className={styles.frame + " rounded-3xl border border-[var(--finance-border)] bg-[var(--finance-surface-soft)] p-2 sm:p-3"}>
         <div className={styles.sceneSpace}>
         <div className={styles.stage} data-landscape-stage="true" data-landscape-renderer={active3D ? "webgl" : "svg"} data-landscape-weather={weather} data-landscape-daylight={daylight.phase} data-landscape-touch-mode={touchEnabled&&active3D?"true":"false"} data-landscape-motion={running && !active3D && qualityMode!=="economy" ? "running" : "paused"} ref={stageRef} onPointerMove={onPointerMove} onPointerLeave={resetTilt} onPointerCancel={resetTilt}>
           <div className={styles.depthPlane}>
@@ -341,11 +343,13 @@ function LandscapeLoad({ userId, ownerId, start, end, budgetMonth, period, hidde
   const [state, setState] = useState<LoadState>({ kind: "loading" });
   const [selected, setSelected] = useState<FinancialWorldZoneId>(DEFAULT_FINANCIAL_WORLD_ZONE);
   const [generation, setGeneration] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
   useEffect(() => {
     let cancelled = false;
     const timeout = window.setTimeout(() => {
       if (!cancelled) {
         cancelled = true;
+        setRefreshing(false);
         setState({ kind: "error" });
       }
     }, 20000);
@@ -357,15 +361,21 @@ function LandscapeLoad({ userId, ownerId, start, end, budgetMonth, period, hidde
     void request.then(
       (nextState) => { if (!cancelled) setState(nextState); },
       () => { if (!cancelled) setState({ kind: "error" }); },
-    ).finally(() => window.clearTimeout(timeout));
+    ).finally(() => {
+      window.clearTimeout(timeout);
+      if (!cancelled) setRefreshing(false);
+    });
     return () => { cancelled = true; window.clearTimeout(timeout); };
   }, [userId, ownerId, start, end, budgetMonth, generation, historicalMonth, currentMonth, futureMonth]);
   function refresh() {
-    setState({ kind: "loading" });
+    // The loader is keyed by user/workspace/period. Retain only the last
+    // successful view in this same scope while fetching fresh authoritative data.
+    setState((previous) => previous.kind === "error" ? { kind: "loading" } : previous);
+    setRefreshing(true);
     setGeneration((value) => value + 1);
   }
   useRealtimeTable(["wallets", "savings", "saving_transactions", "transactions", "categories", "investments", "forex_accounts", "forex_cash_transactions", "debts", "goals", "budgets", "net_worth_snapshots"], refresh);
-  return <FinancialLandscapeView state={state} period={period} hidden={hidden} selected={selected} onSelect={setSelected} onToggle={onToggle} onRefresh={refresh} motionEnabled={motionEnabled} onToggleMotion={onToggleMotion} weatherEnabled={weatherEnabled} onToggleWeather={onToggleWeather} citizensEnabled={citizensEnabled} onToggleCitizens={onToggleCitizens} transportEnabled={transportEnabled} onToggleTransport={onToggleTransport} wildlifeEnabled={wildlifeEnabled} onToggleWildlife={onToggleWildlife} daylightMode={daylightMode} daylightMinute={daylightMinute} onDaylightMode={onDaylightMode} qualityMode={qualityMode} onQualityMode={onQualityMode} historicalMonth={historicalMonth} futureMonth={futureMonth} />;
+  return <FinancialLandscapeView state={state} period={period} hidden={hidden} selected={selected} onSelect={setSelected} onToggle={onToggle} onRefresh={refresh} refreshing={refreshing} motionEnabled={motionEnabled} onToggleMotion={onToggleMotion} weatherEnabled={weatherEnabled} onToggleWeather={onToggleWeather} citizensEnabled={citizensEnabled} onToggleCitizens={onToggleCitizens} transportEnabled={transportEnabled} onToggleTransport={onToggleTransport} wildlifeEnabled={wildlifeEnabled} onToggleWildlife={onToggleWildlife} daylightMode={daylightMode} daylightMinute={daylightMinute} onDaylightMode={onDaylightMode} qualityMode={qualityMode} onQualityMode={onQualityMode} historicalMonth={historicalMonth} futureMonth={futureMonth} />;
 }
 
 export default function FinancialWorldPage() {

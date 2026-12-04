@@ -22,7 +22,12 @@ describe("WALLET-RECONCILIATION-CENTER-1 realtime contract", () => {
 
   it("keeps callbacks routed through the same shared table listener map", () => {
     expect(source).toContain(
-      "listenersRef.current.get(table)?.forEach((cb) => {",
+      "listenersRef.current.get(table)?.forEach((cb) => callbacks.add(cb))",
     );
+    expect(source).toContain("for (const table of changedTables)");
+    expect(source).toContain("const callbacks = new Set<ReloadCallback>()");
+    expect(source).toContain("for (const cb of callbacks)");
+    expect(source).toContain("batch.add(table)");
+    expect(source).toContain("batch.dispose()");
   });
 });
