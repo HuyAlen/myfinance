@@ -14,9 +14,9 @@ export function PlannerValue({value,className="",compact=false}:{value:string;cl
       style={{fontSize} as CSSProperties}>{value}</span>
   </div>;
 }
-export function PlannerAmountRow({label,value,tone="text-slate-800",horizontal=false}:{label:string;value:string;tone?:string;horizontal?:boolean}){
+export function PlannerAmountRow({label,value,tone="text-[#36536B]",horizontal=false}:{label:string;value:string;tone?:string;horizontal?:boolean}){
   return <div data-p11-amount-row className={"grid min-w-0 grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] items-baseline gap-x-2 "+(horizontal?"":"sm:block")}>
-    <dt className="text-[11px] font-medium leading-tight text-slate-500 sm:text-xs">{label}</dt>
-    <dd className={"min-w-0 text-right "+(horizontal?"":"sm:mt-1 sm:text-left")}><PlannerValue value={value} compact className={"font-bold "+tone}/></dd>
+    <dt className="text-[10px] font-bold uppercase leading-tight tracking-wide text-[#61788F] sm:text-[10px]">{label}</dt>
+    <dd className={"min-w-0 text-right "+(horizontal?"":"sm:mt-1 sm:text-left")}><PlannerValue value={value} compact className={"font-black "+tone}/></dd>
   </div>;
 }

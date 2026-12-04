@@ -1,28 +1,35 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, CalendarDays, ChartNoAxesCombined, RefreshCw, ShieldCheck, Target, Trash2 } from "lucide-react";
+import { ArrowRight, ArrowUpRight, CalendarDays, ChartNoAxesCombined, Landmark, RefreshCw, ShieldCheck, Target, Trash2, TrendingUp, Wallet, type LucideIcon } from "lucide-react";
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useAuth } from "@/src/components/auth/AuthProvider";
 import { useHousehold } from "@/src/components/household/HouseholdProvider";
 import { useRealtimeTable } from "@/src/components/realtime/RealtimeProvider";
 import { CurrencyInput } from "@/src/components/ui/CurrencyInput";
 import { PlannerValue, PlannerAmountRow } from "./PlannerValue";
+import { GOAL_PLANNER_STYLE as S, GOAL_PLANNER_TONES, type GoalPlannerTone } from "./goalPlannerPresentation";
 import { formatVND } from "@/src/services/finance/financeCalculations";
 import { defaultPlan, MAX_PLAN_EVENTS, MAX_PLAN_GOALS, MAX_PLAN_INPUT, parsePlanAssumptions, planMonth, simulateLifePlan, type PlanAssumptions, type PlanSnapshot } from "@/src/lib/goals/lifePlanner";
 import { deleteLifePlan, loadPlannerSnapshot, loadSavedPlans, saveLifePlan, type PlannerScope, type SavedPlan } from "@/src/lib/goals/lifePlannerStorage";
 
-const panel="min-w-0 rounded-3xl border border-[#DCE6EF] bg-white p-3 shadow-sm sm:p-6";
-const button="min-h-11 rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50 sm:px-4 sm:text-sm";
-const primary="min-h-11 rounded-xl bg-[#2F80ED] px-3 py-2 text-xs font-bold text-white transition hover:bg-blue-600 disabled:opacity-50 sm:px-4 sm:text-sm";
-const field="min-h-11 w-full min-w-0 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-base text-slate-900 sm:px-3 sm:text-sm";
-const title="min-w-0 text-base font-black leading-tight text-[#36536B] sm:text-lg";
+const panel=S.panel;
+const button=S.secondary;
+const primary=S.primary;
+const field=S.field;
+const title=S.title;
 
-function Metric({label,value,note}:{label:string;value:string;note?:string}){
-  return <div data-p11-metric className="min-w-0 rounded-2xl border border-slate-100 bg-slate-50 px-2.5 py-2.5 sm:p-4">
-    <p className="text-[11px] font-bold leading-tight text-slate-500 sm:text-xs">{label}</p>
-    <PlannerValue value={value} className="mt-1.5 font-black text-[#36536B]"/>
-    {note&&<p className="mt-1 text-[10px] leading-tight text-slate-500 sm:text-xs">{note}</p>}
+// Mirrors GoalsPage.KpiCard: four semantic tints, uppercase label,
+// inset icon, bold complete value and short supporting text.
+function Metric({label,value,note,tone,icon:Icon}:{label:string;value:string;note?:string;tone:GoalPlannerTone;icon:LucideIcon}){
+  return <div data-p11-metric data-goal-kpi-tone={tone}
+    className={"min-w-0 rounded-2xl border px-2.5 py-3 shadow-[0_3px_10px_rgba(54,83,107,0.05)] sm:rounded-3xl sm:p-4 "+GOAL_PLANNER_TONES[tone]}>
+    <div className="flex min-w-0 items-center justify-between gap-1 sm:gap-2">
+      <p className="min-w-0 text-[9px] font-black uppercase leading-tight tracking-wide opacity-75 sm:text-[10px] sm:tracking-[0.16em]">{label}</p>
+      <div className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-white/85 shadow-sm sm:size-9 sm:rounded-2xl"><Icon size={15} aria-hidden="true"/></div>
+    </div>
+    <PlannerValue value={value} className="mt-1.5 font-black tracking-tight sm:mt-2"/>
+    {note&&<p className="mt-1 text-[10px] font-semibold leading-tight opacity-75 sm:text-[11px]">{note}</p>}
   </div>;
 }
 function NumberField({label,value,onChange,min,max,step=1}:{label:string;value:number;onChange:(value:number)=>void;min:number;max:number;step?:number}){
@@ -135,49 +142,55 @@ function ScopedPlanner({userId,ownerId,mode,onSimulate}:PlannerScope&{mode:"plan
   if(!snapshot||!plan)return <section className={panel}>{loading?<p role="status">Đang tải dữ liệu kế hoạch tài chính…</p>:<><p role="alert" className="text-sm text-rose-700">{loadError||"Chưa có dữ liệu kế hoạch."}</p><button className={button+" mt-3"} onClick={()=>void reload()}>Thử lại</button></>}</section>;
   const result=projection.result;
   const dateAt=(month:number|null)=>month===null?"Không":month===0?"Hiện tại":planMonth(snapshot.asOfMonth,month);
-  return <div className="min-w-0 space-y-3 pb-24 sm:space-y-4 md:pb-0" data-life-planner="p11">
-    <section className={panel}>
+  return <div className="min-w-0 space-y-4 pb-24 md:space-y-6 md:pb-0" data-life-planner="p11">
+    <section className={S.hero} data-p11-command-center>
+      <div className={S.heroInner}>
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 sm:gap-3">
-        <div className="min-w-0"><p className="text-[10px] font-bold uppercase tracking-wide text-[#2F80ED] sm:text-xs">Kế hoạch dài hạn</p><h1 className="mt-1 whitespace-nowrap text-[clamp(1rem,4.8vw,1.25rem)] font-black leading-tight text-[#36536B] sm:text-3xl">{mode==="plan"?"Kế hoạch tài chính":"Mô phỏng tài chính"}</h1></div>
+        <div className="min-w-0"><p className="text-[10px] font-black uppercase tracking-[0.16em] text-[#2F80ED] sm:text-[11px] sm:tracking-[0.18em]">Trung tâm mục tiêu</p><h1 className="mt-1 whitespace-nowrap text-[clamp(1rem,5vw,1.5rem)] font-black tracking-tight leading-tight text-[#36536B] sm:text-4xl">{mode==="plan"?"Kế hoạch tài chính":"Mô phỏng tài chính"}</h1><p className="mt-1 hidden text-sm text-[#61788F] sm:block">Lập kế hoạch dài hạn và đánh giá dòng tiền cho các mục tiêu của bạn.</p></div>
         <button type="button" aria-label="Làm mới dữ liệu" title="Làm mới dữ liệu" className={button+" inline-flex min-w-11 shrink-0 items-center justify-center gap-2 whitespace-nowrap"} disabled={loading} onClick={()=>void reload()}><RefreshCw size={16} className="shrink-0"/><span className="hidden sm:inline">Làm mới dữ liệu</span></button>
       </div>
       {loading&&<p className="mt-3 text-xs text-amber-700" role="status">Đang cập nhật dữ liệu thực tế; kết quả cũ chỉ để tham khảo.</p>}
-      <div className="mt-3 grid grid-cols-2 gap-2 lg:grid-cols-4">
-        <Metric label="Tài sản ròng" value={formatVND(snapshot.currentNetWorth)}/>
-        <Metric label="Tiền trong ví" value={formatVND(snapshot.currentCash)}/>
-        <Metric label="Dư nợ" value={formatVND(snapshot.totalDebt)}/>
-        <Metric label="Thu − chi/tháng" value={formatVND(snapshot.averageIncome-snapshot.averageExpense)} note="6 tháng trọn vẹn"/>
+      <div className={S.grid}>
+        <Metric label="Tài sản ròng" value={formatVND(snapshot.currentNetWorth)} tone="blue" icon={Landmark} note="Hiện tại"/>
+        <Metric label="Tiền trong ví" value={formatVND(snapshot.currentCash)} tone="emerald" icon={Wallet} note="Tiền khả dụng"/>
+        <Metric label="Dư nợ" value={formatVND(snapshot.totalDebt)} tone="rose" icon={ArrowUpRight} note="Còn phải trả"/>
+        <Metric label="Thu − chi/tháng" value={formatVND(snapshot.averageIncome-snapshot.averageExpense)} tone="indigo" icon={TrendingUp} note="Bình quân 6 tháng"/>
       </div>
       <p className="mt-3 flex items-center gap-1.5 text-[11px] font-medium text-emerald-700 sm:text-xs"><ShieldCheck size={15} className="shrink-0"/> Chỉ mô phỏng, không sửa số dư hay giao dịch.</p>
-      <details className="mt-2 rounded-xl border border-slate-100 px-2.5 py-2 text-xs text-slate-600">
+      <details className={"mt-2 text-xs text-[#61788F] "+S.inset}>
         <summary className="cursor-pointer font-bold">Nguồn dữ liệu · {snapshot.observedMonths}/6 tháng</summary>
         <p className="mt-2 leading-relaxed">Thu chi từ {snapshot.observedFrom} đến {snapshot.observedTo}. Tháng trống vẫn tính vào bình quân. Kiểm tra giả định nếu dữ liệu chưa đủ hoặc có khoản trả nợ chưa ghi nhận.</p>
         <p className="mt-1 leading-relaxed">Chỉ dùng tiền trong ví và quỹ tiết kiệm linh hoạt được xác minh. Không sửa nợ. Đầu tư và Forex chỉ tham chiếu trong tài sản ròng.</p>
       </details>
       {snapshot.observedMonths<6&&<p className="mt-2 text-[11px] font-medium text-amber-700">Dữ liệu chưa đủ 6 tháng. Kiểm tra giả định thu chi.</p>}
+      </div>
     </section>
     {mode==="plan"?<section className={panel}>
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2"><h2 className={title}><Target size={16} className="mr-1 hidden sm:inline"/> Kế hoạch mục tiêu</h2><button className={primary+" inline-flex shrink-0 items-center gap-1 whitespace-nowrap"} onClick={onSimulate}>Mô phỏng <ArrowRight size={14} className="hidden sm:inline"/></button></div>
-      <p className="mt-2 text-sm text-slate-500">Chọn mục tiêu, tháng hoàn thành. Cùng tháng: ưu tiên theo thứ tự chọn.</p>
-      {snapshot.goals.length===0?<p className="mt-4 text-sm text-slate-500">Bạn chưa có mục tiêu. Hãy thêm mục tiêu ở tab Mục tiêu.</p>:<div className="mt-4 space-y-3">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2"><div className="min-w-0"><p className={S.eyebrow}>Ưu tiên thực hiện</p><h2 className={"mt-1 "+title}>Kế hoạch mục tiêu</h2></div><button className={primary+" inline-flex shrink-0 items-center gap-1 whitespace-nowrap"} onClick={onSimulate}>Mô phỏng <ArrowRight size={14} className="hidden sm:inline"/></button></div>
+      <p className="mt-2 text-[11px] leading-4 text-[#61788F] sm:text-xs">Chọn mục tiêu, tháng hoàn thành. Cùng tháng: ưu tiên theo thứ tự chọn.</p>
+      {snapshot.goals.length===0?<p className="mt-4 text-sm text-slate-500">Bạn chưa có mục tiêu. Hãy thêm mục tiêu ở tab Mục tiêu.</p>:<div className="mt-3 grid gap-3 sm:mt-4 sm:gap-4 lg:grid-cols-2">
         {snapshot.goals.map(goal=>{
           const selected=plan.goals.find(g=>g.goalId===goal.id);
           const order=plan.goals.findIndex(g=>g.goalId===goal.id)+1;
-          return <div key={goal.id} className="rounded-2xl border border-slate-200 p-3">
-            <label className="flex items-start gap-2 font-bold text-slate-800"><input type="checkbox" className="mt-1 size-4 shrink-0" checked={!!selected} disabled={!selected&&plan.goals.length>=MAX_PLAN_GOALS} onChange={e=>patch("goals",e.target.checked?[...plan.goals,{goalId:goal.id,month:Math.min(12,plan.months)}]:plan.goals.filter(g=>g.goalId!==goal.id))}/><span className="min-w-0 break-words">{goal.name}{selected&&<span className="ml-2 text-xs text-blue-600">#{order}</span>}</span></label>
-            <dl className="mt-2 grid gap-1.5 sm:grid-cols-3 sm:gap-2">
-              <PlannerAmountRow label="Mục tiêu" value={formatVND(goal.target)}/>
-              <PlannerAmountRow label="Đã ghi nhận" value={formatVND(goal.recordedFunding)}/>
-              <PlannerAmountRow label="Quỹ xác minh" value={formatVND(goal.verifiedReserved)}/>
+          return <div key={goal.id} data-p11-goal-card className={S.card}>
+            <label className="flex min-h-11 cursor-pointer items-center gap-2.5 sm:gap-3">
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-linear-to-br from-blue-500 to-cyan-400 text-white shadow-sm"><Target size={20} aria-hidden="true"/></span>
+              <span className="min-w-0 flex-1"><span className="block break-words text-sm font-black text-[#36536B] sm:text-base">{goal.name}</span>{selected&&<span className="mt-0.5 inline-flex rounded-full border border-blue-200 bg-blue-100 px-2 py-0.5 text-[10px] font-bold text-blue-700">Ưu tiên #{order}</span>}</span>
+              <input type="checkbox" className="size-5 shrink-0 accent-[#2F80ED]" checked={!!selected} disabled={!selected&&plan.goals.length>=MAX_PLAN_GOALS} onChange={e=>patch("goals",e.target.checked?[...plan.goals,{goalId:goal.id,month:Math.min(12,plan.months)}]:plan.goals.filter(g=>g.goalId!==goal.id))}/>
+            </label>
+            <dl data-dark-surface="goal-card-metrics" className={"mt-3 grid gap-1.5 sm:grid-cols-3 sm:gap-2 "+S.metrics}>
+              <PlannerAmountRow label="Mục tiêu" value={formatVND(goal.target)} tone="text-[#2F80ED]"/>
+              <PlannerAmountRow label="Đã ghi nhận" value={formatVND(goal.recordedFunding)} tone="text-emerald-600"/>
+              <PlannerAmountRow label="Quỹ xác minh" value={formatVND(goal.verifiedReserved)} tone="text-[#61788F]"/>
             </dl>
-            <details className="mt-2 text-[11px] text-slate-500"><summary className="cursor-pointer">Nguồn tiền mục tiêu</summary><p className="mt-1 leading-relaxed">{goal.note}</p></details>
-            {selected&&<div className="mt-2 max-w-48"><NumberField label="Sau (tháng)" value={selected.month} min={1} max={plan.months} onChange={value=>patch("goals",plan.goals.map(g=>g.goalId===goal.id?{...g,month:value}:g))}/></div>}
+            <details className="mt-2 text-[11px] text-[#61788F]"><summary className="cursor-pointer font-semibold">Nguồn tiền mục tiêu</summary><p className="mt-1 leading-relaxed">{goal.note}</p></details>
+            {selected&&<div data-dark-surface="goal-forecast" className={"mt-3 "+S.inset}><NumberField label="Sau (tháng)" value={selected.month} min={1} max={plan.months} onChange={value=>patch("goals",plan.goals.map(g=>g.goalId===goal.id?{...g,month:value}:g))}/></div>}
           </div>;
         })}
         {plan.goals.some(g=>!snapshot.goals.some(goal=>goal.id===g.goalId))&&<button className={button} onClick={()=>patch("goals",plan.goals.filter(g=>snapshot.goals.some(goal=>goal.id===g.goalId)))}>Bỏ mục tiêu đã xóa khỏi kịch bản</button>}
       </div>}
     </section>:<section className={panel}>
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2"><h2 className={title}>Giả định mô phỏng</h2><button aria-label="Dùng dữ liệu thực tế" title="Dùng dữ liệu thực tế" className={button+" whitespace-nowrap"} onClick={()=>{setPlan(defaultPlan(snapshot));setActionError("");}}><span className="sm:hidden">Đặt lại</span><span className="hidden sm:inline">Dùng dữ liệu thực tế</span></button></div>
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2"><div className="min-w-0"><p className={S.eyebrow}>Điều chỉnh kịch bản</p><h2 className={"mt-1 "+title}>Giả định mô phỏng</h2></div><button aria-label="Dùng dữ liệu thực tế" title="Dùng dữ liệu thực tế" className={button+" whitespace-nowrap"} onClick={()=>{setPlan(defaultPlan(snapshot));setActionError("");}}><span className="sm:hidden">Đặt lại</span><span className="hidden sm:inline">Dùng dữ liệu thực tế</span></button></div>
       <div className="mt-3 grid grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-3">
         <NumberField label="Thời hạn (tháng)" value={plan.months} min={12} max={360} onChange={value=>patch("months",value)}/>
         <CurrencyInput className="col-span-2 sm:col-span-1" label="Thu nhập/tháng" value={String(plan.monthlyIncome)} onChange={raw=>patch("monthlyIncome",Number(raw))}/>
@@ -189,7 +202,7 @@ function ScopedPlanner({userId,ownerId,mode,onSimulate}:PlannerScope&{mode:"plan
       </div>
       <p className="mt-3 text-[11px] text-slate-500">Tỷ lệ giả định, không phải lợi nhuận đảm bảo. Nhập chi phí gồm trả nợ, thuế và phí.</p>
       <details className="mt-1 text-[11px] text-slate-500"><summary className="cursor-pointer font-bold">Giới hạn mô phỏng</summary><p className="mt-1 leading-relaxed">Mặc định tỷ lệ 0%. Lạm phát áp dụng vào chi phí và giá mục tiêu. Không tự tính lãi vay, biến động đầu tư, thuế hay phí; nhập các khoản dự kiến vào chi phí hoặc sự kiện.</p></details>
-      <div className="mt-5 border-t border-slate-100 pt-4"><h3 className="font-black text-slate-700"><CalendarDays size={17} className="mr-2 inline"/> Sự kiện cuộc sống</h3>
+      <div className="mt-5 border-t border-[#E4ECF3] pt-4"><p className={S.eyebrow}>Các mốc tương lai</p><h3 className="mt-1 font-black text-[#36536B]"><CalendarDays size={17} className="mr-1.5 inline"/> Sự kiện cuộc sống</h3>
         <p className="mt-1 text-xs text-slate-500">Thêm khoản thu/chi một lần như học phí, mua xe, thưởng hoặc chi phí đột xuất. Không khai báo lại khoản đã chọn trong mục tiêu.</p>
         <div className="mt-3 grid grid-cols-2 gap-2.5 sm:gap-3">
           <label className="col-span-2 min-w-0 text-xs font-bold text-slate-700 sm:col-span-1 sm:text-sm">Tên sự kiện<input className={field+" mt-1"} maxLength={100} value={eventName} onChange={e=>setEventName(e.target.value)} placeholder="Ví dụ: Học phí"/></label>
@@ -198,35 +211,35 @@ function ScopedPlanner({userId,ownerId,mode,onSimulate}:PlannerScope&{mode:"plan
           <CurrencyInput className="col-span-2 sm:col-span-1" label="Số tiền sự kiện" value={eventAmount} onChange={setEventAmount}/>
         </div>
         <button className={button+" mt-3"} disabled={plan.events.length>=MAX_PLAN_EVENTS||Number(eventAmount)>MAX_PLAN_INPUT} onClick={addEvent}>Thêm sự kiện</button>
-        <div className="mt-3 space-y-2">{plan.events.map(e=><div key={e.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-xl bg-slate-50 p-2.5 text-sm"><div className="min-w-0"><p className="break-words font-bold text-slate-700">{e.name}</p><dl className="mt-1"><PlannerAmountRow label={"Tháng "+e.month} value={(e.kind==="income"?"+":"−")+formatVND(e.amount)} horizontal/></dl></div><button type="button" aria-label={"Bỏ sự kiện "+e.name} onClick={()=>patch("events",plan.events.filter(item=>item.id!==e.id))} className={button+" flex min-w-11 shrink-0 items-center justify-center"}><Trash2 size={15}/></button></div>)}</div>
+        <div className="mt-3 space-y-2">{plan.events.map(e=><div key={e.id} className={"grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 text-sm "+S.inset}><div className="min-w-0"><p className="break-words font-bold text-slate-700">{e.name}</p><dl className="mt-1"><PlannerAmountRow label={"Tháng "+e.month} value={(e.kind==="income"?"+":"−")+formatVND(e.amount)} horizontal/></dl></div><button type="button" aria-label={"Bỏ sự kiện "+e.name} onClick={()=>patch("events",plan.events.filter(item=>item.id!==e.id))} className={button+" flex min-w-11 shrink-0 items-center justify-center"}><Trash2 size={15}/></button></div>)}</div>
       </div>
     </section>}
     <section className={panel} data-life-planner-results>
-      <h2 className={title}><ChartNoAxesCombined size={18} className="mr-2 inline"/> Kết quả dự kiến</h2>
+      <p className={S.eyebrow}>Triển vọng tài chính</p><h2 className={"mt-1 "+title}><ChartNoAxesCombined size={18} className="mr-1.5 inline"/> Kết quả dự kiến</h2>
       {projection.error&&<p role="alert" className="mt-3 rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{projection.error}</p>}
       {result&&<>
-        <div className="mt-3 grid grid-cols-2 gap-2 lg:grid-cols-4">
-          <Metric label="Tiền cuối kỳ" value={formatVND(result.endingCash)}/>
-          <Metric label="Mức thấp nhất" value={formatVND(result.minimumCash)} note={"Âm tiền: "+dateAt(result.firstDeficit)}/>
-          <Metric label="Thiếu hụt mục tiêu" value={formatVND(result.totalShortfall)}/>
-          <Metric label="Dưới quỹ dự phòng" value={dateAt(result.firstReserveBreach)}/>
+        <div className={S.grid}>
+          <Metric label="Tiền cuối kỳ" value={formatVND(result.endingCash)} tone="blue" icon={Wallet}/>
+          <Metric label="Mức thấp nhất" value={formatVND(result.minimumCash)} tone={result.minimumCash<0?"rose":"emerald"} icon={TrendingUp} note={"Âm tiền: "+dateAt(result.firstDeficit)}/>
+          <Metric label="Còn thiếu" value={formatVND(result.totalShortfall)} tone="rose" icon={ArrowUpRight} note="Thiếu hụt mục tiêu"/>
+          <Metric label="Dưới dự phòng" value={dateAt(result.firstReserveBreach)} tone="indigo" icon={ShieldCheck} note="Lần đầu dưới quỹ"/>
         </div>
         {(result.firstDeficit!==null||result.totalShortfall>0)&&<p className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-800" role="status">Kịch bản chưa đủ tiền. Hãy điều chỉnh thời hạn, thu chi hoặc mục tiêu. Không giả định tự động vay thêm.</p>}
         <div className="mt-3 h-56 w-full min-w-0 sm:h-64" role="img" aria-label="Biểu đồ tiền khả dụng theo năm"><ResponsiveContainer width="100%" height="100%"><LineChart data={chartData} margin={{top:8,right:8,left:0,bottom:0}}><CartesianGrid strokeDasharray="3 3" vertical={false}/><XAxis dataKey="label" fontSize={10} minTickGap={14} interval="preserveStartEnd"/><YAxis width={48} fontSize={10} tickFormatter={v=>Intl.NumberFormat("vi-VN",{notation:"compact"}).format(Number(v))}/><Tooltip formatter={v=>formatVND(Number(v))}/><Legend wrapperStyle={{fontSize:11}}/><Line type="linear" dataKey="cash" name="Tiền khả dụng" stroke="#2F80ED" dot={false} strokeWidth={2}/><Line type="linear" dataKey="reserve" name="Quỹ dự phòng" stroke="#94a3b8" dot={false} strokeDasharray="4 4"/>{comparison.result&&<Line type="linear" dataKey="comparison" name="Kịch bản so sánh" stroke="#10b981" dot={false}/>}</LineChart></ResponsiveContainer></div>
         <p className="mt-2 text-xs text-slate-500">Biểu đồ hiển thị mốc năm. Các cảnh báo tính trên toàn bộ từng tháng.</p>
-        <div className="mt-3 space-y-2">{result.goals.map(goal=><div className="min-w-0 rounded-2xl border border-slate-100 p-3" key={goal.goalId}><div className="flex items-start justify-between gap-2"><p className="min-w-0 break-words text-sm font-bold text-slate-800">{goal.name}</p><span className="shrink-0 whitespace-nowrap text-xs text-slate-500">{dateAt(goal.month)}</span></div><dl className="mt-2 grid gap-1.5 sm:grid-cols-4 sm:gap-2"><PlannerAmountRow label="Giá dự kiến" value={formatVND(goal.target)}/><PlannerAmountRow label="Quỹ riêng" value={formatVND(goal.reserved)}/><PlannerAmountRow label="Từ ví" value={formatVND(goal.allocated)}/><PlannerAmountRow label="Còn thiếu" value={formatVND(goal.shortfall)} tone={goal.shortfall?"text-rose-700":"text-emerald-700"}/></dl></div>)}</div>
+        <div className="mt-3 grid gap-2 lg:grid-cols-2">{result.goals.map(goal=><div className={S.card} key={goal.goalId}><div className="flex items-start justify-between gap-2"><p className="min-w-0 break-words text-sm font-bold text-slate-800">{goal.name}</p><span className="shrink-0 whitespace-nowrap text-xs text-slate-500">{dateAt(goal.month)}</span></div><dl data-dark-surface="goal-card-metrics" className={"mt-2 grid gap-1.5 sm:grid-cols-2 sm:gap-2 "+S.metrics}><PlannerAmountRow label="Giá dự kiến" value={formatVND(goal.target)}/><PlannerAmountRow label="Quỹ riêng" value={formatVND(goal.reserved)}/><PlannerAmountRow label="Từ ví" value={formatVND(goal.allocated)}/><PlannerAmountRow label="Còn thiếu" value={formatVND(goal.shortfall)} tone={goal.shortfall?"text-rose-700":"text-emerald-700"}/></dl></div>)}</div>
       </>}
     </section>
     <section className={panel}>
-      <h2 className={title}>Kịch bản đã lưu & so sánh</h2>
+      <p className={S.eyebrow}>Kế hoạch của tôi</p><h2 className={"mt-1 "+title}>Kịch bản đã lưu & so sánh</h2>
       <p className="mt-1 text-xs text-slate-500">Lưu giả định cá nhân theo không gian tài chính, không lưu số dư thực tế. Mỗi lần mở dùng dữ liệu tài chính mới nhất.</p>
       <div className="mt-3 grid grid-cols-[minmax(0,1fr)_auto] gap-2"><input aria-label="Tên kịch bản" className={field} placeholder="Ví dụ: Kế hoạch 5 năm" maxLength={100} value={name} onChange={e=>setName(e.target.value)}/><button className={primary+" shrink-0 whitespace-nowrap"} disabled={busy||loading||!result||!name.trim()||!!savedError} onClick={()=>void save()}>Lưu kịch bản</button></div>
       {savedError&&<div className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-800" role="alert">{savedError} <button className={button} onClick={()=>void reloadSaved()}>Thử lại</button></div>}
       {actionError&&<p role="alert" className="mt-3 text-sm text-rose-700">{actionError}</p>}
       {!savedError&&saved.length===0&&<p className="mt-3 text-sm text-slate-500">Chưa có kịch bản đã lưu.</p>}
-      <div className="mt-3 space-y-2">{saved.map(row=><div key={row.id} className="rounded-xl border border-slate-100 p-3"><div className="grid min-w-0 gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center"><span className="min-w-0 break-words text-sm font-bold text-slate-800">{row.name}</span><div className="grid grid-cols-3 gap-1.5 sm:flex"><button className={button+" whitespace-nowrap"} disabled={busy} onClick={()=>{setPlan(row.assumptions);setActionError("");onSimulate();}}>Mở</button><button className={button+" whitespace-nowrap"} onClick={()=>setCompareId(previous=>previous===row.id?"":row.id)} aria-pressed={compareId===row.id}>{compareId===row.id?"Bỏ so sánh":"So sánh"}</button><button className={button+" whitespace-nowrap"} disabled={busy} onClick={()=>setDeleteId(row.id)}>Xóa</button></div></div>{deleteId===row.id&&<div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-rose-700"><span>Xóa kịch bản này?</span><button className={button} disabled={busy} onClick={()=>void remove()}>Xác nhận</button><button className={button} disabled={busy} onClick={()=>setDeleteId(null)}>Hủy</button></div>}</div>)}</div>
+      <div className="mt-3 space-y-2">{saved.map(row=><div key={row.id} className={S.card}><div className="grid min-w-0 gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center"><span className="min-w-0 break-words text-sm font-black text-[#36536B]">{row.name}</span><div className="grid grid-cols-3 gap-1.5 sm:flex"><button className={button+" whitespace-nowrap"} disabled={busy} onClick={()=>{setPlan(row.assumptions);setActionError("");onSimulate();}}>Mở</button><button className={button+" whitespace-nowrap"} onClick={()=>setCompareId(previous=>previous===row.id?"":row.id)} aria-pressed={compareId===row.id}>{compareId===row.id?"Bỏ so sánh":"So sánh"}</button><button className={button+" whitespace-nowrap"} disabled={busy} onClick={()=>setDeleteId(row.id)}>Xóa</button></div></div>{deleteId===row.id&&<div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-rose-700"><span>Xóa kịch bản này?</span><button className={button} disabled={busy} onClick={()=>void remove()}>Xác nhận</button><button className={button} disabled={busy} onClick={()=>setDeleteId(null)}>Hủy</button></div>}</div>)}</div>
       {comparison.error&&<p role="alert" className="mt-3 text-sm text-rose-700">{comparison.error}</p>}
-      {comparison.result&&<div className="mt-3 grid grid-cols-2 gap-2"><Metric label="So sánh: tiền cuối kỳ" value={formatVND(comparison.result.endingCash)} note={"Kỳ hạn "+(comparison.result.points.length-1)+" tháng"}/><Metric label="So sánh: còn thiếu" value={formatVND(comparison.result.totalShortfall)} note="Dùng chung dữ liệu thực tế hiện tại"/></div>}
+      {comparison.result&&<div className="mt-3"><p className={S.eyebrow}>Kịch bản so sánh</p><div className="mt-2 grid grid-cols-2 gap-2"><Metric label="Tiền cuối kỳ" value={formatVND(comparison.result.endingCash)} tone="blue" icon={Wallet} note={"Kỳ hạn "+(comparison.result.points.length-1)+" tháng"}/><Metric label="Còn thiếu" value={formatVND(comparison.result.totalShortfall)} tone="rose" icon={ArrowUpRight} note="Cùng dữ liệu thực tế"/></div></div>}
     </section>
   </div>;
 }

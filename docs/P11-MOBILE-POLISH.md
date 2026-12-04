@@ -18,3 +18,7 @@ Automated coverage: sizing and source contracts plus existing full regression.
 Manual acceptance still required on real mobile: 320, 375, 390 and 430 CSS px,
 large VND amounts, long goal/scenario names, all three tabs, keyboard, actions,
 comparison chart, and no page-level horizontal overflow. Verify desktop too.
+
+## Goals design alignment
+
+Reference: GoalsPage.tsx (existing tab). Planner uses the original command-center gradient, four semantic KPI colors, inset icons, navy headings, muted blue-gray captions, rounded goal cards, compact metrics and forecast insets, and the existing blue primary action. New presentation constants cover the planner only; existing GoalsPage stays byte-for-byte unchanged. Full-value money layout remains container-aware. Actual small-phone render verification is still required; source tests are not browser evidence.

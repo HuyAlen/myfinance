@@ -35,7 +35,7 @@ describe("P11 mobile compact layout",()=>{
     expect(p.match(/<PlannerAmountRow /g)?.length).toBe(8);
     expect(p).toContain("<PlannerValue value={value}");
     expect(p).toContain('className="col-span-2 sm:col-span-1" label="Thu nhập/tháng"');
-    expect(p).toContain("w-full min-w-0");
+    expect(read("goalPlannerPresentation.ts")).toContain("w-full min-w-0");
     expect(p).toContain("Dữ liệu chưa đủ 6 tháng");
   });
 });
