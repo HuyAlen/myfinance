@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback,useEffect,useMemo,useRef,useState } from "react";
+import { Fragment,useCallback,useEffect,useMemo,useRef,useState } from "react";
 import Link from "next/link";
 import { AlertTriangle,ArrowDownRight,ArrowUpRight,CalendarDays,CheckCircle2,ChevronLeft,ChevronRight,Landmark,PiggyBank,RefreshCw,Repeat2,Target,Wallet } from "lucide-react";
 import { CartesianGrid,Line,LineChart,ReferenceLine,ResponsiveContainer,Tooltip,XAxis,YAxis } from "recharts";
@@ -15,6 +15,7 @@ import { formatVND } from "@/src/services/finance/financeCalculations";
 import { PlannerValue } from "@/src/components/goals/PlannerValue";
 import { buildCalendarCashForecast,buildCalendarGrid,buildFinancialCalendar,buildScenarioCalendar,expandDailyCashPath,shiftCalendarMonth,type CalendarData,type CalendarEvent,type ScenarioCalendarEvent } from "@/src/lib/recurring/financialCalendar";
 import { loadFinancialCalendar,type CalendarScope } from "@/src/lib/recurring/financialCalendarStorage";
+import { calendarPreviewAmount,calendarDayPreview,calendarWeeks,filterCalendarEvents,type CalendarFilter } from "@/src/lib/recurring/financialCalendarPresentation";
 import { loadSavedPlans,type SavedPlan } from "@/src/lib/goals/lifePlannerStorage";
 
 const panel="min-w-0 rounded-3xl border border-slate-200/80 bg-white p-3 shadow-sm sm:rounded-4xl sm:p-5";
@@ -26,6 +27,20 @@ const statusLabels={recorded:"Đã ghi nhận","due-today":"Đến hạn hôm na
 const kindLabels={income:"Thu",expense:"Chi",debt:"Nợ đến hạn",saving:"Đáo hạn tiết kiệm",goal:"Mục tiêu",scenario:"Sự kiện"} as const;
 const kindStyles={income:"text-emerald-600",expense:"text-rose-500",debt:"text-amber-700",saving:"text-blue-600",goal:"text-indigo-600",scenario:"text-indigo-600"} as const;
 const dots={income:"bg-emerald-500",expense:"bg-rose-500",debt:"bg-amber-500",saving:"bg-blue-500",goal:"bg-indigo-500",scenario:"bg-indigo-500"} as const;
+const eventColors={income:"border-emerald-200 bg-emerald-50 text-emerald-700",expense:"border-rose-200 bg-rose-50 text-rose-700",debt:"border-amber-200 bg-amber-50 text-amber-800",saving:"border-blue-200 bg-blue-50 text-blue-700",goal:"border-indigo-200 bg-indigo-50 text-indigo-700",scenario:"border-indigo-200 bg-indigo-50 text-indigo-700"} as const;
+
+/** A day is the only interactive surface. Chips remain real text, with the
+ * full title and value available in the expanded day (no nested buttons). */
+function CalendarEventChip({event}:{event:CalendarEvent}){
+  const completed=event.source==="recurring"&&event.status==="recorded";
+  const actual=event.source==="transaction";
+  return <span data-p12-calendar-chip={event.source} data-p12-calendar-status={event.status}
+    title={event.title+" · "+statusLabels[event.status]+" · "+formatVND(event.amount)}
+    className={"block min-w-0 max-w-full rounded-[4px] border px-[2px] py-0.5 text-left leading-tight sm:rounded-md sm:px-1.5 sm:py-1 "+eventColors[event.kind]+" "+(completed?"border-dashed opacity-80":actual?"border-solid":"border-solid")}>
+    <span className="block truncate text-[9px] font-bold sm:text-[10px] lg:text-xs">{completed?"✓ ":actual?"TT ":""}{event.title}</span>
+    <span className="block truncate whitespace-nowrap text-[9px] font-black tabular-nums sm:text-[10px] lg:text-[11px]">{calendarPreviewAmount(event)}</span>
+  </span>;
+}
 function errorText(error:unknown){return error instanceof Error?error.message:"Không thể tải dữ liệu lịch tài chính.";}
 function Metric({label:caption,value,note,tone="blue"}:{label:string;value:string;note?:string;tone?:"blue"|"green"|"rose"}){
   return <div className="flex min-w-0 flex-col justify-between rounded-2xl border border-[#DCE8F1] bg-[#FCFEFF] p-2.5 sm:p-3.5">
@@ -64,7 +79,7 @@ function ScopedCalendar({userId,ownerId,mode,onManage}:CalendarScope&{mode:"cale
   const dateFormat=useAccountDateFormat();
   const today=formatLocalISODate();
   const [selectedDay,setSelectedDay]=useState<string|null>(null);
-  const [filter,setFilter]=useState<"all"|"pending"|"actual"|"milestone">("all");
+  const [filter,setFilter]=useState<CalendarFilter>("plan");
   const [horizon,setHorizon]=useState<7|30|90>(90);
   const [data,setData]=useState<CalendarData|null>(null);
   const [loading,setLoading]=useState(true);
@@ -102,15 +117,11 @@ function ScopedCalendar({userId,ownerId,mode,onManage}:CalendarScope&{mode:"cale
   }
   const calendar=useMemo(()=>mode==="calendar"&&data?buildFinancialCalendar(data,selectedMonth,today):null,[data,selectedMonth,today,mode]);
   const cash=useMemo(()=>mode==="cash"&&data?buildCalendarCashForecast(data,today,horizon):null,[data,today,horizon,mode]);
-  const visible=useMemo(()=>calendar?.events.filter(e=>filter==="all"||filter==="actual"&&e.source==="transaction"||filter==="pending"&&e.source==="recurring"&&e.status!=="recorded"||filter==="milestone"&&e.source==="milestone")??[],[calendar,filter]);
+  const visible=useMemo(()=>filterCalendarEvents(calendar?.events??[],filter),[calendar,filter]);
   const grid=useMemo(()=>calendar?buildCalendarGrid(calendar.view.monthKey,today,visible):[],[calendar,today,visible]);
+  const weeks=useMemo(()=>calendarWeeks(grid),[grid]);
   const day=calendar&&selectedDay?.slice(0,7)===calendar.view.monthKey?selectedDay:null;
-  const agenda=day?visible.filter(e=>e.date===day):visible;
-  const groups=useMemo(()=>{
-    const map=new Map<string,CalendarEvent[]>();
-    for(const e of agenda){const rows=map.get(e.date)??[];rows.push(e);map.set(e.date,rows);}
-    return [...map.entries()];
-  },[agenda]);
+  const selectedCell=day?grid.find(cell=>cell.date===day&&cell.inMonth):undefined;
   const cashPath=useMemo(()=>cash?expandDailyCashPath(cash.forecast):[],[cash]);
   const scenario=useMemo(()=>{
     const plan=plans.find(p=>p.id===planId);
@@ -130,11 +141,15 @@ function ScopedCalendar({userId,ownerId,mode,onManage}:CalendarScope&{mode:"cale
         <button type="button" aria-label="Làm mới dữ liệu" title="Làm mới dữ liệu" disabled={loading} onClick={()=>void reload()} className={button+" min-w-11"}><RefreshCw size={16}/><span className="hidden sm:inline">Làm mới</span></button>
       </div>
       {loading&&<p role="status" className="relative mt-2 text-xs text-amber-700">Đang cập nhật; dữ liệu hiện tại chỉ tham khảo.</p>}
-      {calendar&&<div className="relative mt-4 grid grid-cols-2 gap-2 lg:grid-cols-4">
-        <Metric label="Thu thực tế" value={formatVND(calendar.actualIncome)} tone="green" note="Giao dịch thu trong tháng"/>
-        <Metric label="Chi thực tế" value={formatVND(calendar.actualExpense)} tone="rose" note="Giao dịch chi trong tháng"/>
-        <Metric label="Thu chưa ghi nhận" value={formatVND(calendar.pendingIncome)} tone="green" note="Theo kỳ định kỳ"/>
-        <Metric label="Chi chưa ghi nhận" value={formatVND(calendar.pendingExpense)} tone="rose" note="Theo kỳ định kỳ"/>
+      {calendar&&<div className={"relative mt-3 grid grid-cols-2 gap-2 "+(filter==="all"?"lg:grid-cols-4":"")} data-p12-calendar-summary>
+        {filter!=="actual"&&<>
+          <Metric label="Thu chờ ghi nhận" value={formatVND(calendar.pendingIncome)} tone="green" note="Định kỳ cả tháng"/>
+          <Metric label="Chi chờ ghi nhận" value={formatVND(calendar.pendingExpense)} tone="rose" note="Định kỳ cả tháng"/>
+        </>}
+        {(filter==="actual"||filter==="all")&&<>
+          <Metric label="Thu thực tế" value={formatVND(calendar.actualIncome)} tone="green" note="Giao dịch cả tháng"/>
+          <Metric label="Chi thực tế" value={formatVND(calendar.actualExpense)} tone="rose" note="Giao dịch cả tháng"/>
+        </>}
       </div>}
       {cash&&<div className="relative mt-4 grid grid-cols-2 gap-2 lg:grid-cols-4">
         <Metric label="Tiền trong ví" value={formatVND(cash.forecast.startingBalance)}/>
@@ -144,44 +159,62 @@ function ScopedCalendar({userId,ownerId,mode,onManage}:CalendarScope&{mode:"cale
       </div>}
       {((calendar?.excludedCount??cash?.excludedCount??0)>0)&&<p role="status" className="relative mt-2 rounded-xl bg-amber-50 p-2 text-[11px] font-bold text-amber-800">{calendar?.excludedCount??cash?.excludedCount} lịch chưa hợp lệ, không đưa vào dự báo. <button className="underline" onClick={()=>onManage("")}>Kiểm tra định kỳ</button></p>}
     </section>
-    {calendar&&<>
-      <section className={panel}>
+    {calendar&&<section className={panel} data-p12-calendar-first>
         <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2">
           <button type="button" className={button+" min-w-11"} aria-label="Tháng trước" onClick={()=>move(-1)}><ChevronLeft size={18}/></button>
           <h2 className="text-center text-base font-black text-[#294A66]">Tháng {calendar.view.monthLabel}</h2>
           <button type="button" className={button+" min-w-11"} aria-label="Tháng sau" onClick={()=>move(1)}><ChevronRight size={18}/></button>
         </div>
         {filterMode!=="month"&&<p className="mt-2 text-[11px] text-amber-700">Hiển thị tháng đầu của khoảng lọc hiện tại.</p>}
-        <div className="mt-3 grid grid-cols-2 gap-1.5 sm:grid-cols-4">
-          {([["all","Tất cả"],["pending","Chưa ghi nhận"],["actual","Thực tế"],["milestone","Nợ & tiết kiệm"]] as const).map(([id,caption])=><button key={id} type="button" aria-pressed={filter===id} onClick={()=>setFilter(id)} className={"min-h-10 whitespace-nowrap rounded-xl px-1 text-[11px] font-black sm:text-xs "+(filter===id?"bg-[#EAF3FC] text-[#1F6FCA]":"bg-[#F8FBFE] text-[#60778D]")}>{caption}</button>)}
+        <div className="no-scrollbar mt-3 flex min-w-0 gap-1.5 overflow-x-auto pb-1" aria-label="Bộ lọc lịch tài chính">
+          {([["plan","Kế hoạch"],["pending","Chưa ghi nhận"],["milestone","Nợ & tiết kiệm"],["actual","Thực tế"],["all","Tất cả"]] as const).map(([id,caption])=><button key={id} type="button" aria-pressed={filter===id} onClick={()=>setFilter(id)} className={"min-h-10 shrink-0 whitespace-nowrap rounded-xl px-2.5 text-[11px] font-black sm:flex-1 sm:px-3 sm:text-xs "+(filter===id?"bg-[#EAF3FC] text-[#1F6FCA]":"bg-[#F8FBFE] text-[#60778D]")}>{caption}</button>)}
         </div>
-        <div className="mt-3 grid grid-cols-7 gap-1" data-p12-month-grid>
-          {["T2","T3","T4","T5","T6","T7","CN"].map(d=><span key={d} className="py-1 text-center text-[10px] font-black text-[#71879A]">{d}</span>)}
-          {grid.map(d=>{
-            const kinds=[...new Set(d.events.map(e=>e.kind))];
-            return <button type="button" key={d.date} disabled={!d.inMonth} aria-pressed={day===d.date} aria-current={d.date===today?"date":undefined} aria-label={fmt(d.date)+", "+d.events.length+" sự kiện"} onClick={()=>setSelectedDay(previous=>previous===d.date?null:d.date)} className={"flex min-h-11 min-w-0 flex-col items-center justify-center gap-1 rounded-xl border text-xs font-black "+(!d.inMonth?"border-transparent text-slate-300":day===d.date?"border-blue-300 bg-[#EAF3FC] text-blue-700":d.date===today?"border-blue-200 bg-blue-50 text-blue-700":"border-[#E4ECF3] bg-[#FCFEFF] text-[#294A66]")}>
-              <span>{d.day}</span><span className="flex h-1.5 items-center gap-0.5">{kinds.slice(0,4).map(k=><span key={k} className={"size-1.5 rounded-full "+dots[k]}/>)}</span>
-            </button>;
-          })}
+        <div className="mt-2 grid grid-cols-7 gap-0.5 sm:gap-1.5" data-p12-month-grid>
+          {["T2","T3","T4","T5","T6","T7","CN"].map(d=><span key={d} className="py-1.5 text-center text-[10px] font-black text-[#71879A] sm:text-xs">{d}</span>)}
+          {weeks.map(week=><Fragment key={week[0].date}>
+            {week.map(d=>{
+              const preview=calendarDayPreview(d.events);
+              const selected=day===d.date;
+              const description=preview.items.map(e=>e.title+" "+statusLabels[e.status]+" "+formatVND(e.amount)).join("; ");
+              return <button type="button" key={d.date} disabled={!d.inMonth}
+                aria-expanded={d.inMonth?selected:undefined} aria-controls={selected?"p12-selected-day-detail":undefined}
+                aria-current={d.date===today?"date":undefined}
+                aria-label={fmt(d.date)+", "+d.events.length+" sự kiện"+(description?": "+description:"")+(preview.remaining?", còn "+preview.remaining+" sự kiện":"")}
+                onClick={()=>setSelectedDay(previous=>previous===d.date?null:d.date)}
+                data-p12-calendar-day={d.date}
+                className={"flex min-h-[86px] min-w-0 flex-col items-stretch overflow-hidden rounded-md border p-[2px] text-left sm:min-h-[112px] sm:rounded-xl sm:p-1.5 lg:min-h-[132px] "+(!d.inMonth?"border-transparent bg-slate-50/40 text-slate-300":selected?"border-blue-400 bg-[#EAF3FC] ring-1 ring-inset ring-blue-300":d.date===today?"border-blue-200 bg-blue-50/60":"border-[#E4ECF3] bg-[#FCFEFF] hover:bg-[#F8FBFE]")}>
+                <span className={"mb-1 flex size-5 items-center justify-center rounded-full text-[10px] font-black sm:size-6 sm:text-xs "+(d.inMonth?d.date===today?"bg-[#2F80ED] text-white":"text-[#294A66]":"text-slate-300")}>{d.day}</span>
+                <span className="flex min-w-0 flex-col gap-0.5 sm:gap-1">
+                  {preview.items.map(e=><CalendarEventChip key={e.id} event={e}/>)}
+                  {preview.remaining>0&&<span className="block whitespace-nowrap px-0.5 text-[9px] font-black text-[#2F80ED] sm:text-[11px]">+{preview.remaining}<span className="hidden lg:inline"> khác</span></span>}
+                </span>
+              </button>;
+            })}
+            {selectedCell&&week.some(d=>d.date===selectedCell.date)&&<div id="p12-selected-day-detail" role="region" aria-label={"Chi tiết "+fmt(selectedCell.date)} data-p12-inline-day-detail className="col-span-7 min-w-0 rounded-2xl border border-blue-100 bg-[#F8FBFE] p-2.5 sm:p-4">
+              <div className="flex items-center justify-between gap-2">
+                <div><p className={label}>Chi tiết ngày</p><h3 className={heading}>{fmt(selectedCell.date)} · {selectedCell.events.length} mục</h3></div>
+                <button type="button" className={button} onClick={()=>setSelectedDay(null)}>Đóng</button>
+              </div>
+              <div className="mt-2 grid min-w-0 gap-2 lg:grid-cols-2">
+                {selectedCell.events.length?selectedCell.events.map(e=><EventRow key={e.id} event={e} onManage={onManage}/>):<p className="py-2 text-xs text-[#71879A]">Không có sự kiện phù hợp trong ngày.</p>}
+              </div>
+            </div>}
+          </Fragment>)}
         </div>
         <div className="mt-3 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[10px] font-bold text-[#71879A]">
           {(["income","expense","debt","saving"] as const).map(k=><span className="inline-flex items-center gap-1" key={k}><span className={"size-2 rounded-full "+dots[k]}/>{kindLabels[k]}</span>)}
         </div>
-        <p className="mt-2 text-center text-[10px] text-[#71879A]">Chọn ngày để xem chi tiết · Bấm lại để xem cả tháng</p>
-      </section>
-      <section className={panel}>
-        <div className="flex items-center justify-between gap-2"><h2 className={heading}>{day?fmt(day):"Sự kiện trong tháng"}</h2>{day&&<button type="button" className={button} onClick={()=>setSelectedDay(null)}>Cả tháng</button>}</div>
-        <p className="mt-1 text-[11px] text-[#71879A]">Kỳ định kỳ và giao dịch thực tế là hai lớp hiển thị; số thu chi thực tế chỉ tính từ giao dịch.</p>
-        <div className="mt-3 space-y-4">{groups.length===0?<p className="rounded-2xl bg-[#F8FBFE] p-4 text-center text-xs text-[#71879A]">Không có sự kiện phù hợp.</p>:groups.map(([date,rows])=><div key={date}><div className="mb-2 flex items-center justify-between gap-2"><p className={label}>{fmt(date)}</p><span className="rounded-full bg-[#EEF5FA] px-2 py-1 text-[10px] font-black text-[#60778D]">{rows.length} mục</span></div><div className="space-y-2">{rows.map(e=><EventRow key={e.id} event={e} onManage={onManage}/>)}</div></div>)}</div>
-      </section>
-      <section className={panel}>
+        <p className="mt-2 text-center text-[10px] leading-snug text-[#71879A]">✓ Kỳ đã ghi nhận · TT Giao dịch thực tế · Số tiền rút gọn. Chạm ngày để xem tên, số tiền đầy đủ và mọi sự kiện.</p>
+        {filter==="all"&&<p className="mt-1 text-center text-[10px] text-[#71879A]">Kỳ định kỳ và giao dịch thực tế là hai lớp riêng; tổng thực tế chỉ tính giao dịch.</p>}
+        {visible.length===0&&<p role="status" className="mt-2 rounded-xl bg-[#F8FBFE] px-3 py-2 text-center text-xs text-[#71879A]">Không có sự kiện phù hợp trong tháng.</p>}
+        <div className="mt-4 min-w-0 border-t border-[#E4ECF3] pt-3" data-p12-month-scenarios>
         <div className="flex items-center justify-between gap-2"><div className="min-w-0"><p className={label}>Riêng biệt với lịch thực tế</p><h2 className={heading}>Kịch bản P11</h2></div><button type="button" className={button} disabled={plansLoading} onClick={()=>void openPlans()}>{plansOpen?"Làm mới":"Xem kế hoạch"}</button></div>
         <p className="mt-2 text-[11px] leading-snug text-[#71879A]">Kế hoạch P11 chỉ xác định tháng tương đối. Dùng tháng hiện tại làm mốc; không suy đoán ngày hoặc đưa vào số dư dự báo.</p>
         {plansOpen&&<div className="mt-3">
           {plansLoading?<p role="status" className="text-xs text-[#71879A]">Đang tải kịch bản…</p>:plansError?<p role="alert" className="text-xs text-amber-800">{plansError}</p>:<><label className="block text-xs font-black text-[#294A66]">Kịch bản đã lưu<select value={planId} onChange={e=>setPlanId(e.target.value)} className="mt-1 min-h-11 w-full min-w-0 rounded-xl border border-[#DCE8F1] bg-[#F8FBFE] px-3 text-base"><option value="">Chọn kịch bản</option>{plans.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>{plans.length===0&&<p className="mt-2 text-xs text-[#71879A]">Chưa có kịch bản đã lưu. <Link href="/goals?tab=plan" className="font-bold text-blue-700">Mở Mục tiêu</Link></p>}{planId&&<div className="mt-3 space-y-2">{scenario.length?scenario.map(e=><EventRow key={e.id} event={e} onManage={onManage}/>):<p className="text-xs text-[#71879A]">Không có mục tiêu hoặc sự kiện giả định trong tháng này.</p>}</div>}</>}
         </div>}
-      </section>
-    </>}
+        </div>
+      </section>}
     {cash&&<>
       <section className={panel}>
         <div className="flex items-center justify-between gap-2"><div className="min-w-0"><p className={label}>Thanh khoản dự kiến</p><h2 className={heading}>Số dư theo ngày</h2></div><Wallet size={20} className="shrink-0 text-[#2F80ED]"/></div>
