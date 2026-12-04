@@ -8,6 +8,8 @@ import { useAuth } from "@/src/components/auth/AuthProvider";
 import { useHousehold } from "@/src/components/household/HouseholdProvider";
 import { useDateFilter } from "@/src/components/layout/DateFilterProvider";
 import { useRealtimeTable } from "@/src/components/realtime/RealtimeProvider";
+import { useSuppressGlobalFabsWhileOpen } from "@/src/components/layout/FabVisibilityProvider";
+import CalendarDayPopover from "./CalendarDayPopover";
 import { useAccountDateFormat } from "@/src/lib/date/dateFormatPreference";
 import { formatISODateForDisplay } from "@/src/lib/date/dateDisplay";
 import { formatLocalISODate } from "@/src/lib/date/calendarDate";
@@ -78,7 +80,8 @@ function ScopedCalendar({userId,ownerId,mode,onManage}:CalendarScope&{mode:"cale
   const {selectedMonth,setSelectedMonth,filterMode}=useDateFilter();
   const dateFormat=useAccountDateFormat();
   const today=formatLocalISODate();
-  const [selectedDay,setSelectedDay]=useState<string|null>(null);
+  const [selection,setSelection]=useState<{date:string;anchor:HTMLButtonElement}|null>(null);
+  const dismissDay=useCallback(()=>setSelection(null),[]);
   const [filter,setFilter]=useState<CalendarFilter>("plan");
   const [horizon,setHorizon]=useState<7|30|90>(90);
   const [data,setData]=useState<CalendarData|null>(null);
@@ -120,8 +123,9 @@ function ScopedCalendar({userId,ownerId,mode,onManage}:CalendarScope&{mode:"cale
   const visible=useMemo(()=>filterCalendarEvents(calendar?.events??[],filter),[calendar,filter]);
   const grid=useMemo(()=>calendar?buildCalendarGrid(calendar.view.monthKey,today,visible):[],[calendar,today,visible]);
   const weeks=useMemo(()=>calendarWeeks(grid),[grid]);
-  const day=calendar&&selectedDay?.slice(0,7)===calendar.view.monthKey?selectedDay:null;
+  const day=calendar&&selection?.date.slice(0,7)===calendar.view.monthKey?selection.date:null;
   const selectedCell=day?grid.find(cell=>cell.date===day&&cell.inMonth):undefined;
+  useSuppressGlobalFabsWhileOpen(Boolean(selectedCell));
   const cashPath=useMemo(()=>cash?expandDailyCashPath(cash.forecast):[],[cash]);
   const scenario=useMemo(()=>{
     const plan=plans.find(p=>p.id===planId);
@@ -131,7 +135,7 @@ function ScopedCalendar({userId,ownerId,mode,onManage}:CalendarScope&{mode:"cale
   const fmt=(date:string)=>formatISODateForDisplay(date,dateFormat);
   function move(offset:number){
     setSelectedMonth(shiftCalendarMonth(calendar?.view.monthKey??selectedMonth,offset));
-    setSelectedDay(null);
+    dismissDay();
   }
   return <div className="min-w-0 space-y-3 md:space-y-5" data-p12-workspace={mode}>
     <section className="relative min-w-0 overflow-hidden rounded-3xl border border-[#C9DCEB] bg-white p-3.5 shadow-[0_14px_34px_rgba(45,76,102,0.10)] sm:rounded-4xl sm:p-6">
@@ -167,7 +171,7 @@ function ScopedCalendar({userId,ownerId,mode,onManage}:CalendarScope&{mode:"cale
         </div>
         {filterMode!=="month"&&<p className="mt-2 text-[11px] text-amber-700">Hiển thị tháng đầu của khoảng lọc hiện tại.</p>}
         <div className="no-scrollbar mt-3 flex min-w-0 gap-1.5 overflow-x-auto pb-1" aria-label="Bộ lọc lịch tài chính">
-          {([["plan","Kế hoạch"],["pending","Chưa ghi nhận"],["milestone","Nợ & tiết kiệm"],["actual","Thực tế"],["all","Tất cả"]] as const).map(([id,caption])=><button key={id} type="button" aria-pressed={filter===id} onClick={()=>setFilter(id)} className={"min-h-10 shrink-0 whitespace-nowrap rounded-xl px-2.5 text-[11px] font-black sm:flex-1 sm:px-3 sm:text-xs "+(filter===id?"bg-[#EAF3FC] text-[#1F6FCA]":"bg-[#F8FBFE] text-[#60778D]")}>{caption}</button>)}
+          {([["plan","Kế hoạch"],["pending","Chưa ghi nhận"],["milestone","Nợ & tiết kiệm"],["actual","Thực tế"],["all","Tất cả"]] as const).map(([id,caption])=><button key={id} type="button" aria-pressed={filter===id} onClick={()=>{dismissDay();setFilter(id);}} className={"min-h-10 shrink-0 whitespace-nowrap rounded-xl px-2.5 text-[11px] font-black sm:flex-1 sm:px-3 sm:text-xs "+(filter===id?"bg-[#EAF3FC] text-[#1F6FCA]":"bg-[#F8FBFE] text-[#60778D]")}>{caption}</button>)}
         </div>
         <div className="mt-2 grid grid-cols-7 gap-0.5 sm:gap-1.5" data-p12-month-grid>
           {["T2","T3","T4","T5","T6","T7","CN"].map(d=><span key={d} className="py-1.5 text-center text-[10px] font-black text-[#71879A] sm:text-xs">{d}</span>)}
@@ -177,10 +181,10 @@ function ScopedCalendar({userId,ownerId,mode,onManage}:CalendarScope&{mode:"cale
               const selected=day===d.date;
               const description=preview.items.map(e=>e.title+" "+statusLabels[e.status]+" "+formatVND(e.amount)).join("; ");
               return <button type="button" key={d.date} disabled={!d.inMonth}
-                aria-expanded={d.inMonth?selected:undefined} aria-controls={selected?"p12-selected-day-detail":undefined}
+                aria-haspopup={d.inMonth?"dialog":undefined} aria-expanded={d.inMonth?selected:undefined} aria-controls={selected?"p12-selected-day-detail":undefined}
                 aria-current={d.date===today?"date":undefined}
                 aria-label={fmt(d.date)+", "+d.events.length+" sự kiện"+(description?": "+description:"")+(preview.remaining?", còn "+preview.remaining+" sự kiện":"")}
-                onClick={()=>setSelectedDay(previous=>previous===d.date?null:d.date)}
+                onClick={event=>{const anchor=event.currentTarget;setSelection(previous=>previous?.date===d.date?null:{date:d.date,anchor});}}
                 data-p12-calendar-day={d.date}
                 className={"flex min-h-[86px] min-w-0 flex-col items-stretch overflow-hidden rounded-md border p-[2px] text-left sm:min-h-[112px] sm:rounded-xl sm:p-1.5 lg:min-h-[132px] "+(!d.inMonth?"border-transparent bg-slate-50/40 text-slate-300":selected?"border-blue-400 bg-[#EAF3FC] ring-1 ring-inset ring-blue-300":d.date===today?"border-blue-200 bg-blue-50/60":"border-[#E4ECF3] bg-[#FCFEFF] hover:bg-[#F8FBFE]")}>
                 <span className={"mb-1 flex size-5 items-center justify-center rounded-full text-[10px] font-black sm:size-6 sm:text-xs "+(d.inMonth?d.date===today?"bg-[#2F80ED] text-white":"text-[#294A66]":"text-slate-300")}>{d.day}</span>
@@ -190,21 +194,15 @@ function ScopedCalendar({userId,ownerId,mode,onManage}:CalendarScope&{mode:"cale
                 </span>
               </button>;
             })}
-            {selectedCell&&week.some(d=>d.date===selectedCell.date)&&<div id="p12-selected-day-detail" role="region" aria-label={"Chi tiết "+fmt(selectedCell.date)} data-p12-inline-day-detail className="col-span-7 min-w-0 rounded-2xl border border-blue-100 bg-[#F8FBFE] p-2.5 sm:p-4">
-              <div className="flex items-center justify-between gap-2">
-                <div><p className={label}>Chi tiết ngày</p><h3 className={heading}>{fmt(selectedCell.date)} · {selectedCell.events.length} mục</h3></div>
-                <button type="button" className={button} onClick={()=>setSelectedDay(null)}>Đóng</button>
-              </div>
-              <div className="mt-2 grid min-w-0 gap-2 lg:grid-cols-2">
-                {selectedCell.events.length?selectedCell.events.map(e=><EventRow key={e.id} event={e} onManage={onManage}/>):<p className="py-2 text-xs text-[#71879A]">Không có sự kiện phù hợp trong ngày.</p>}
-              </div>
-            </div>}
           </Fragment>)}
         </div>
+        {selection&&selectedCell&&<CalendarDayPopover key={selection.date} anchor={selection.anchor} title={fmt(selectedCell.date)} count={selectedCell.events.length} onDismiss={dismissDay}>
+          {selectedCell.events.length?selectedCell.events.map(e=><EventRow key={e.id} event={e} onManage={onManage}/>):<p className="rounded-xl bg-[#F8FBFE] p-3 text-center text-xs text-[#71879A]">Không có sự kiện phù hợp trong ngày.</p>}
+        </CalendarDayPopover>}
         <div className="mt-3 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[10px] font-bold text-[#71879A]">
           {(["income","expense","debt","saving"] as const).map(k=><span className="inline-flex items-center gap-1" key={k}><span className={"size-2 rounded-full "+dots[k]}/>{kindLabels[k]}</span>)}
         </div>
-        <p className="mt-2 text-center text-[10px] leading-snug text-[#71879A]">✓ Kỳ đã ghi nhận · TT Giao dịch thực tế · Số tiền rút gọn. Chạm ngày để xem tên, số tiền đầy đủ và mọi sự kiện.</p>
+        <p className="mt-2 text-center text-[10px] leading-snug text-[#71879A]">✓ Kỳ đã ghi nhận · TT Giao dịch thực tế · Số tiền rút gọn. Chạm ngày để mở popup chi tiết ngay cạnh ô ngày.</p>
         {filter==="all"&&<p className="mt-1 text-center text-[10px] text-[#71879A]">Kỳ định kỳ và giao dịch thực tế là hai lớp riêng; tổng thực tế chỉ tính giao dịch.</p>}
         {visible.length===0&&<p role="status" className="mt-2 rounded-xl bg-[#F8FBFE] px-3 py-2 text-center text-xs text-[#71879A]">Không có sự kiện phù hợp trong tháng.</p>}
         <div className="mt-4 min-w-0 border-t border-[#E4ECF3] pt-3" data-p12-month-scenarios>
