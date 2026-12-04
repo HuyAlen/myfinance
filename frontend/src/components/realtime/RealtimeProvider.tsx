@@ -32,6 +32,7 @@ type RealtimeTable =
   | "forex_cash_transactions"
   | "savings"
   | "saving_transactions"
+  | "saving_reconciliations"
   | "net_worth_snapshots";
 
 type ReloadCallback = () => void | Promise<void>;
@@ -108,6 +109,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
       "forex_cash_transactions",
       "savings",
       "saving_transactions",
+      "saving_reconciliations",
       "net_worth_snapshots",
     ];
 

@@ -50,6 +50,7 @@ import {
 } from "@/src/services/finance/financeStorage";
 import { supabase } from "@/src/lib/supabase";
 import SavingsInternalTransferModal from "@/src/components/savings/SavingsInternalTransferModal";
+import SavingsReconciliationCenter from "@/src/components/savings/SavingsReconciliationCenter";
 import { loadCompleteSavingsLedger, paginateSavingsActivity } from "@/src/lib/savings/savingsActivityHistory";
 
 type SavingWithWallet = SavingAccount & {
@@ -1361,7 +1362,6 @@ export default function SavingsPage({
       const payload = {
         name,
         type: form.type,
-        balance,
         wallet_id: form.walletId || null,
         interest_rate: interestRate ?? null,
         maturity_date: selectedConfig.showMaturityDate
@@ -2283,6 +2283,8 @@ export default function SavingsPage({
           )}
         </div>
       </section>
+
+      <SavingsReconciliationCenter savings={localSavings} onApplied={loadSavingsSnapshot} />
 
       {/* SAVINGS ANALYTICS */}
       <section className="grid gap-3 sm:gap-4 xl:grid-cols-2">

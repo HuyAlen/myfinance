@@ -1,0 +1,6 @@
+# Savings reconciliation
+
+- Reconciliation is a balance snapshot correction, not income/expense or a savings deposit/withdrawal. Actual balance changes affect current savings assets/net worth; historical cash-flow reports remain unchanged. A matching balance writes a receipt only. A nonzero difference requires a note.
+- SQL locks the savings row, validates expected balance and revision, verifies active household write scope, and records an idempotent request receipt. Viewer roles can read but not write. History is deleted with the savings account, consistent with existing savings ledger deletion.
+- Deploy: apply `frontend/supabase/savings-reconciliation-1.sql` only after review and disposable/staging SQL verification. Back up before any production migration. No migration is run by the app or CI. Without the migration the reconciliation center reports unavailable; existing savings remain functional.
+- Acceptance: equal/positive/negative/zero actual balance, blank/invalid input, stale/ABA revision, repeated request, owner/member/viewer and foreign scope, metadata edit with concurrent balance movement, realtime, history pagination, no wallet or cash-flow writes, deletion and backup/restore review.

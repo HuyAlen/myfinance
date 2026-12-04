@@ -467,6 +467,17 @@ type SavingInsert = {
 };
 type SavingUpdate = Partial<SavingInsert>;
 
+type SavingReconciliationReceiptRow = {
+  id: string; user_id: string; saving_id: string; expected_balance: number;
+  actual_balance: number; difference: number; expected_revision: number;
+  balance_revision: number; note: string | null; actor_user_id: string; reconciled_at: string;
+};
+type SavingReconciliationCoverageRow = {
+  saving_id: string; saving_name: string; balance: number; balance_revision: number;
+  receipt_id: string | null; receipt_revision: number | null; reconciled_at: string | null;
+  actual_balance: number | null; difference: number | null; note: string | null;
+};
+
 type SavingTransactionRow = {
   id: string;
   saving_id: string;
@@ -873,6 +884,12 @@ export type Database = {
         Update: SavingUpdate;
         Relationships: [{ foreignKeyName: "savings_wallet_id_fkey"; columns: ["wallet_id"]; isOneToOne: false; referencedRelation: "wallets"; referencedColumns: ["id"] }];
       };
+      saving_reconciliations: {
+        Row: SavingReconciliationReceiptRow;
+        Insert: never;
+        Update: never;
+        Relationships: [{ foreignKeyName: "saving_reconciliations_saving_id_fkey"; columns: ["saving_id"]; isOneToOne: false; referencedRelation: "savings"; referencedColumns: ["id"] }];
+      };
       saving_transactions: {
         Row: SavingTransactionRow;
         Insert: SavingTransactionInsert;
@@ -975,6 +992,14 @@ export type Database = {
         Returns: WalletReconciliationRow[];
       };
       delete_category_atomic: { Args: { p_category_id: string }; Returns: undefined };
+      get_saving_reconciliation_coverage: {
+        Args: { p_owner_user_id: string };
+        Returns: SavingReconciliationCoverageRow[];
+      };
+      reconcile_saving_balance_atomic: {
+        Args: { p_owner_user_id: string; p_saving_id: string; p_request_id: string; p_expected_balance: number; p_expected_revision: number; p_actual_balance: number; p_note?: string | null };
+        Returns: SavingReconciliationReceiptRow[];
+      };
       create_saving_account: {
         Args: { p_saving_id: string; p_name: string; p_type: string; p_balance: number; p_wallet_id: string; p_saving_transaction_id: string; p_transaction_date: string; p_interest_rate?: number | null; p_maturity_date?: string | null; p_notes?: string | null };
         Returns: { saving: SavingRow; wallet: WalletRow; saving_transaction: SavingTransactionRow }[];
