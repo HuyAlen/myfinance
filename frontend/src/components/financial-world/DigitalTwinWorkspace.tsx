@@ -15,17 +15,12 @@ const btn="inline-flex min-h-11 min-w-0 items-center justify-center gap-1.5 roun
 const field="mt-1 min-h-11 w-full min-w-0 rounded-xl border border-[var(--finance-border)] bg-[var(--finance-surface)] px-2.5 text-base text-[var(--finance-text)]";
 const text="text-xs text-[var(--finance-text-secondary)]";
 const header="text-sm font-black text-[var(--finance-text)]";
-export type TwinRender={frame:TwinFrame|null;upcoming:TwinUpcoming|null;controls:ReactNode};
+export type TwinRender={simulation:boolean;open:boolean;frame:TwinFrame|null;upcoming:TwinUpcoming|null;toolbar:ReactNode;controls:ReactNode;close:()=>void};
 type Render=(value:TwinRender)=>ReactNode;
 type Props={userId:string;ownerId:string;hidden:boolean;selected:FinancialWorldZoneId;render:Render};
 
 /** Explicitly opened, keyed by the parent scope/period. No new initial
  * finance reads or GPU instances on the live/history default path. */
-export default function DigitalTwinWorkspace(props:Props){
-  const [open,setOpen]=useState(false);
-  if(props.hidden||!open)return props.render({frame:null,upcoming:null,controls:<button type="button" disabled={props.hidden} aria-expanded={false} onClick={()=>setOpen(true)} className={btn+" w-full shrink-0"} data-p16-open><Clock3 size={15}/> Tương lai &amp; sự kiện tài chính <ChevronDown size={14}/></button>});
-  return <ActiveTwin {...props} onClose={()=>setOpen(false)}/>;
-}
 function Metric({label,value,tone}:{label:string;value:string;tone?:"warning"|"positive"}){
   return <div className="min-w-0 rounded-xl border border-[var(--finance-border)] bg-[var(--finance-surface-soft)] p-2.5">
     <p className="text-[10px] font-bold text-[var(--finance-text-secondary)]">{label}</p>
@@ -35,7 +30,9 @@ function Metric({label,value,tone}:{label:string;value:string;tone?:"warning"|"p
 function MoneyField({label,value,onChange}:{label:string;value:number;onChange:(n:number)=>void}){
   return <label className="block min-w-0 text-xs font-bold text-[var(--finance-text)]">{label}<input className={field} type="number" inputMode="numeric" min={0} max={MAX_PLAN_INPUT} step={1} value={value} onChange={e=>{const n=e.currentTarget.valueAsNumber;onChange(Number.isFinite(n)?Math.max(0,Math.min(MAX_PLAN_INPUT,Math.round(n))):0);}}/></label>;
 }
-function ActiveTwin({userId,ownerId,selected,render,onClose}:Props&{onClose:()=>void}){
+export default function DigitalTwinWorkspace({userId,ownerId,selected,hidden,render}:Props){
+  const [open,setOpen]=useState(false);
+  const enabled=open&&!hidden;
   const [data,setData]=useState<TwinData|null>(null);
   const [error,setError]=useState("");
   const [loading,setLoading]=useState(true);
@@ -51,27 +48,35 @@ function ActiveTwin({userId,ownerId,selected,render,onClose}:Props&{onClose:()=>
   const active=useRef(false);
   const generation=useRef(0);
   const reload=useCallback(async()=>{
+    if(!enabled)return;
     const g=++generation.current;setLoading(true);setError("");
     try{
       const next=await loadDigitalTwin({userId,ownerId});
       if(active.current&&g===generation.current){setData(next);setPlan(previous=>previous??defaultTwinPlan(next.snapshot));}
     }catch(e){if(active.current&&g===generation.current){setData(null);setError(e instanceof Error?e.message:"Không tải được dữ liệu.");}}
     finally{if(active.current&&g===generation.current)setLoading(false);}
-  },[userId,ownerId]);
+  },[userId,ownerId,enabled]);
   useEffect(()=>{
+    if(!enabled)return;
     active.current=true;
     const timer=window.setTimeout(()=>void reload(),0);
     return()=>{active.current=false;generation.current++;window.clearTimeout(timer);};
-  },[reload]);
-  useRealtimeTable(["wallets","savings","saving_transactions","transactions","categories","investments","forex_accounts","forex_cash_transactions","debts","goals"],reload);
+  },[reload,enabled]);
+  useRealtimeTable(enabled?["wallets","savings","saving_transactions","transactions","categories","investments","forex_accounts","forex_cash_transactions","debts","goals"]:[],reload);
   const projection=useMemo(()=>{
-    if(!data||!plan||tab!=="future"||loading)return {result:null,error:""};
+    if(!enabled||!data||!plan||tab!=="future"||loading)return {result:null,error:""};
     try{return {result:buildTwinProjection(data.snapshot,plan),error:""};}
     catch(e){return {result:null,error:e instanceof Error?e.message:"Không tính được mô phỏng."};}
-  },[data,plan,tab,loading]);
+  },[data,plan,tab,loading,enabled]);
   const frame=useMemo(()=>projection.result&&plan?buildTwinFrame(projection.result,Math.min(month,plan.months)):null,[projection.result,plan,month]);
-  const upcoming=!loading&&data&&tab==="events"?data.upcoming:null;
+  const upcoming=enabled&&!loading&&data&&tab==="events"?data.upcoming:null;
   const rows=upcoming?twinEventsForZone(upcoming,selected):[];
+  function close(){generation.current++;setOpen(false);setData(null);setPlan(null);setLoading(true);setPlanId("");setTab("events");setMonth(12);setEventMonth(12);setEventName("");setEventAmount(0);setEventKind("expense");setError("");setFormError("");}
+  function begin(){setLoading(true);setOpen(true);}
+  const toolbar=enabled?<section className="min-w-0 shrink-0 rounded-xl border border-[var(--finance-border)] bg-[var(--finance-surface)] p-2" data-p16-toolbar>
+    <div className="flex min-w-0 items-center gap-1.5"><div className="grid min-w-0 flex-1 grid-cols-2 gap-1 rounded-lg bg-[var(--finance-surface-soft)] p-1">{([["events","Sự kiện & rủi ro"],["future","Tương lai 3D"]] as const).map(([id,title])=><button key={id} type="button" aria-pressed={tab===id} onClick={()=>setTab(id)} className={"min-h-11 min-w-0 rounded-lg px-1 text-[11px] font-black leading-tight sm:text-xs "+(tab===id?"bg-[#2F80ED] text-white":"text-[var(--finance-text-secondary)]")}>{title}</button>)}</div><button type="button" onClick={close} className={btn+" shrink-0 px-2"}>Đóng</button></div>
+    {tab==="future"&&plan&&<div className="mt-2 grid min-w-0 gap-1.5 sm:grid-cols-[auto_minmax(0,1fr)] sm:items-center"><div className="flex min-w-0 flex-wrap gap-1">{[0,12,60,120,240].filter(n=>n<=plan.months).map(n=><button key={n} type="button" aria-pressed={month===n} onClick={()=>setMonth(n)} className={btn+" px-2 "+(month===n?"ring-1 ring-[#2F80ED]":"")}>{n===0?"Mốc đầu":n/12+" năm"}</button>)}</div><label className="block min-w-0 text-xs font-bold text-[var(--finance-text)]">{frame?.label??"Tháng +"+Math.min(month,plan.months)} · +{Math.min(month,plan.months)}/{plan.months} tháng<input aria-label="Thời điểm mô phỏng" type="range" min={0} max={plan.months} step={1} value={Math.min(month,plan.months)} onChange={e=>setMonth(Number(e.currentTarget.value))} className="mt-1 w-full accent-[#2F80ED]"/></label></div>}
+  </section>:<button type="button" disabled={hidden} aria-expanded={false} onClick={begin} className={btn+" w-full shrink-0"} data-p16-open><Clock3 size={15}/> Tương lai &amp; sự kiện tài chính <ChevronDown size={14}/></button>;
   function choosePlan(id:string){
     if(!data)return;
     const selectedPlan=data.plans.find(p=>p.id===id);
@@ -88,13 +93,10 @@ function ActiveTwin({userId,ownerId,selected,render,onClose}:Props&{onClose:()=>
     if(!next){setFormError("Nhập tên, tháng và số tiền hợp lệ.");return;}
     setPlan(next);setEventName("");setEventAmount(0);setFormError("");
   }
-  const controls=<section className={panel} data-p16-controls>
+  const controls=enabled?<section className={panel} data-p16-controls>
     <div className="flex min-w-0 items-center justify-between gap-2">
       <div className="min-w-0"><p className="text-[10px] font-black uppercase tracking-wide text-[var(--finance-primary)]">Financial World Digital Twin</p><h2 className={header}>Hiện tại &amp; tương lai</h2></div>
-      <div className="flex shrink-0 gap-1"><button type="button" aria-label="Làm mới Digital Twin" disabled={loading} onClick={()=>void reload()} className={btn+" px-2"}><RefreshCw size={15}/></button><button type="button" onClick={onClose} className={btn}>Đóng</button></div>
-    </div>
-    <div className="mt-3 grid grid-cols-2 gap-1 rounded-xl bg-[var(--finance-surface-soft)] p-1">
-      {([["events","Sự kiện & rủi ro"],["future","Mô phỏng tương lai"]] as const).map(([id,title])=><button type="button" key={id} aria-pressed={tab===id} onClick={()=>setTab(id)} className={"min-h-11 rounded-lg px-1 text-xs font-black "+(tab===id?"bg-[#2F80ED] text-white":"text-[var(--finance-text-secondary)]")}>{title}</button>)}
+      <div className="flex shrink-0 gap-1"><button type="button" aria-label="Làm mới Digital Twin" disabled={loading} onClick={()=>void reload()} className={btn+" px-2"}><RefreshCw size={15}/></button><button type="button" onClick={close} className={btn}>Đóng</button></div>
     </div>
     {loading?<p role="status" className={text+" mt-3"}>Đang tải dữ liệu P11/P12…</p>:error?<p role="alert" className="mt-3 text-xs text-rose-600">{error}</p>:data&&<>
       {tab==="events"&&upcoming&&<div className="mt-3 space-y-3" data-p16-live-events>
@@ -119,8 +121,7 @@ function ActiveTwin({userId,ownerId,selected,render,onClose}:Props&{onClose:()=>
         {data.plansError&&<p role="status" className={text}>{data.plansError}</p>}
         <p className={text}>Mốc {data.snapshot.asOfMonth} · Dữ liệu {data.snapshot.observedMonths}/6 tháng lịch sử có giao dịch. Kịch bản mặc định không giả định tăng trưởng hay lợi suất. Bản sao chỉnh sửa chỉ tồn tại trong phiên này.</p>
         <div className="grid grid-cols-2 gap-2"><MoneyField label="Thu hàng tháng (đ)" value={plan.monthlyIncome} onChange={n=>patch("monthlyIncome",n)}/><MoneyField label="Chi hàng tháng (đ)" value={plan.monthlyExpense} onChange={n=>patch("monthlyExpense",n)}/></div>
-        <div className="flex flex-wrap gap-1.5">{[12,60,120,240].filter(n=>n<=plan.months).map(n=><button key={n} type="button" aria-pressed={month===n} onClick={()=>setMonth(n)} className={btn+(month===n?" ring-1 ring-[#2F80ED]":"")}>{n/12} năm</button>)}<button type="button" className={btn} onClick={()=>setMonth(0)}>Mốc đầu</button></div>
-        <label className="block text-xs font-bold text-[var(--finance-text)]">Tháng +{Math.min(month,plan.months)} / {plan.months}<input aria-label="Thời điểm mô phỏng" type="range" min={0} max={plan.months} step={1} value={Math.min(month,plan.months)} onChange={e=>setMonth(Number(e.currentTarget.value))} className="mt-2 w-full accent-[#2F80ED]"/></label>
+        <details className="rounded-xl border border-[var(--finance-border)] p-3"><summary className="cursor-pointer text-xs font-black text-[var(--finance-text)]">Giả định tăng trưởng, lạm phát &amp; dự phòng</summary><div className="mt-2 grid grid-cols-2 gap-2">{([{key:"incomeGrowthPct",label:"Tăng thu (%/năm)",min:-50,max:30,step:0.5},{key:"inflationPct",label:"Lạm phát (%/năm)",min:0,max:20,step:0.5},{key:"cashYieldPct",label:"Lợi suất tiền (%/năm)",min:-20,max:20,step:0.5},{key:"reserveMonths",label:"Tháng dự phòng",min:0,max:24,step:1}] as const).map(f=><label key={f.key} className="block min-w-0 text-xs font-bold text-[var(--finance-text)]">{f.label}<input type="number" className={field} min={f.min} max={f.max} step={f.step} value={plan[f.key]} onChange={e=>{const value=e.currentTarget.valueAsNumber;if(Number.isFinite(value))patch(f.key,Math.max(f.min,Math.min(f.max,f.key==="reserveMonths"?Math.round(value):value)));}}/></label>)}</div></details>
         {projection.error&&<p role="alert" className="text-xs text-rose-600">{projection.error}</p>}
         {frame&&<div className="grid grid-cols-2 gap-2" data-p16-projection-metrics>
           <Metric label={"Tiền mô phỏng · "+frame.label} value={formatVND(frame.cash)} tone={frame.cash<0?"warning":undefined}/>
@@ -145,6 +146,6 @@ function ActiveTwin({userId,ownerId,selected,render,onClose}:Props&{onClose:()=>
         <p className={text}><CalendarClock size={13} className="mr-1 inline"/> Hồ biểu diễn mức phủ dự phòng (tối đa 100%); công trình mục tiêu thể hiện phần vốn được mô phỏng. Sông/thời tiết theo thay đổi tiền từng tháng. Đầu tư, tiết kiệm và nợ không được mô hình hóa bởi P11.</p>
       </div>}
     </>}
-  </section>;
-  return render({frame,upcoming,controls});
+  </section>:null;
+  return render({simulation:enabled&&tab==="future",open:enabled,frame,upcoming,toolbar,controls,close});
 }

@@ -573,3 +573,11 @@
   .stage .share { margin-top: auto; padding-top: 5px; font-size: 10px; }
   .stage .goalTrack { display: block; width: 100%; }
 }
+
+/* P16 expands only the explicitly opened twin panel. Keep a measured scene
+ * above the longer controls rather than squeezing the WebGL viewport. */
+@media (min-width:64rem) and (min-height:43rem) {
+  .viewport[data-p16-panel-open="true"] { height:auto;flex:0 0 auto;min-height:0; }
+  .viewport[data-p16-panel-open="true"] .frame { flex:none;min-height:350px;height:clamp(380px,57dvh,640px); }
+  .timelineLayout:has(.viewport[data-p16-panel-open="true"]) { height:auto; }
+}
