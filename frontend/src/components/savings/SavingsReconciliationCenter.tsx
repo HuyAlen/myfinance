@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ShieldCheck, RefreshCcw } from "lucide-react";
+import SavingsReconciliationModal from "@/src/components/savings/SavingsReconciliationModal";
 import { useHousehold } from "@/src/components/household/HouseholdProvider";
 import { useRealtimeTable } from "@/src/components/realtime/RealtimeProvider";
 import { supabase } from "@/src/lib/supabase";
@@ -81,6 +82,11 @@ function useScopedReconciliation({ savings, onApplied, owner, canWrite }: Scoped
     setFormError("");
     setMessage("");
   };
+  const close = () => {
+    if (submitLock.current) return;
+    setDraft(null);
+    setFormError("");
+  };
   const actual = draft ? parseActualSavingBalance(draft.actual) : null;
   const difference = draft && actual !== null ? actual - draft.row.balance : null;
   const current = draft && rows.find((row) => row.saving_id === draft.row.saving_id);
@@ -122,7 +128,7 @@ function useScopedReconciliation({ savings, onApplied, owner, canWrite }: Scoped
     }
   };
 
-  return { owner, canWrite, rows, loading, error, draft, setDraft, saving, message, formError, refresh, start, actual, difference, stale, submit };
+  return { owner, canWrite, rows, loading, error, draft, setDraft, saving, message, formError, refresh, start, close, actual, difference, stale, submit };
 }
 
 export function SavingReconciliationBadge({ savingId, balance }: { savingId: string; balance: number }) {
@@ -158,7 +164,7 @@ export default function SavingsReconciliationCenter() {
 }
 
 function ReconciliationCenter({ controller }: { controller: ReturnType<typeof useScopedReconciliation> }) {
-  const { owner, canWrite, rows, loading, error, draft, setDraft, saving, message, formError, refresh, start, actual, difference, stale, submit } = controller;
+  const { owner, canWrite, rows, loading, error, draft, setDraft, saving, message, formError, refresh, start, close, actual, difference, stale, submit } = controller;
   const [historyId, setHistoryId] = useState<string | null>(null);
   const [history, setHistory] = useState<Receipt[]>([]);
   const [historyError, setHistoryError] = useState("");
@@ -192,14 +198,6 @@ function ReconciliationCenter({ controller }: { controller: ReturnType<typeof us
     }, 0);
     return () => { active = false; window.clearTimeout(timer); };
   }, [owner, historyId, historyPage, rows]);
-
-  const formRef = useRef<HTMLFormElement>(null);
-  const draftRequestId = draft?.requestId;
-  useEffect(() => {
-    if (!draftRequestId || !formRef.current) return;
-    formRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
-    formRef.current.querySelector("input")?.focus({ preventScroll: true });
-  }, [draftRequestId]);
 
   const count = rows.filter((row) => getSavingReconciliationStatus(row) === "reconciled").length;
   const never = rows.filter((row) => getSavingReconciliationStatus(row) === "never").length;
@@ -236,29 +234,6 @@ function ReconciliationCenter({ controller }: { controller: ReturnType<typeof us
         <div className="rounded-xl bg-amber-50 p-2 text-amber-800"><span className="block text-lg tabular-nums">{never}</span>Chưa đối soát</div>
         <div className="rounded-xl bg-orange-50 p-2 text-orange-800"><span className="block text-lg tabular-nums">{needsReview}</span>Cần kiểm tra lại</div>
       </div>}
-      {draft && <form ref={formRef} onSubmit={(event) => void submit(event)} className="mt-4 scroll-mt-28 space-y-3 rounded-2xl border border-blue-200 bg-blue-50/40 p-3">
-        <h3 className="font-black text-[#36536B]">Đối soát: {draft.row.saving_name}</h3>
-        <p className="text-sm">Số dư hệ thống: <strong>{formatVND(draft.row.balance)}</strong></p>
-        <label className="block text-sm font-bold">Số dư thực tế (VND)
-          <input className={control + " mt-1 block w-full"} inputMode="decimal" required value={draft.actual} disabled={saving}
-            onChange={(e) => setDraft({ ...draft, actual: e.target.value })} />
-        </label>
-        {difference !== null && <p className="text-sm">Chênh lệch: <strong>{formatVND(difference)}</strong></p>}
-        <label className="block text-sm font-bold">{difference !== 0 && difference !== null ? "Lý do điều chỉnh (bắt buộc)" : "Ghi chú (tùy chọn)"}
-          <textarea className={control + " mt-1 block w-full"} maxLength={500} value={draft.note} disabled={saving}
-            onChange={(e) => setDraft({ ...draft, note: e.target.value })} />
-        </label>
-        <p className="text-xs text-slate-600">Số dư khớp chỉ lưu biên nhận. Nếu lệch, chỉ điều chỉnh số dư tiết kiệm; không nạp/rút tiền, không thay đổi ví và không tạo Thu/Chi.</p>
-        {stale && <p role="alert" className="text-sm text-rose-700">Số dư đã thay đổi. Hãy đóng và mở lại đối soát.</p>}
-        {formError && <p role="alert" className="text-sm text-rose-700">{formError}</p>}
-        <div className="grid grid-cols-2 gap-2">
-          <button type="button" disabled={saving} className={control} onClick={() => setDraft(null)}>Hủy</button>
-          <button type="submit" disabled={saving || loading || !!error || stale || !canWrite || actual === null || (difference !== 0 && !draft.note.trim())}
-            className="min-h-11 rounded-xl bg-[#2F80ED] px-3 text-sm font-bold text-white disabled:opacity-50">
-            {saving ? "Đang lưu..." : "Xác nhận đối soát"}
-          </button>
-        </div>
-      </form>}
       <details className="mt-3">
         <summary className="cursor-pointer text-sm font-bold text-[#2F80ED]">Trạng thái từng khoản và lịch sử</summary>
         {!loading && !error && !rows.length && <p className="mt-3 text-sm text-slate-500">Chưa có khoản tiết kiệm.</p>}
@@ -294,6 +269,13 @@ function ReconciliationCenter({ controller }: { controller: ReturnType<typeof us
           </div>
         ))}
       </details>
+      {draft && (
+        <SavingsReconciliationModal key={draft.requestId} draft={draft} actual={actual} difference={difference}
+          saving={saving} loading={loading} error={error} stale={stale} canWrite={canWrite} formError={formError}
+          onChangeActual={(value) => setDraft({ ...draft, actual: value })}
+          onChangeNote={(value) => setDraft({ ...draft, note: value })}
+          onClose={close} onSubmit={submit} />
+      )}
     </section>
   );
 }
