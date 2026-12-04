@@ -48,3 +48,16 @@ not claimed by unit/source-contract tests.
 - Selecting a date expands full event details and existing navigation actions in the same calendar, immediately after its week. No separate full-month transaction/event agenda. Full exact VND is available there; cell abbreviations are display-only. Month-only P11 scenarios remain a separate subsection inside the calendar, not fictional dated events.
 - Monthly KPIs follow the selected layer (all-month totals, not selected-day totals). The ledger and cash-flow engines, RLS and migration contracts are unchanged.
 - Verify mobile 320/375/390/430px, crowded days, no-event days, all filters, opening/closing a day, month changes, long titles, large amounts, and original links. Automated presentation contracts do not prove browser layout.
+
+## Anchored day popup refinement
+Selecting a date now opens a non-modal, portaled dialog anchored to the actual
+clicked day button, with a directional arrow when there is room. Calendar rows
+never expand to accommodate details. Use measured scroll-container/visual
+viewport bounds, horizontal clamping, vertical flipping, and a capped scrollable
+surface; only on very short screens may the popup overlap the date without an
+arrow. Keep selection highlight and all existing exact values/navigation actions.
+Click another date, click outside, close, Escape, change filter/month, or scroll
+its anchor out of view to dismiss/switch. Explicit close/Escape restores focus.
+Do not introduce new dependencies, finance writes, or database migration.
+Geometry/source tests cover 320–430px widths and short viewports, but actual
+Safari/iPhone and authenticated browser acceptance remains required.

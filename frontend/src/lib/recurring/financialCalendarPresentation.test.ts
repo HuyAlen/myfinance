@@ -42,16 +42,19 @@ describe("P12 calendar-first event presentation",()=>{
     expect(rows[0]).toBe(receipt);
     expect(calendarDayPreview([])).toEqual({items:[],remaining:0});
   });
-  it("keeps events in date cells and full details within the selected week, with no month agenda",()=>{
+  it("keeps events in date cells and full details in the anchored day popup, with no month agenda",()=>{
     const ui=readFileSync(path.resolve(process.cwd(),"src/components/recurring/FinancialCalendarWorkspace.tsx"),"utf8");
     expect(ui).toContain('useState<CalendarFilter>("plan")');
     expect(ui).toContain("data-p12-calendar-chip");
     expect(ui).toContain("calendarPreviewAmount(event)");
     expect(ui).toContain("preview.items.map");
     expect(ui).toContain("preview.remaining");
-    expect(ui).toContain("data-p12-inline-day-detail");
+    expect(ui).toContain("<CalendarDayPopover key={selection.date} anchor={selection.anchor}");
     expect(ui).toContain("selectedCell.events.map");
-    expect(ui).toContain("week.some(d=>d.date===selectedCell.date)");
+    expect(ui).toContain('aria-haspopup={d.inMonth?"dialog":undefined}');
+    expect(ui).toContain("const anchor=event.currentTarget");
+    expect(ui).not.toContain("data-p12-inline-day-detail");
+    expect(ui).not.toContain("week.some(d=>d.date===selectedCell.date)");
     expect(ui).toContain("data-p12-month-scenarios");
     expect(ui).not.toContain("Sự kiện trong tháng");
     expect(ui).not.toContain("groups.map");
