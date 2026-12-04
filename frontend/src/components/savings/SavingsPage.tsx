@@ -50,7 +50,7 @@ import {
 } from "@/src/services/finance/financeStorage";
 import { supabase } from "@/src/lib/supabase";
 import SavingsInternalTransferModal from "@/src/components/savings/SavingsInternalTransferModal";
-import SavingsReconciliationCenter from "@/src/components/savings/SavingsReconciliationCenter";
+import SavingsReconciliationCenter, { SavingsReconciliationProvider, SavingReconciliationBadge, SavingReconciliationButton } from "@/src/components/savings/SavingsReconciliationCenter";
 import { loadCompleteSavingsLedger, paginateSavingsActivity } from "@/src/lib/savings/savingsActivityHistory";
 
 type SavingWithWallet = SavingAccount & {
@@ -1833,6 +1833,7 @@ export default function SavingsPage({
   };
 
   return (
+    <SavingsReconciliationProvider savings={localSavings} onApplied={loadSavingsSnapshot}>
     <section className="space-y-4 overflow-x-hidden sm:space-y-5">
       {!isSupabaseConfigured ? (
         <div className="rounded-3xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm font-bold text-amber-700">
@@ -1905,6 +1906,8 @@ export default function SavingsPage({
         </div>
       </section>
 
+      <SavingsReconciliationCenter />
+
       {/* SAVING ACCOUNTS */}
       <section className="rounded-3xl border border-[#DCE6EF] bg-white p-3.5 sm:p-5">
         <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between sm:gap-4">
@@ -1922,7 +1925,7 @@ export default function SavingsPage({
             </div>
           </div>
           <p className="hidden text-xs font-medium text-[#61788F] md:block">
-            Nạp, rút, chuyển hoặc xem lịch sử ngay trên từng khoản.
+            Nạp, rút, chuyển, đối soát hoặc xem lịch sử ngay trên từng khoản.
           </p>
         </div>
 
@@ -2015,7 +2018,7 @@ export default function SavingsPage({
                   key={item.id}
                   id={`saving-card-${item.id}`}
                   data-finance-premium-card="saving"
-                  className={`group rounded-2xl border bg-white p-3.5 transition sm:p-4 ${filteredSavings.length === 1 ? "w-full md:max-w-3xl" : ""} md:hover:border-blue-200 md:hover:shadow-[0_8px_20px_rgba(54,83,107,0.07)] ${
+                  className={`group rounded-2xl border bg-white p-3.5 transition sm:p-4 @container ${filteredSavings.length === 1 ? "w-full md:max-w-3xl" : ""} md:hover:border-blue-200 md:hover:shadow-[0_8px_20px_rgba(54,83,107,0.07)] ${
                     highlightedSavingId === item.id
                       ? "border-blue-300 ring-2 ring-blue-200 ring-offset-2"
                       : "border-[#DCE6EF]"
@@ -2043,6 +2046,7 @@ export default function SavingsPage({
                           <CheckCircle2 size={11} />
                           {status.label}
                         </span>
+                        <SavingReconciliationBadge savingId={item.id} balance={item.balance} />
                       </div>
                     </div>
 
@@ -2133,7 +2137,7 @@ export default function SavingsPage({
                     </div>
                   ) : null}
 
-                  <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-2.5">
+                  <div className="mt-3 grid grid-cols-2 gap-2 @min-[330px]:grid-cols-3 @min-[480px]:grid-cols-5">
                     <button
                       type="button"
                       onClick={() => openMoneyMovementModal(item, "deposit")}
@@ -2168,6 +2172,7 @@ export default function SavingsPage({
                       <Clock3 size={14} />
                       Lịch sử
                     </button>
+                    <SavingReconciliationButton savingId={item.id} balance={item.balance} />
                   </div>
                 </article>
               );
@@ -2283,8 +2288,6 @@ export default function SavingsPage({
           )}
         </div>
       </section>
-
-      <SavingsReconciliationCenter savings={localSavings} onApplied={loadSavingsSnapshot} />
 
       {/* SAVINGS ANALYTICS */}
       <section className="grid gap-3 sm:gap-4 xl:grid-cols-2">
@@ -3332,6 +3335,7 @@ export default function SavingsPage({
         </div>
       ) : null}
     </section>
+    </SavingsReconciliationProvider>
   );
 }
 

@@ -35,3 +35,14 @@ export function parseActualSavingBalance(raw: string): number | null {
   return Number.isFinite(amount) && amount >= 0 && amount <= Number.MAX_SAFE_INTEGER
     ? amount : null;
 }
+
+// Use the same authoritative coverage for card and center. A missing or
+// mismatching snapshot is not proof that a saving has never been reconciled.
+export function getSavingCardReconciliationStatus(
+  row: SavingReconciliationRow | undefined,
+  displayedBalance: number,
+  unavailable: boolean,
+): SavingReconciliationStatus | "unknown" {
+  if (unavailable || !row || row.balance !== displayedBalance) return "unknown";
+  return getSavingReconciliationStatus(row);
+}
