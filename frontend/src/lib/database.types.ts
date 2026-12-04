@@ -884,6 +884,12 @@ export type Database = {
         Update: SavingUpdate;
         Relationships: [{ foreignKeyName: "savings_wallet_id_fkey"; columns: ["wallet_id"]; isOneToOne: false; referencedRelation: "wallets"; referencedColumns: ["id"] }];
       };
+      life_plan_scenarios: {
+        Row: { id: string; actor_user_id: string; finance_owner_user_id: string; name: string; assumptions: Json; created_at: string };
+        Insert: { id?: string; actor_user_id: string; finance_owner_user_id: string; name: string; assumptions: Json; created_at?: string };
+        Update: never;
+        Relationships: [];
+      };
       saving_reconciliations: {
         Row: SavingReconciliationReceiptRow;
         Insert: never;
