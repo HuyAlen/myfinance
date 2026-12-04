@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getSavingReconciliationStatus, parseActualSavingBalance, type SavingReconciliationRow } from "./savingReconciliation";
+import { getSavingReconciliationStatus, getSavingCardReconciliationStatus, parseActualSavingBalance, type SavingReconciliationRow } from "./savingReconciliation";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
@@ -15,6 +15,14 @@ describe("Savings reconciliation", () => {
     expect(getSavingReconciliationStatus({ ...row, balance_revision: 4 })).toBe("needs_review");
     expect(getSavingReconciliationStatus({ ...row, receipt_revision: null })).toBe("needs_review");
     expect(getSavingReconciliationStatus({ ...row, balance: 101 })).toBe("needs_review");
+  });
+  it("shares coverage status with cards without interpreting unavailable or mismatched data as never", () => {
+    expect(getSavingCardReconciliationStatus(row, 100, false)).toBe("reconciled");
+    expect(getSavingCardReconciliationStatus(row, 100, true)).toBe("unknown");
+    expect(getSavingCardReconciliationStatus(undefined, 100, false)).toBe("unknown");
+    expect(getSavingCardReconciliationStatus(row, 110, false)).toBe("unknown");
+    expect(getSavingCardReconciliationStatus({ ...row, balance_revision: 3 }, 100, false)).toBe("needs_review");
+    expect(getSavingCardReconciliationStatus({ ...row, receipt_id: null }, 100, false)).toBe("never");
   });
   it("accepts real zero and rejects blank, negative and unsafe amounts", () => {
     expect(parseActualSavingBalance("0")).toBe(0);
