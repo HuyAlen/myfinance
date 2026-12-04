@@ -1,4 +1,5 @@
 import { supabase } from "@/src/lib/supabase";
+import { invalidateFinanceReadFlights } from "@/src/lib/performance/financeReadTransport";
 
 export type HouseholdRole = "owner" | "member" | "viewer";
 export type HouseholdInviteStatus =
@@ -116,7 +117,10 @@ let scopeRevision = 0;
 export function getFinanceScopeRevision(): number { return scopeRevision; }
 
 function primeFinanceScope(authUserId: string, financeOwnerUserId: string) {
-  if (scopeCache?.authUserId !== authUserId || scopeCache.financeOwnerUserId !== financeOwnerUserId) scopeRevision++;
+  if (scopeCache?.authUserId !== authUserId || scopeCache.financeOwnerUserId !== financeOwnerUserId) {
+    scopeRevision++;
+    invalidateFinanceReadFlights();
+  }
   scopeCache = { authUserId, financeOwnerUserId };
 }
 
@@ -316,6 +320,7 @@ function mapHouseholdError(error: { code?: string; message?: string }): string {
 }
 
 export function invalidateFinanceScopeCache() {
+  invalidateFinanceReadFlights();
   scopeRevision++;
   scopeCache = null;
 }

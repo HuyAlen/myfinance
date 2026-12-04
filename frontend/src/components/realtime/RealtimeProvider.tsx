@@ -15,6 +15,7 @@ import { useHousehold } from "@/src/components/household/HouseholdProvider";
 import { supabase } from "@/src/lib/supabase";
 import { markInstant, measureAndReport } from "@/src/lib/performance/performanceMarks";
 import { createEventBatch } from "@/src/lib/performance/refreshCoalescing";
+import { invalidateFinanceReadFlights } from "@/src/lib/performance/financeReadTransport";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -146,7 +147,12 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
           filter: `user_id=eq.${financeOwnerUserId}`,
         },
         () => {
-          if (!closed) batch.add(table);
+          if (!closed) {
+            // Invalidate immediately, not after the batching window: a new read
+            // must never join a request started before this mutation event.
+            invalidateFinanceReadFlights();
+            batch.add(table);
+          }
         },
       );
     }

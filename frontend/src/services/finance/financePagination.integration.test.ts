@@ -49,7 +49,7 @@ const tables: Record<string, Row[]> = {
  * Exercise the actual Supabase/PostgREST SDK URL generation, HTTP response
  * parsing, exact counts and ranges. All HTTP calls stay inside this fixture.
  */
-function fixture(failAfterFirstPage = false) {
+function fixture(failAfterFirstPage = false, includeNonFunding = false) {
   const requests: { table: string; offset: number; order: string; countExact: boolean }[] = [];
   const mockFetch: typeof fetch = async (input, init) => {
     const request = new Request(input, init);
@@ -68,6 +68,9 @@ function fixture(failAfterFirstPage = false) {
       return Response.json({ message: "fixture second page failed", code: "XX000", details: null, hint: null }, { status: 400 });
     }
     let selected = [...(tables[table] ?? [])];
+    if (includeNonFunding && table === "transactions") {
+      selected.push({ ...rows[0], id: "income-excluded-from-funding", type: "income" });
+    }
     for (const [column, filter] of params) {
       if (["select", "order", "offset", "limit"].includes(column)) continue;
       const dot = filter.indexOf(".");
@@ -78,6 +81,9 @@ function fixture(failAfterFirstPage = false) {
         if (op === "eq") return candidate === value;
         if (op === "gte") return candidate >= value;
         if (op === "lte") return candidate <= value;
+        if (op === "in" && value.startsWith("(") && value.endsWith(")")) {
+          return value.slice(1, -1).split(",").includes(candidate);
+        }
         throw new Error("Unexpected fixture filter: " + filter);
       });
     }
@@ -126,10 +132,12 @@ describe("MYFINANCE-P0.1 reader integration (actual SDK, fixture-only HTTP)", ()
   });
 
   it("keeps cumulative goal funding and all-history readers complete", async () => {
-    fixture();
+    fixture(false, true);
     const all = await storage.getTransactions();
     const funding = await storage.getGoalFundingTransactions();
-    expect(all).toHaveLength(count + 1);
+    expect(all).toHaveLength(count + 2);
+    expect(all.some(row => row.id === "income-excluded-from-funding")).toBe(true);
+    expect(funding.some(row => row.id === "income-excluded-from-funding")).toBe(false);
     expect(funding).toHaveLength(count + 1);
     expect(funding.some(row => row.id === "old-month")).toBe(true);
     expect(funding.some(row => row.id === "other-owner")).toBe(false);

@@ -10,6 +10,7 @@ import {
 } from "react";
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/src/lib/supabase";
+import { invalidateFinanceReadFlights } from "@/src/lib/performance/financeReadTransport";
 import { reportPerformanceMetric } from "@/src/lib/performance/performanceReporter";
 
 type AuthContextType = {
@@ -108,6 +109,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const applyResolvedSession = (nextSession: Session | null) => {
       if (!active) return;
 
+      invalidateFinanceReadFlights();
       setSession(nextSession);
       setUser(nextSession?.user ?? null);
       setLoading(false);
@@ -134,6 +136,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Invalidate the outstanding initial request so a late resolution cannot
       // overwrite a newer state after we have already failed closed.
       authStateRevision += 1;
+      invalidateFinanceReadFlights();
       setSession(null);
       setUser(null);
       setLoading(false);
