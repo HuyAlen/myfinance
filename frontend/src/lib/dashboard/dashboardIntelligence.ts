@@ -427,6 +427,8 @@ export type RecurringScheduleInput = {
   amount: number;
   type: "income" | "expense";
   nextRunDate: string | Date;
+  /** Persisted recurrence anchor, distinct from the first effective unpaid date. */
+  anchorDate?: string | Date;
   recurrence?: "daily" | "weekly" | "monthly" | "yearly";
   categoryId?: string;
   categoryName?: string;
@@ -504,8 +506,9 @@ export function expandRecurringScheduleOccurrences(
     const amount = Math.abs(Number(schedule.amount) || 0);
     let occurrence = atStartOfDay(schedule.nextRunDate);
     if (!occurrence || amount <= 0) continue;
-    const anchorDay = occurrence.getDate();
-    const anchorMonth = occurrence.getMonth();
+    const anchor = schedule.anchorDate ? atStartOfDay(schedule.anchorDate) : occurrence;
+    const anchorDay = anchor?.getDate() ?? occurrence.getDate();
+    const anchorMonth = anchor?.getMonth() ?? occurrence.getMonth();
 
     if (!schedule.recurrence) {
       if (occurrence >= today && occurrence <= end) {

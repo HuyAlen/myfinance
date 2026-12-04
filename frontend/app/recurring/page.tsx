@@ -1,10 +1,10 @@
 import AppShell from "@/src/components/layout/AppShell";
-import RecurringMoneyPage from "@/src/components/recurring/RecurringMoneyPage";
+import RecurringWorkspace from "@/src/components/recurring/RecurringWorkspace";
 
 export default function Page() {
   return (
     <AppShell>
-      <RecurringMoneyPage />
+      <RecurringWorkspace />
     </AppShell>
   );
 }
