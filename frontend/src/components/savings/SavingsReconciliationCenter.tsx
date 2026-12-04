@@ -8,7 +8,7 @@ import { useRealtimeTable } from "@/src/components/realtime/RealtimeProvider";
 import { supabase } from "@/src/lib/supabase";
 import { formatVND } from "@/src/services/finance/financeCalculations";
 import {
-  getSavingReconciliationStatus, getSavingCardReconciliationStatus, parseActualSavingBalance, savingReconciliationLabels,
+  getSavingReconciliationStatus, getSavingCardReconciliationStatus, formatActualSavingBalanceInput, parseLocalizedSavingBalanceInput, savingReconciliationLabels,
   type SavingReconciliationRow,
 } from "@/src/lib/savings/savingReconciliation";
 
@@ -78,7 +78,7 @@ function useScopedReconciliation({ savings, onApplied, owner, canWrite }: Scoped
 
   const start = (row: SavingReconciliationRow) => {
     if (!canWrite || loading || error || saving || draft || submitLock.current) return;
-    setDraft({ row, actual: String(row.balance), note: "", requestId: crypto.randomUUID() });
+    setDraft({ row, actual: formatActualSavingBalanceInput(String(row.balance)), note: "", requestId: crypto.randomUUID() });
     setFormError("");
     setMessage("");
   };
@@ -87,7 +87,7 @@ function useScopedReconciliation({ savings, onApplied, owner, canWrite }: Scoped
     setDraft(null);
     setFormError("");
   };
-  const actual = draft ? parseActualSavingBalance(draft.actual) : null;
+  const actual = draft ? parseLocalizedSavingBalanceInput(draft.actual) : null;
   const difference = draft && actual !== null ? actual - draft.row.balance : null;
   const current = draft && rows.find((row) => row.saving_id === draft.row.saving_id);
   const stale = !!draft && (!current || current.balance_revision !== draft.row.balance_revision || current.balance !== draft.row.balance);

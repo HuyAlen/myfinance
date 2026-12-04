@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getSavingReconciliationStatus, getSavingCardReconciliationStatus, parseActualSavingBalance, type SavingReconciliationRow } from "./savingReconciliation";
+import { getSavingReconciliationStatus, getSavingCardReconciliationStatus, parseActualSavingBalance, formatActualSavingBalanceInput, parseLocalizedSavingBalanceInput, normalizeActualSavingBalanceInput, type SavingReconciliationRow } from "./savingReconciliation";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
@@ -29,6 +29,29 @@ describe("Savings reconciliation", () => {
     expect(parseActualSavingBalance("100.25")).toBe(100.25);
     for (const input of ["", "-1", "NaN", "Infinity", "1e4", "9007199254740992"]) {
       expect(parseActualSavingBalance(input)).toBeNull();
+    }
+  });
+  it("formats VND input when opening and editing without changing the amount", () => {
+    expect(formatActualSavingBalanceInput("28026819")).toBe("28.026.819");
+    expect(formatActualSavingBalanceInput("0")).toBe("0");
+    expect(formatActualSavingBalanceInput("")).toBe("");
+    expect(formatActualSavingBalanceInput("1000.25")).toBe("1.000,25");
+    expect(normalizeActualSavingBalanceInput("28.026.8190")).toBe("280.268.190");
+    expect(normalizeActualSavingBalanceInput("28.026.81")).toBe("2.802.681");
+    expect(normalizeActualSavingBalanceInput("1.000,")).toBe("1.000,");
+    expect(normalizeActualSavingBalanceInput("1.000,25")).toBe("1.000,25");
+    expect(normalizeActualSavingBalanceInput("")).toBe("");
+    expect(normalizeActualSavingBalanceInput("-100")).toBe("-100");
+    expect(normalizeActualSavingBalanceInput("1e3")).toBe("1e3");
+  });
+  it("parses formatted VND safely before comparison and RPC submission", () => {
+    expect(parseLocalizedSavingBalanceInput("28.026.819")).toBe(28026819);
+    expect(parseLocalizedSavingBalanceInput("28026819")).toBe(28026819);
+    expect(parseLocalizedSavingBalanceInput("1.000,25")).toBe(1000.25);
+    expect(parseLocalizedSavingBalanceInput("0")).toBe(0);
+    expect(parseLocalizedSavingBalanceInput("0,000001")).toBe(0.000001);
+    for (const input of ["", "-1", "1e3", "1.25", "1..000", "1,000.25", "1.000,", "9.007.199.254.740.992", "100,1234567"]) {
+      expect(parseLocalizedSavingBalanceInput(input)).toBeNull();
     }
   });
   it("keeps reconciliation atomic and separate from cash flows", () => {
