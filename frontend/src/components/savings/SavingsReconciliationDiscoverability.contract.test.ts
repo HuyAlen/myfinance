@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 const read = (file: string) => readFileSync(path.resolve(__dirname, file), "utf8");
 const page = read("SavingsPage.tsx");
 const center = read("SavingsReconciliationCenter.tsx");
+const modal = read("SavingsReconciliationModal.tsx");
 
 describe("Savings reconciliation discoverability", () => {
   it("puts the single center immediately after the overview and before accounts", () => {
@@ -24,9 +25,31 @@ describe("Savings reconciliation discoverability", () => {
   it("has one coverage source and opens the same focused form without expanding history", () => {
     expect(center.match(/rpc\("get_saving_reconciliation_coverage"/g)?.length).toBe(1);
     expect(center.match(/rpc\("reconcile_saving_balance_atomic"/g)?.length).toBe(1);
-    expect(center).toContain('formRef.current.scrollIntoView({ behavior: "smooth", block: "start" })');
-    expect(center.indexOf("{draft && <form")).toBeLessThan(center.indexOf('<details className="mt-3">'));
+    expect(center).toContain("<SavingsReconciliationModal key={draft.requestId}");
+    expect(center).not.toContain("{draft && <form");
+    expect(center).not.toContain("formRef.current.scrollIntoView");
+    expect(modal).toContain("dialog.showModal()");
     expect(center).toContain('useRealtimeTable(["savings", "saving_reconciliations"], refresh)');
     expect(center).toContain("Đối soát ngay");
+  });
+  it("opens a desktop modal and a mobile viewport-sized sheet with reachable actions", () => {
+    expect(modal).toContain("h-[var(--savings-visual-viewport-height,100dvh)]");
+    expect(modal).toContain("sm:max-w-lg sm:rounded-4xl sm:shadow-2xl");
+    expect(modal).toContain("min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-contain");
+    expect(modal).toContain("env(safe-area-inset-top)");
+    expect(modal).toContain("env(safe-area-inset-bottom)");
+    expect(modal).toContain("dialog.close()");
+    expect(modal).toContain("opener.focus({ preventScroll: true })");
+    expect(modal).toContain("event.preventDefault(); close();");
+    expect(center).toContain("if (submitLock.current) return;");
+  });
+  it("keeps validation, correction preview, and RPC authority separate", () => {
+    expect(modal).toContain("actual !== null && Number.isSafeInteger(draft.row.balance_revision)");
+    expect(modal).toContain("(!needsNote || !!draft.note.trim())");
+    expect(modal).toContain("!saving && !loading && !error && !stale && canWrite");
+    expect(modal).toContain("onSubmit={(event) => void onSubmit(event)}");
+    expect(modal).not.toContain("supabase.rpc");
+    expect(center).toContain("p_expected_revision: draft.row.balance_revision");
+    expect(modal).toContain("không thay đổi ví và không tạo Thu/Chi");
   });
 });
