@@ -75,9 +75,10 @@ describe("P16 source boundaries",()=>{
   const read=(p:string)=>readFileSync(path.resolve(process.cwd(),"src/components/financial-world",p),"utf8");
   it("uses the existing one-scene render path and explicit simulation state",()=>{
     const page=read("FinancialWorldPage.tsx");
-    expect(page).toContain("if(historicalMonth!==null)return <FinancialLandscapeView");
-    expect(page).toContain("selected={selected}><FinancialLandscapeView");
-    expect(page).toContain("</DigitalTwinWorkspace>");
+    expect(page).toContain("const view=<FinancialLandscapeView");
+    expect(page).toContain("if(historicalMonth!==null)return view;");
+    expect(page).toContain("selected={selected}>{view}</DigitalTwinWorkspace>");
+    expect(page.match(/<FinancialLandscapeView\s/g)).toHaveLength(2);
     expect(page).toContain("const twin=useDigitalTwin()");
     expect(page).toContain('data-landscape-time-mode={simulation?"simulation"');
     expect(page).toContain("if (simulation)return getTwinMetric(twinFrame,id)");
