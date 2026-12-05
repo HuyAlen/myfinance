@@ -76,7 +76,9 @@ describe("P16 source boundaries",()=>{
   it("uses the existing one-scene render path and explicit simulation state",()=>{
     const page=read("FinancialWorldPage.tsx");
     expect(page).toContain("if(historicalMonth!==null)return <FinancialLandscapeView");
-    expect(page).toContain("render={twin=><FinancialLandscapeView");
+    expect(page).toContain("selected={selected}><FinancialLandscapeView");
+    expect(page).toContain("</DigitalTwinWorkspace>");
+    expect(page).toContain("const twin=useDigitalTwin()");
     expect(page).toContain('data-landscape-time-mode={simulation?"simulation"');
     expect(page).toContain("if (simulation)return getTwinMetric(twinFrame,id)");
     expect(page).toContain("simulation ? twinFrame?safeTwinVisual(twinFrame,hidden):getLandscapeVisual(null,hidden)");
@@ -93,6 +95,9 @@ describe("P16 source boundaries",()=>{
     expect(ui).toContain('if(!enabled)return;');
     expect(ui).toContain('await import("./loadDigitalTwin")');
     expect(ui).toContain("g!==generation.current");
+    expect(ui).toContain("<DigitalTwinContext.Provider");
+    expect(ui).not.toContain("return render(");
+    expect(ui).toContain("invalidate();setOpen(false)");
     expect(ui).toContain("structuredClone(selectedPlan.assumptions)");
     expect(ui).toContain('simulation:enabled&&tab==="future"');
     expect(ui).not.toMatch(/\b(saveLifePlan|addTransaction|updateTransaction|deleteTransaction|localStorage)\b/);

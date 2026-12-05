@@ -15,7 +15,7 @@ import { emptyHistoricalLandscape, getHistoricalLandscapeVisual, resolveLandscap
 import FinancialLandscapeTimeline from "./FinancialLandscapeTimeline";
 import { useLandscapeImmersive } from "./useLandscapeImmersive";
 import type { FinancialLandscape } from "./financialLandscapeModel";
-import DigitalTwinWorkspace, { type TwinRender } from "./DigitalTwinWorkspace";
+import DigitalTwinWorkspace, { useDigitalTwin } from "./DigitalTwinWorkspace";
 import { safeTwinVisual, twinZoneExplanation, type TwinFrame } from "./financialWorldDigitalTwin";
 import FinancialLandscapeScene from "./FinancialLandscapeScene";
 import { formatAssetShare, getLandscapeVisual } from "./financialLandscapeVisual";
@@ -120,7 +120,7 @@ const regionIcons = { overview: Layers, wallets: Wallet, savings: PiggyBank, inv
 
 const buttonClass = "min-h-11 rounded-xl border border-[var(--finance-border)] bg-[var(--finance-surface)] px-3 py-2 text-xs font-bold text-[var(--finance-text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--finance-primary)]";
 
-export function FinancialLandscapeView({ state, period, hidden, selected, onSelect: selectZone, onToggle, onRefresh, motionEnabled, onToggleMotion, weatherEnabled = true, onToggleWeather, citizensEnabled = true, onToggleCitizens, transportEnabled = true, onToggleTransport, wildlifeEnabled = true, onToggleWildlife, daylightMode = "auto", daylightMinute = DAYLIGHT_NOON, onDaylightMode, qualityMode = "auto", onQualityMode, historicalMonth = null, futureMonth = false, refreshing = false, twin }: {
+export function FinancialLandscapeView({ state, period, hidden, selected, onSelect: selectZone, onToggle, onRefresh, motionEnabled, onToggleMotion, weatherEnabled = true, onToggleWeather, citizensEnabled = true, onToggleCitizens, transportEnabled = true, onToggleTransport, wildlifeEnabled = true, onToggleWildlife, daylightMode = "auto", daylightMinute = DAYLIGHT_NOON, onDaylightMode, qualityMode = "auto", onQualityMode, historicalMonth = null, futureMonth = false, refreshing = false }: {
   state: LoadState;
   period: string;
   hidden: boolean;
@@ -146,8 +146,8 @@ export function FinancialLandscapeView({ state, period, hidden, selected, onSele
   historicalMonth?: string | null;
   futureMonth?: boolean;
   refreshing?: boolean;
-  twin?: TwinRender;
 }) {
+  const twin=useDigitalTwin();
   // Keep the DOM ref local to the component. The hook returns only render-safe state.
   const stageRef = useRef<HTMLDivElement>(null);
   const running = useLandscapeMotion(motionEnabled, stageRef);
@@ -403,7 +403,7 @@ function LandscapeLoad({ userId, ownerId, start, end, budgetMonth, period, hidde
   }
   useRealtimeTable(["wallets", "savings", "saving_transactions", "transactions", "categories", "investments", "forex_accounts", "forex_cash_transactions", "debts", "goals", "budgets", "net_worth_snapshots"], refresh);
   if(historicalMonth!==null)return <FinancialLandscapeView state={state} period={period} hidden={hidden} selected={selected} onSelect={setSelected} onToggle={onToggle} onRefresh={refresh} refreshing={refreshing} motionEnabled={motionEnabled} onToggleMotion={onToggleMotion} weatherEnabled={weatherEnabled} onToggleWeather={onToggleWeather} citizensEnabled={citizensEnabled} onToggleCitizens={onToggleCitizens} transportEnabled={transportEnabled} onToggleTransport={onToggleTransport} wildlifeEnabled={wildlifeEnabled} onToggleWildlife={onToggleWildlife} daylightMode={daylightMode} daylightMinute={daylightMinute} onDaylightMode={onDaylightMode} qualityMode={qualityMode} onQualityMode={onQualityMode} historicalMonth={historicalMonth} futureMonth={futureMonth} />;
-  return <DigitalTwinWorkspace userId={userId} ownerId={ownerId} hidden={hidden} selected={selected} render={twin=><FinancialLandscapeView state={state} period={period} hidden={hidden} selected={selected} onSelect={setSelected} onToggle={onToggle} onRefresh={refresh} refreshing={refreshing} motionEnabled={motionEnabled} onToggleMotion={onToggleMotion} weatherEnabled={weatherEnabled} onToggleWeather={onToggleWeather} citizensEnabled={citizensEnabled} onToggleCitizens={onToggleCitizens} transportEnabled={transportEnabled} onToggleTransport={onToggleTransport} wildlifeEnabled={wildlifeEnabled} onToggleWildlife={onToggleWildlife} daylightMode={daylightMode} daylightMinute={daylightMinute} onDaylightMode={onDaylightMode} qualityMode={qualityMode} onQualityMode={onQualityMode} historicalMonth={historicalMonth} futureMonth={futureMonth} twin={twin} />}/>;
+  return <DigitalTwinWorkspace userId={userId} ownerId={ownerId} hidden={hidden} selected={selected}><FinancialLandscapeView state={state} period={period} hidden={hidden} selected={selected} onSelect={setSelected} onToggle={onToggle} onRefresh={refresh} refreshing={refreshing} motionEnabled={motionEnabled} onToggleMotion={onToggleMotion} weatherEnabled={weatherEnabled} onToggleWeather={onToggleWeather} citizensEnabled={citizensEnabled} onToggleCitizens={onToggleCitizens} transportEnabled={transportEnabled} onToggleTransport={onToggleTransport} wildlifeEnabled={wildlifeEnabled} onToggleWildlife={onToggleWildlife} daylightMode={daylightMode} daylightMinute={daylightMinute} onDaylightMode={onDaylightMode} qualityMode={qualityMode} onQualityMode={onQualityMode} historicalMonth={historicalMonth} futureMonth={futureMonth} /></DigitalTwinWorkspace>;
 }
 
 export default function FinancialWorldPage() {

@@ -1,5 +1,5 @@
 "use client";
-import {useCallback,useEffect,useMemo,useRef,useState,type ReactNode} from "react";
+import {createContext,useContext,useCallback,useEffect,useMemo,useRef,useState,type ReactNode} from "react";
 import Link from "next/link";
 import {CalendarClock,ChevronDown,Clock3,RefreshCw,ShieldCheck,Target,Trash2,TrendingUp,Wallet} from "lucide-react";
 import {useRealtimeTable} from "@/src/components/realtime/RealtimeProvider";
@@ -16,8 +16,9 @@ const field="mt-1 min-h-11 w-full min-w-0 rounded-xl border border-[var(--financ
 const text="text-xs text-[var(--finance-text-secondary)]";
 const header="text-sm font-black text-[var(--finance-text)]";
 export type TwinRender={simulation:boolean;open:boolean;frame:TwinFrame|null;upcoming:TwinUpcoming|null;toolbar:ReactNode;controls:ReactNode;close:()=>void};
-type Render=(value:TwinRender)=>ReactNode;
-type Props={userId:string;ownerId:string;hidden:boolean;selected:FinancialWorldZoneId;render:Render};
+const DigitalTwinContext=createContext<TwinRender|undefined>(undefined);
+export function useDigitalTwin(){return useContext(DigitalTwinContext);}
+type Props={userId:string;ownerId:string;hidden:boolean;selected:FinancialWorldZoneId;children:ReactNode};
 
 /** Explicitly opened, keyed by the parent scope/period. No new initial
  * finance reads or GPU instances on the live/history default path. */
@@ -30,7 +31,7 @@ function Metric({label,value,tone}:{label:string;value:string;tone?:"warning"|"p
 function MoneyField({label,value,onChange}:{label:string;value:number;onChange:(n:number)=>void}){
   return <label className="block min-w-0 text-xs font-bold text-[var(--finance-text)]">{label}<input className={field} type="number" inputMode="numeric" min={0} max={MAX_PLAN_INPUT} step={1} value={value} onChange={e=>{const n=e.currentTarget.valueAsNumber;onChange(Number.isFinite(n)?Math.max(0,Math.min(MAX_PLAN_INPUT,Math.round(n))):0);}}/></label>;
 }
-export default function DigitalTwinWorkspace({userId,ownerId,selected,hidden,render}:Props){
+export default function DigitalTwinWorkspace({userId,ownerId,selected,hidden,children}:Props){
   const [open,setOpen]=useState(false);
   const enabled=open&&!hidden;
   const [data,setData]=useState<TwinData|null>(null);
@@ -47,6 +48,7 @@ export default function DigitalTwinWorkspace({userId,ownerId,selected,hidden,ren
   const [formError,setFormError]=useState("");
   const active=useRef(false);
   const generation=useRef(0);
+  const invalidate=useCallback(()=>{active.current=false;generation.current++;},[]);
   const reload=useCallback(async()=>{
     if(!enabled)return;
     const g=++generation.current;setLoading(true);setError("");
@@ -62,8 +64,8 @@ export default function DigitalTwinWorkspace({userId,ownerId,selected,hidden,ren
     if(!enabled)return;
     active.current=true;
     const timer=window.setTimeout(()=>void reload(),0);
-    return()=>{active.current=false;generation.current++;window.clearTimeout(timer);};
-  },[reload,enabled]);
+    return()=>{invalidate();window.clearTimeout(timer);};
+  },[reload,enabled,invalidate]);
   useRealtimeTable(enabled?["wallets","savings","saving_transactions","transactions","categories","investments","forex_accounts","forex_cash_transactions","debts","goals"]:[],reload);
   const projection=useMemo(()=>{
     if(!enabled||!data?.snapshot||!plan||tab!=="future"||loading)return {result:null,error:""};
@@ -73,7 +75,7 @@ export default function DigitalTwinWorkspace({userId,ownerId,selected,hidden,ren
   const frame=useMemo(()=>projection.result&&plan?buildTwinFrame(projection.result,Math.min(month,plan.months)):null,[projection.result,plan,month]);
   const upcoming=enabled&&!loading&&data&&tab==="events"?data.upcoming:null;
   const rows=upcoming?twinEventsForZone(upcoming,selected):[];
-  function close(){generation.current++;setOpen(false);setData(null);setPlan(null);setLoading(true);setPlanId("");setTab("events");setMonth(12);setEventMonth(12);setEventName("");setEventAmount(0);setEventKind("expense");setError("");setFormError("");}
+  function close(){invalidate();setOpen(false);setData(null);setPlan(null);setLoading(true);setPlanId("");setTab("events");setMonth(12);setEventMonth(12);setEventName("");setEventAmount(0);setEventKind("expense");setError("");setFormError("");}
   function begin(){setLoading(true);setOpen(true);}
   const toolbar=enabled?<section className="min-w-0 shrink-0 rounded-xl border border-[var(--finance-border)] bg-[var(--finance-surface)] p-2" data-p16-toolbar>
     <div className="flex min-w-0 items-center gap-1.5"><div className="grid min-w-0 flex-1 grid-cols-2 gap-1 rounded-lg bg-[var(--finance-surface-soft)] p-1">{([["events","Sự kiện & rủi ro"],["future","Tương lai 3D"]] as const).map(([id,title])=><button key={id} type="button" aria-pressed={tab===id} onClick={()=>setTab(id)} className={"min-h-11 min-w-0 rounded-lg px-1 text-[11px] font-black leading-tight sm:text-xs "+(tab===id?"bg-[#2F80ED] text-white":"text-[var(--finance-text-secondary)]")}>{title}</button>)}</div><button type="button" onClick={close} className={btn+" shrink-0 px-2"}>Đóng</button></div>
@@ -151,5 +153,5 @@ export default function DigitalTwinWorkspace({userId,ownerId,selected,hidden,ren
       </div>}
     </>}
   </section>:null;
-  return render({simulation:enabled&&tab==="future",open:enabled,frame,upcoming,toolbar,controls,close});
+  return <DigitalTwinContext.Provider value={{simulation:enabled&&tab==="future",open:enabled,frame,upcoming,toolbar,controls,close}}>{children}</DigitalTwinContext.Provider>;
 }
