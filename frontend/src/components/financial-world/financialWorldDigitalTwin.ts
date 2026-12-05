@@ -4,11 +4,13 @@ import {formatLocalISODate,isValidISODate} from "@/src/lib/date/calendarDate";
 import {shiftLandscapeMonth} from "./financialLandscapeHistory";
 import {getLandscapeVisual,type LandscapeVisual} from "./financialLandscapeVisual";
 import type {FinancialWorldZoneId} from "./financialWorldZones";
+import {getTwinCity,type TwinCity} from "./financialWorldCity";
 
 export type TwinFrame={
   month:number;label:string;cash:number;reserve:number;delta:number|null;
   reserveCoverage:number|null;goalsDue:number;goalsFunded:number;
   goalFundingShare:number|null;goalShortfall:number;firstDeficit:number|null;firstReserveBreach:number|null;
+  city:TwinCity|null;
   visual:LandscapeVisual;
 };
 export type TwinUpcoming={
@@ -38,11 +40,14 @@ export function buildTwinFrame(projection:PlanProjection,month:number):TwinFrame
   const goalFundingShare=total>0?Math.max(0,Math.min(1,funded/total)):null;
   const reserveCoverage=point.reserve>0?Math.max(0,Math.min(1,point.cash/point.reserve)):null;
   const atOrBefore=(n:number|null)=>n!==null&&n<=month?n:null;
+  const start=projection.points.find(p=>p.month===0);
+  const city=start?getTwinCity(start.cash,start.reserve,point.cash):null;
   // Reuse the lake gauge in an explicitly labeled simulation, NOT as asset
-  // share. P11 does not project debt, investments, buildings or saving balances.
+  // share. City morphology encodes only relative liquid-cash change, not buildings owned.
+  // P11 does not project debt, investments or saving account balances.
   const visual:LandscapeVisual={...getLandscapeVisual(null,false),liquidShare:reserveCoverage,
-    goalProgress:goalFundingShare,flow:delta===null?"neutral":delta>0?"positive":delta<0?"negative":"neutral"};
-  return {month,label:point.label,cash:point.cash,reserve:point.reserve,delta,reserveCoverage,
+    goalProgress:goalFundingShare,cityLevel:city?.level,flow:delta===null?"neutral":delta>0?"positive":delta<0?"negative":"neutral"};
+  return {month,label:point.label,cash:point.cash,reserve:point.reserve,delta,reserveCoverage,city,
     goalsDue:outcomes.length,goalsFunded:outcomes.filter(g=>g.shortfall===0).length,
     goalFundingShare,goalShortfall:outcomes.reduce((s,g)=>s+g.shortfall,0),
     firstDeficit:atOrBefore(projection.firstDeficit),firstReserveBreach:atOrBefore(projection.firstReserveBreach),visual};

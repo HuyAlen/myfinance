@@ -149,7 +149,7 @@ export default function DigitalTwinWorkspace({userId,ownerId,selected,hidden,chi
           </div>
         </details>
         <div className="grid grid-cols-2 gap-2"><Link href="/goals?tab=plan" prefetch={false} className={btn}><TrendingUp size={14}/> Sửa kế hoạch P11</Link><button type="button" className={btn} onClick={()=>setTab("events")}><Wallet size={14}/> Về hiện tại</button></div>
-        <p className={text}><CalendarClock size={13} className="mr-1 inline"/> Hồ biểu diễn mức phủ dự phòng (tối đa 100%); công trình mục tiêu thể hiện phần vốn được mô phỏng. Sông/thời tiết theo thay đổi tiền từng tháng. Đầu tư, tiết kiệm và nợ không được mô hình hóa bởi P11.</p>
+        <p className={text}><CalendarClock size={13} className="mr-1 inline"/> Đô thị thay đổi theo chênh lệch tiền khả dụng so với mốc đầu, chuẩn hóa theo giá trị lớn hơn giữa tiền đầu kỳ tuyệt đối, dự phòng đầu kỳ và 1 triệu đồng. Các cấp tăng tại +5%, +25%, +75%, +150%, +300%; âm tiền hoặc giảm hơn 10% sẽ thu hẹp. Công trình không phải nhà đất sở hữu. Hồ là mức phủ dự phòng; sông là biến động từng tháng. Đầu tư, tiết kiệm và nợ chưa được P11 dự báo.</p>
       </div>}
     </>}
   </section>:null;

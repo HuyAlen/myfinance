@@ -1,4 +1,5 @@
 import type { FinancialLandscape } from "./financialLandscapeModel";
+import type { TwinCityLevel } from "./financialWorldCity";
 
 export type AssetShare = number | null;
 export type LandscapeVisual = {
@@ -8,6 +9,8 @@ export type LandscapeVisual = {
   goalProgress: number | null;
   flow: "positive" | "negative" | "neutral";
   budgetWarning: boolean;
+  /** Simulation-only geometry token; absent for live/history/masked views. */
+  cityLevel?: TwinCityLevel;
 };
 
 /** The exact percentages and the artwork use the same denominator.
@@ -55,5 +58,5 @@ export function filledLandscapeSlots(share: AssetShare): number | null {
 export function sameLandscapeVisual(a: LandscapeVisual, b: LandscapeVisual): boolean {
   return a.liquidShare===b.liquidShare && a.savingShare===b.savingShare &&
     a.investmentShare===b.investmentShare && a.goalProgress===b.goalProgress &&
-    a.flow===b.flow && a.budgetWarning===b.budgetWarning;
+    a.flow===b.flow && a.budgetWarning===b.budgetWarning && a.cityLevel===b.cityLevel;
 }

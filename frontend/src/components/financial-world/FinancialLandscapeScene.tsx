@@ -1,5 +1,6 @@
 import { useId } from "react";
 import { filledLandscapeSlots, type LandscapeVisual } from "./financialLandscapeVisual";
+import { isTwinCityLevel,twinCityBuildings,type TwinCityLevel } from "./financialWorldCity";
 import type { LandscapeWeather } from "./financialLandscapeWeather";
 import { DAYLIGHT_NOON, getLandscapeDaylightPalette, mixDaylightColor } from "./landscapeDaylight";
 import LandscapeNightSky from "./LandscapeNightSky";
@@ -62,6 +63,28 @@ function InvestmentTile({ x, y, filled }: { x: number; y: number; filled: boolea
   </g>;
 }
 
+function TwinCityScene({level}:{level:TwinCityLevel}){
+  // Same bounded building plan as WebGL; use the existing isometric artwork.
+  const buildings=[...twinCityBuildings(level)].sort((a,b)=>a.x+a.z-b.x-b.z);
+  return <g data-p16-city-scene={level}>
+    <path d="M340 190 489 112 657 198 508 282Z" fill="#d5d8be" stroke="#f1e8cc" strokeWidth="2"/>
+    <path d="M380 211 529 132M432 239 581 160" stroke="#a6a99f" strokeWidth="6" fill="none"/>
+    {buildings.map(b=>{
+      const x=498+(b.x-(b.z+2.35))*37,y=194+(b.x+b.z+2.35)*20;
+      const w=b.width*30,depth=b.depth*22,h=b.height*37;
+      return <g key={b.index} data-p16-city-building={b.kind} transform={`translate(${x} ${y})`}>
+        <ellipse cx="4" cy="6" rx={w+5} ry="8" fill="#415951" opacity=".16"/>
+        <path d={`M-${w} 0 0 ${depth} ${w} 0 0 -${depth}Z`} fill="#adb7a5"/>
+        <path d={`M-${w} 0 0 ${depth} 0 ${depth-h} -${w} -${h}Z`} fill={b.color} stroke="#557b83" strokeOpacity=".25"/>
+        <path d={`M0 ${depth} ${w} 0 ${w} -${h} 0 ${depth-h}Z`} fill={b.kind==="tower"?"#527f9e":b.kind==="house"?"#d4b891":"#998e7c"}/>
+        <path d={`M-${w} -${h} 0 ${-depth-h} ${w} -${h} 0 ${depth-h}Z`} fill={b.kind==="house"?"#bf7059":b.kind==="tower"?"#d8ebef":"#c6b69c"}/>
+        {b.kind==="tower"&&[.2,.47,.74].map((f,i)=><path key={i} d={`M${w*.15} ${depth*.85-h*f} ${w*.84} ${depth*.16-h*f}`} stroke="#d6f0fa" strokeWidth="4" opacity=".95"/>)}
+        {b.kind==="house"&&<path d={`M-${w*.7} -${h*.55} -${w*.28} ${depth*.55-h*.55}v9l-${w*.42} -${depth*.55}Z`} fill="#80aebd"/>}
+      </g>;
+    })}
+  </g>;
+}
+
 /** Decorative scene; semantic values and all controls are native HTML.
  * Only the explicitly described gauges encode ratios. No animated JS loop.
  */
@@ -111,9 +134,11 @@ export default function FinancialLandscapeScene({ visual, selected = "overview",
       <path d="M190 267 500 100 810 267 500 441Z" fill={`url(#${id}-land)`} stroke="#F2F4D7" strokeWidth="2" />
       <path d="M213 267 500 115 788 267 500 425Z" fill="none" stroke="#E9EBCD" strokeWidth="2" opacity=".8" />
       <path d="M275 251 500 129 725 251 500 373Z" fill="#BBD2A4" opacity=".65" />
-      <Peak x={425} y={197} scale={.73} />
-      <Peak x={574} y={202} scale={.79} />
-      <Peak x={501} y={197} scale={.94} />
+      {isTwinCityLevel(visual.cityLevel)?<TwinCityScene level={visual.cityLevel}/>:<>
+        <Peak x={425} y={197} scale={.73} />
+        <Peak x={574} y={202} scale={.79} />
+        <Peak x={501} y={197} scale={.94} />
+      </>}
       <path d="M502 249C461 229 409 226 373 241C340 254 387 274 439 283C496 293 456 312 461 337C466 366 532 360 504 425L544 417C578 365 518 344 501 330C484 316 538 295 487 271L514 250Z" fill={`url(#${id}-river)`} stroke="#E8F3DE" strokeWidth="3.5" />
       <path d="M420 272C457 281 486 289 478 310C464 342 533 350 527 382L519 406" fill="none" stroke="#F8FCF1" strokeWidth="2.6" strokeLinecap="round" strokeDasharray="9 14" opacity=".8" className={visual.flow === "neutral" ? undefined : styles.riverGlint} />
       <ellipse cx="332" cy="239" rx="80" ry="35" fill="#7BAEA3" stroke="#ECEDCC" strokeWidth="4" />
