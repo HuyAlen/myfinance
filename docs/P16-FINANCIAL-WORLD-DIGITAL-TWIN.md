@@ -40,3 +40,21 @@ Full CI on exact candidate. Authenticated Browser QA still required:
 - Test iPhone widths 320/375/390/430, desktop, immersive controls, camera
   performance, reduced-motion and WebGL fallback. Unit/source tests do not
   constitute actual browser/production acceptance.
+
+
+## P16.1 — Visible city evolution
+The previous model changed only ratio gauges and river/weather, so users with
+fully covered reserves often saw almost no visual difference at 10 years.
+In simulation, replace the decorative mountains with a city district. Seven
+bounded stages (contracted site, village, residential area, town, urban area,
+city, developed city) share exactly the same building blueprint between WebGL
+and SVG. Stage uses P11 available cash versus month zero, normalized by the
+larger of absolute initial cash, initial reserve and 1,000,000 VND. Growth
+thresholds are 5%, 25%, 75%, 150% and 300%; negative cash or a decline greater
+than 10% produces the contracted site. Time alone does not force growth.
+This is illustrative, not a property count, actual wealth or investment return.
+Live/history/masked modes have no city token and keep the original mountains.
+Use one bounded lazily allocated mesh kit, no new canvas or scheduling.
+Unit acceptance tests actual Three.js mesh visibility/count/height, repeated
+updates without allocations, P11 mapping and SVG fallback. Real-device visual
+and GPU acceptance still required.

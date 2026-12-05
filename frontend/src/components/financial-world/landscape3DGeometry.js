@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { filledLandscapeSlots } from "./financialLandscapeVisual";
+import { isTwinCityLevel, twinCityBuildings, TWIN_CITY_SITES } from "./financialWorldCity";
 import { DAYLIGHT_NOON, getLandscapeDaylightPalette, normalizeDaylightMinute } from "./landscapeDaylight";
 import { ROAD } from "./landscapeVehiclePaths";
 import { getLandscapeWeatherReaction, makeRainRippleBuffer, rainRippleCount, writeRainRipples } from "./landscapeWeatherReactions";
@@ -114,13 +115,80 @@ export function makeLandscapeDiorama({ compact = false } = {}) {
   }
   // Ridged alpine geometry; height is decorative, never a wealth score.
   let mountainTriangles=0;
+  const alpineMeshes=[];
   const peak=(x,z,r,h,seed)=>{
     const geometry=makeAlpinePeak(r,h,seed,compact);
     mountainTriangles+=geometry.index.count/3;
-    make(geometry,mats.alpine,x,.055,z,1,1,1,"overview");
-    make(jagged,mats.darkRock,x+r*.42,.36,z+r*.28,r*.43,.48,r*.39,"overview");
+    alpineMeshes.push(make(geometry,mats.alpine,x,.055,z,1,1,1,"overview"));
+    alpineMeshes.push(make(jagged,mats.darkRock,x+r*.42,.36,z+r*.28,r*.43,.48,r*.39,"overview"));
   };
   peak(-1.75,-2.05,1.48,3.45,11);peak(.95,-2.45,1.72,3.7,19);peak(-.5,-1.6,2.05,4.6,27);
+  // Lazily allocate a fixed, reusable city kit on first simulation only.
+  // No second canvas, imported assets, extra frame loop or monthly mesh churn.
+  let cityKit=null,cityLevel=null;
+  const cityMaterials=new Map();
+  const cityMaterial=color=>{
+    if(!cityMaterials.has(color)){const m=material(color);ownedMaterials.add(m);cityMaterials.set(color,m);}
+    return cityMaterials.get(color);
+  };
+  const createCityKit=()=>{
+    const ground=box(mats.sand,-.25,.13,-2.36,4.12,.18,3.43,"overview");
+    const road=box(mats.path,-.25,.235,-2.95,4.02,.035,.18,"overview");
+    const road2=box(mats.path,-.25,.235,-1.76,4.02,.035,.15,"overview");
+    for(const mesh of [ground,road,road2])mesh.castShadow=false;
+    const slots=TWIN_CITY_SITES.map(([x,z])=>{
+      const body=box(mats.wall,x,.5,z,.9,.7,.85,"overview");
+      const cap=box(mats.roof,x,.95,z,1,.1,.95,"overview");
+      const roofLeft=box(mats.roof,x-.22,.95,z,.58,.09,.98,"overview");
+      const roofRight=box(mats.roof,x+.22,.95,z,.58,.09,.98,"overview");
+      roofLeft.rotation.z=.48;roofRight.rotation.z=-.48;
+      const facade=box(mats.glass,x,.6,z+.44,.55,.26,.025,"overview");
+      const bands=Array.from({length:3},()=>box(mats.glass,x,1,z+.46,.64,.08,.026,"overview"));
+      for(const mesh of [cap,roofLeft,roofRight,facade,...bands])mesh.castShadow=false;
+      return {body,cap,roofLeft,roofRight,facade,bands,meshes:[body,cap,roofLeft,roofRight,facade,...bands]};
+    });
+    return {ground:[ground,road,road2],slots};
+  };
+  const paintCity=level=>{
+    const next=isTwinCityLevel(level)?level:null;
+    if(next===cityLevel)return;
+    cityLevel=next;
+    alpineMeshes.forEach(mesh=>{mesh.visible=next===null;});
+    if(next!==null&&!cityKit)cityKit=createCityKit();
+    if(!cityKit)return;
+    cityKit.ground.forEach(mesh=>{mesh.visible=next!==null;});
+    const buildings=next===null?[]:twinCityBuildings(next);
+    cityKit.slots.forEach((slot,i)=>{
+      const b=buildings[i];
+      slot.meshes.forEach(mesh=>{mesh.visible=false;});
+      if(!b)return;
+      const bottom=.24,top=bottom+b.height;
+      slot.body.visible=true;
+      slot.body.material=cityMaterial(b.color);
+      slot.body.scale.set(b.width,b.height,b.depth);
+      slot.body.position.set(b.x,bottom+b.height/2,b.z);
+      if(b.kind==="house"){
+        slot.roofLeft.visible=slot.roofRight.visible=true;
+        slot.roofLeft.position.set(b.x-b.width*.25,top+.1,b.z);
+        slot.roofRight.position.set(b.x+b.width*.25,top+.1,b.z);
+        slot.roofLeft.scale.set(b.width*.65,.1,b.depth+ .13);
+        slot.roofRight.scale.copy(slot.roofLeft.scale);
+        slot.facade.visible=true;
+        slot.facade.position.set(b.x,bottom+b.height*.55,b.z+b.depth/2+.015);
+        slot.facade.scale.set(b.width*.52,.22,.025);
+      }else{
+        slot.cap.visible=true;
+        slot.cap.material=b.kind==="site"?mats.trim:mats.wall;
+        slot.cap.position.set(b.x,top+.045,b.z);
+        slot.cap.scale.set(b.width+.08,.09,b.depth+.08);
+        slot.bands.forEach((band,j)=>{
+          band.visible=b.kind==="tower";
+          band.position.set(b.x,bottom+b.height*(.23+j*.27),b.z+b.depth/2+.016);
+          band.scale.set(b.width*.76,Math.min(.16,b.height*.12),.026);
+        });
+      }
+    });
+  };
   // Quiet background foothills, not additional financial gauges.
   make(jagged,mats.grassLight,-3.78,.18,-2.3,1.16,.43,1.0);
   make(jagged,mats.grassLight,3.7,.12,-3.5,1.04,.36,.55);
@@ -420,6 +488,7 @@ export function makeLandscapeDiorama({ compact = false } = {}) {
   };
   const update=(visual,selected,nextWeather="neutral")=>{
     setWeather(nextWeather);
+    paintCity(visual.cityLevel);
     const forest=filledLandscapeSlots(visual.savingShare),garden=filledLandscapeSlots(visual.investmentShare);
     trees.forEach(({crowns},i)=>crowns.forEach((mesh,j)=>{mesh.material=forest===null?mats.neutral:i<forest?(j>=2?mats.activeTreeLight:mats.activeTree):mats.inactive;}));
     plots.forEach((mesh,i)=>{mesh.material=garden===null?mats.neutral:i<garden?mats.crop:mats.inactive;});
@@ -455,6 +524,9 @@ export function makeLandscapeDiorama({ compact = false } = {}) {
     if(glow.visible)glow.scale.setScalar(.27+(ambient?(Math.sin(seconds*2)+1)*.035:0));
   };
   const snapshot=()=>({
+    cityLevel,cityBuildingCount:cityKit?.slots.filter(s=>s.body.visible).length??0,
+    cityBuildingHeights:cityKit?.slots.filter(s=>s.body.visible).map(s=>s.body.scale.y)??[],
+    visibleAlpineMeshes:alpineMeshes.filter(m=>m.visible).length,
     mountainTriangles,detailInstances,cliffInstances,cliffBatches:cliffGroups.size,citizens:citizens.snapshot(),transport:transport.snapshot(),wildlife:wildlife.snapshot(),
     weatherReaction:{wind:reaction.wind,windRate:reaction.windRate,wet:reaction.wet,flightMotion:reaction.flightMotion,economy:weatherEconomy,
       splashCount:rainRippleCount(compact),splashesVisible:splashes.visible,splashes:Array.from(splashPositions),
