@@ -60,7 +60,8 @@ describe("Scene-first financial landscape",()=>{
   });
   it("scopes FAB suppression to the scene page and preserves the cleanup contract",()=>{
     expect(page).toContain("useSuppressGlobalFabsWhileOpen(true)");
-    expect(read("../layout/FabVisibilityProvider.tsx")).toContain("return () => setSuppressed(false);");
+    expect(read("../layout/FabVisibilityProvider.tsx")).toContain("setSuppressed(owner, true);");
+    expect(read("../layout/FabVisibilityProvider.tsx")).toContain("return () => setSuppressed(owner, false);");
     expect(page).toContain("<FinancialLandscapeTimeline");
     expect(page.indexOf("<FinancialLandscapeTimeline")).toBeLessThan(page.indexOf("<LandscapeLoad key="));
     expect(Buffer.byteLength(view(),"utf8")).toBeLessThan(64*1024);

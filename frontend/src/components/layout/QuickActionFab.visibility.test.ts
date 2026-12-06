@@ -92,20 +92,21 @@ describe("QuickActionFab temporary action visibility", () => {
     expect(source).toContain("IS_SINGLE_MOBILE_ACTION");
   });
 
-  it("the single-action layout still uses a known/fixed width matched to the positioning math (consistent with the grid case)", () => {
+  it("the single-action layout uses the fitted width returned by the same positioning helper", () => {
     expect(source).toContain("const MOBILE_SINGLE_ACTION_WIDTH = ");
     expect(source).toContain("const MOBILE_SINGLE_ACTION_HEIGHT = ");
-    expect(source).toContain("width: EFFECTIVE_MOBILE_PANEL_WIDTH");
+    expect(source).toContain("width: panelPos.width");
+    expect(source).toContain("getViewportBounds(), EFFECTIVE_MOBILE_PANEL_WIDTH, EFFECTIVE_MOBILE_PANEL_HEIGHT, MOBILE_PANEL_GAP,");
   });
 
-  it("drag architecture, localStorage persistence, and smart FAB-relative menu positioning remain untouched by this visibility-only patch", () => {
+  it("preserves smooth drag, localStorage and shared viewport-aware menu positioning", () => {
     expect(source).toContain("requestAnimationFrame(() => {");
     expect(source).toContain("computeDraggedPosition(");
-    expect(source).toContain("computeQuickActionPanelPosition(");
+    expect(source).toContain("fitQuickActionPanel(");
     expect(source).toContain(
       'const POSITION_STORAGE_KEY = "myfinance:quick-action-fab-position";',
     );
-    expect(source).toContain("if (suppressNextClickRef.current) {");
+    expect(source).toContain("gestureRef.current.allowClick(event.detail)");
   });
 });
 

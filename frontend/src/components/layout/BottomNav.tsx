@@ -24,12 +24,14 @@ export default function BottomNav({
   const restoreMoreTriggerFocusRef = useRef(false);
   const moreRouteActive = isMobileMorePath(pathname);
 
+  const [menuPath, setMenuPath] = useState(pathname);
+  if (menuPath !== pathname) {
+    setMenuPath(pathname);
+    setMoreOpen(false);
+  }
+
   useEffect(() => {
     restoreMoreTriggerFocusRef.current = false;
-    const timer = window.setTimeout(() => {
-      setMoreOpen(false);
-    }, 0);
-    return () => window.clearTimeout(timer);
   }, [pathname]);
 
   useEffect(() => {
@@ -39,7 +41,7 @@ export default function BottomNav({
     }
     if (!restoreMoreTriggerFocusRef.current) return;
     restoreMoreTriggerFocusRef.current = false;
-    moreTriggerRef.current?.focus();
+    moreTriggerRef.current?.focus({ preventScroll: true });
   }, [moreOpen]);
 
   useEffect(() => {
@@ -48,6 +50,23 @@ export default function BottomNav({
       onMoreMenuOpenChange?.(false);
     };
   }, [moreOpen, onMoreMenuOpenChange]);
+
+  useEffect(() => {
+    if (!moreOpen) return;
+    const desktop = window.matchMedia("(min-width: 1024px)");
+    function onDesktop() {
+      if (desktop.matches) { restoreMoreTriggerFocusRef.current = false; setMoreOpen(false); }
+    }
+    function onPageShow(event: PageTransitionEvent) {
+      if (event.persisted) { restoreMoreTriggerFocusRef.current = false; setMoreOpen(false); }
+    }
+    desktop.addEventListener("change", onDesktop);
+    window.addEventListener("pageshow", onPageShow);
+    return () => {
+      desktop.removeEventListener("change", onDesktop);
+      window.removeEventListener("pageshow", onPageShow);
+    };
+  }, [moreOpen]);
 
   useEffect(() => {
     if (!moreOpen) return;
@@ -133,7 +152,7 @@ export default function BottomNav({
 
   const primaryItemClass = (active: boolean) =>
     [
-      "flex min-h-16 flex-col items-center justify-center gap-1 rounded-2xl px-1 text-[11px] leading-tight transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/50 focus-visible:ring-offset-2",
+      "flex min-h-16 touch-manipulation flex-col items-center justify-center gap-1 rounded-2xl px-1 text-[11px] leading-tight transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/50 focus-visible:ring-offset-2",
       active
         ? "font-bold text-[var(--finance-primary-text)]"
         : "font-semibold text-[var(--finance-muted)] active:bg-[#F3F7FB]",
@@ -142,6 +161,7 @@ export default function BottomNav({
   return (
     <>
       <nav
+        data-myfinance-mobile-bottom-nav-target="true"
         aria-label="Điều hướng chính"
         className={[
           "fixed inset-x-0 bottom-0 z-50 lg:hidden",

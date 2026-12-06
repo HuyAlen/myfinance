@@ -36,9 +36,9 @@ describe("QuickActionFab mobile two-action polish (full labels, compact panel)",
     expect(panelSource).not.toContain("overflow-hidden");
   });
 
-  it("labels use whitespace-nowrap, kept on one line", () => {
+  it("labels stay on one line at the normal panel width, wrapping only when necessary", () => {
     const panelSource = extractPanelSource();
-    expect(panelSource).toContain("whitespace-nowrap");
+    expect(panelSource).toContain('panelPos.width >= EFFECTIVE_MOBILE_PANEL_WIDTH ? "whitespace-nowrap" : "break-words"');
   });
 
   it('both full labels ("Thêm giao dịch", "Chuyển tiền") are still defined verbatim — this is a presentation-only patch', () => {
@@ -66,17 +66,16 @@ describe("QuickActionFab mobile two-action polish (full labels, compact panel)",
     );
   });
 
-  it("the rendered panel's inline width style uses the same EFFECTIVE_MOBILE_PANEL_WIDTH constant the position math receives — no drift between the box and the placement calculation", () => {
+  it("the rendered dimensions come from the fitter using the compact panel constants", () => {
     const panelSource = extractPanelSource();
-    expect(panelSource).toContain("width: EFFECTIVE_MOBILE_PANEL_WIDTH");
-
-    const layoutEffectStart = source.indexOf(
-      "computeQuickActionPanelPosition({",
-    );
-    const layoutEffectEnd = source.indexOf("});", layoutEffectStart);
+    expect(panelSource).toContain("width: panelPos.width");
+    expect(panelSource).toContain("maxHeight: panelPos.maxHeight");
+    const layoutEffectStart = source.indexOf("setPanelPosition(fitQuickActionPanel(");
+    expect(layoutEffectStart).toBeGreaterThan(-1);
+    const layoutEffectEnd = source.indexOf("));", layoutEffectStart);
+    expect(layoutEffectEnd).toBeGreaterThan(layoutEffectStart);
     const callSource = source.slice(layoutEffectStart, layoutEffectEnd);
-    expect(callSource).toContain("panelWidth: EFFECTIVE_MOBILE_PANEL_WIDTH");
-    expect(callSource).toContain("panelHeight: EFFECTIVE_MOBILE_PANEL_HEIGHT");
+    expect(callSource).toContain("EFFECTIVE_MOBILE_PANEL_WIDTH, EFFECTIVE_MOBILE_PANEL_HEIGHT, MOBILE_PANEL_GAP");
   });
 
   it("row cells are compact (min-h-12, not the old min-h-14) and the panel padding is tighter (p-2, not p-3) — less wasted space", () => {
@@ -122,7 +121,7 @@ describe("QuickActionFab mobile two-action polish (full labels, compact panel)",
     expect(source).toContain("return VISIBLE_QUICK_ACTIONS.map((action) =>");
   });
 
-  it("drag architecture (Pointer Events, rAF, translate3d, threshold, localStorage, click suppression) is completely untouched", () => {
+  it("drag architecture retains pointer events, rAF, transform, threshold and persistence with gesture-scoped suppression", () => {
     expect(source).toContain("function handlePointerDown(");
     expect(source).toContain("function handlePointerMove(");
     expect(source).toContain("function handlePointerUp(");
@@ -135,11 +134,13 @@ describe("QuickActionFab mobile two-action polish (full labels, compact panel)",
     expect(source).toContain(
       'const POSITION_STORAGE_KEY = "myfinance:quick-action-fab-position";',
     );
-    expect(source).toContain("const suppressNextClickRef = useRef(false);");
+    expect(source).toContain("const gestureRef = useRef(createFabGestureGate());");
+    expect(source).toContain("gestureRef.current.allowClick(event.detail)");
+    expect(source).toContain("onLostPointerCapture={handlePointerCancel}");
   });
 
-  it("smart FAB-relative positioning (above/below, left/right) is untouched — only the input dimensions changed, not the algorithm", () => {
-    expect(source).toContain("computeQuickActionPanelPosition(");
-    expect(source).not.toContain("function computeQuickActionPanelPosition(");
+  it("smart FAB-relative positioning uses the shared fitter, not duplicate component geometry", () => {
+    expect(source).toContain("fitQuickActionPanel(");
+    expect(source).not.toContain("function fitQuickActionPanel(");
   });
 });

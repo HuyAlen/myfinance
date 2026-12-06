@@ -8,9 +8,10 @@ const read = (path: string) =>
 const shell = read("src/components/layout/AppShell.tsx");
 const controller = read("src/components/layout/MobileBottomNavScrollHide.tsx");
 const css = read("src/components/layout/MobileBottomNavScrollHide.module.css");
+const nav = read("src/components/layout/BottomNav.tsx");
 
-describe("mobile iPhone bottom navigation visibility contract", () => {
-  it("only replaces AppShell's BottomNav integration", () => {
+describe("P17 mobile bottom navigation reliability contract", () => {
+  it("preserves AppShell integration, modal awareness and the actual scroll owner", () => {
     expect(shell).toContain('import MobileBottomNavScrollHide from "./MobileBottomNavScrollHide";');
     expect(shell).toContain("<MobileBottomNavScrollHide");
     expect(shell).toContain("onMoreMenuOpenChange={setMoreMenuOpen}");
@@ -19,27 +20,30 @@ describe("mobile iPhone bottom navigation visibility contract", () => {
     expect(shell).toContain("--mobile-bottom-nav-height");
   });
 
-  it("listens to the real finance-main scroll owner with a passive listener", () => {
-    expect(controller).toContain('querySelector<HTMLElement>(".finance-main")');
-    expect(controller).toContain('addEventListener("scroll", onScroll, { passive: true })');
-    expect(controller).toContain('removeEventListener("scroll", onScroll)');
-    expect(controller).toContain('usePathname()');
-    expect(controller).toContain('window.innerWidth !== lastWidth');
+  it("retires auto-hide and all imperative scroll-based interaction locks", () => {
+    expect(controller).toContain('data-hidden="false"');
+    expect(controller).not.toMatch(/\b(inert\s*=|MutationObserver|setHidden\(|addEventListener\(|findMobileBottomBar)\b/);
+    expect(css).toContain("display: contents;");
+    expect(css).not.toMatch(/(?:translate|transform|pointer-events|visibility)\s*:/);
   });
 
-  it("preserves BottomNav implementation, menus, and responsive breakpoint", () => {
+  it("keeps native links, More dialog, safe area and mobile breakpoint", () => {
     expect(controller).toContain('import BottomNav from "./BottomNav"');
     expect(controller).toContain("<BottomNav onMoreMenuOpenChange={onMoreMenuOpenChange} />");
-    expect(controller).toContain('matchMedia("(max-width: 767px)")');
-    expect(controller).toContain('data-myfinance-mobile-bottom-nav-target');
-    expect(controller).toContain("target.inert = false");
+    expect(nav).toContain('data-myfinance-mobile-bottom-nav-target="true"');
+    expect(nav).toContain("MOBILE_PRIMARY_NAV_ITEMS.map");
+    expect(nav).toContain("<Link");
+    expect(nav).toContain("fixed inset-x-0 bottom-0 z-50 lg:hidden");
+    expect(nav).toContain("pb-[max(env(safe-area-inset-bottom),0.5rem)]");
+    expect(nav).toContain("touch-manipulation");
   });
 
-  it("moves only the bottom bar, preserving iPhone safe area", () => {
-    expect(css).toContain("display: contents;");
-    expect(css).toContain("translate: 0 calc(100% + env(safe-area-inset-bottom, 0px) + 12px);");
-    expect(css).toContain('data-hidden="true"');
-    expect(css).toContain("@media (max-width: 767px)");
-    expect(css).toContain("@media (prefers-reduced-motion: reduce)");
+  it("removes More overlays on navigation, desktop transition and BFCache restoration", () => {
+    expect(nav).toContain("if (menuPath !== pathname)");
+    expect(nav).toContain('matchMedia("(min-width: 1024px)")');
+    expect(nav).toContain('window.addEventListener("pageshow", onPageShow)');
+    expect(nav).toContain('window.removeEventListener("pageshow", onPageShow)');
+    expect(nav).toContain("moreTriggerRef.current?.focus({ preventScroll: true })");
+    expect(nav).toContain("moreOpen ? (");
   });
 });

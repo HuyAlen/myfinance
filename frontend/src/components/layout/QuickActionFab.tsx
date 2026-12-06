@@ -1,11 +1,13 @@
 "use client";
 
 import {
+  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
   useState,
   type CSSProperties,
+  type MouseEvent,
   type PointerEvent,
 } from "react";
 import { usePathname, useRouter } from "next/navigation";
@@ -22,13 +24,18 @@ import { buildQuickActionCreateHref } from "@/src/lib/navigation/quickActionInte
 import {
   clampFabPosition,
   computeDraggedPosition,
-  computeQuickActionPanelPosition,
+  dockFabPosition,
+  fitQuickActionPanel,
+  resolveFabViewportBounds,
   exceedsDragThreshold,
   parseStoredFabPosition,
   shouldCloseMobileMenuOnOutsidePointerDown,
   shouldDockMobileDashboardFab,
   type FabPosition,
+  type FabPositionBounds,
+  type FittedQuickActionPanel,
 } from "@/src/lib/ui/fabPosition";
+import { createFabGestureGate } from "@/src/lib/ui/fabInteractionPolicy";
 
 const QUICK_ACTIONS = [
   {
@@ -102,7 +109,6 @@ const VISIBLE_QUICK_ACTIONS = QUICK_ACTIONS.filter(
 // rendered 48px control.
 const FAB_SIZE = 48;
 const DRAG_THRESHOLD = 5;
-const ACTION_LIST_GAP = 8; // matches the original flex gap-2 (0.5rem)
 const POSITION_STORAGE_KEY = "myfinance:quick-action-fab-position";
 
 // Known/fixed dimensions for the mobile compact panel, not measured from
@@ -147,25 +153,15 @@ const EFFECTIVE_MOBILE_PANEL_HEIGHT = IS_SINGLE_MOBILE_ACTION
     ? MOBILE_TWO_ACTION_HEIGHT
     : MOBILE_PANEL_HEIGHT;
 
-function getViewportBounds() {
-  const visualViewport = window.visualViewport;
-  const viewportWidth = Math.max(
-    1,
-    Math.round(visualViewport?.width ?? window.innerWidth),
-  );
-  const viewportHeight = Math.max(
-    1,
-    Math.round(visualViewport?.height ?? window.innerHeight),
-  );
-
-  return {
-    viewportWidth,
-    viewportHeight,
-    fabSize: FAB_SIZE,
-    marginX: 12,
-    marginTop: viewportWidth < 1024 ? 216 : 76,
-    marginBottom: viewportWidth >= 1024 ? 16 : 104,
-  };
+function getViewportBounds(): FabPositionBounds {
+  const viewport = window.visualViewport;
+  const nav = document.querySelector<HTMLElement>(".finance-bottom-nav")?.getBoundingClientRect();
+  return resolveFabViewportBounds({
+    layoutWidth: window.innerWidth, layoutHeight: window.innerHeight,
+    visual: viewport ? { left: viewport.offsetLeft, top: viewport.offsetTop, width: viewport.width, height: viewport.height } : undefined,
+    nav: nav ? { top: nav.top, bottom: nav.bottom, width: nav.width } : undefined,
+    fabSize: FAB_SIZE, panelHeight: EFFECTIVE_MOBILE_PANEL_HEIGHT,
+  });
 }
 
 function readStoredPosition(): FabPosition | null {
@@ -180,7 +176,7 @@ function readStoredPosition(): FabPosition | null {
     const restored = clampFabPosition(parsed, bounds);
     return shouldDockMobileDashboardFab(window.location.pathname, restored, bounds)
       ? null
-      : restored;
+      : parsed;
   } catch {
     return null;
   }
@@ -219,25 +215,9 @@ type DragState = {
  * OnboardingProvider/useOnboarding: closing this menu must not affect AI,
  * and finishing onboarding must not affect this.
  *
- * Draggable: `position === null` means nothing has ever been dragged this
- * session/device and nothing valid is in storage, so it renders with the
- * ORIGINAL bottom-right CSS anchoring, byte-for-byte unchanged — the exact
- * default appearance existing users already know.
- *
- * Drag rendering deliberately does NOT put React state in the pointermove
- * hot path (a prior version did, combined with a `transition-all` class
- * that erroneously eased every left/top change — the actual cause of the
- * reported jank, since `left`/`top` were being animated toward a
- * half-second-stale target on every frame). Instead: pointerdown captures
- * the button's real on-screen rect; the FIRST move past DRAG_THRESHOLD
- * commits ONE state update that switches rendering into a transform-based
- * positioning wrapper (seeded exactly where the button already visually
- * is — no jump); every subsequent move only writes into a ref and queues
- * at most one rAF, which imperatively sets the wrapper's
- * `transform: translate3d(...)` directly on the DOM node — no re-render,
- * no transition, 1:1 with the pointer. `position` state is resynced to the
- * final value once at pointerup/pointercancel, which is also the only time
- * localStorage is written.
+ * P17: one stable DOM button throughout drag, viewport resize and docking.
+ * Keep the saved user position separate from its transient viewport clamp.
+ * Pointermove remains ref/rAF driven; only drag start/end update state.
  */
 export default function QuickActionFab() {
   const router = useRouter();
@@ -247,10 +227,11 @@ export default function QuickActionFab() {
     readStoredPosition(),
   );
   const [isDragging, setIsDragging] = useState(false);
-  const [panelPosition, setPanelPosition] = useState<{
-    left: number;
-    top: number;
-  } | null>(null);
+  const [panelPosition, setPanelPosition] = useState<FittedQuickActionPanel | null>(null);
+  const [viewportBounds, setViewportBounds] = useState<FabPositionBounds | null>(null);
+  const resolvedPosition = viewportBounds
+    ? position ? clampFabPosition(position, viewportBounds) : dockFabPosition(viewportBounds)
+    : position;
 
   const wrapperRef = useRef<HTMLDivElement>(null);
   const mobilePanelRef = useRef<HTMLDivElement>(null);
@@ -263,11 +244,7 @@ export default function QuickActionFab() {
     startElement: { x: 0, y: 0 },
     latestPosition: null,
   });
-  // A completed drag suppresses the click event that (on most browsers)
-  // still fires right after pointerup on the same element — see
-  // handleClick's own doc comment for why this is the mechanism, not
-  // e.preventDefault() or skipping onClick entirely.
-  const suppressNextClickRef = useRef(false);
+  const gestureRef = useRef(createFabGestureGate());
 
   // A saved drag from an older dashboard layout may sit on top of a KPI.
   // Re-dock on navigation to Dashboard (even if QuickActionFab stays mounted
@@ -286,25 +263,40 @@ export default function QuickActionFab() {
     return () => window.cancelAnimationFrame(frame);
   }, [pathname]);
 
-  // Keep a dragged/restored position inside the viewport across resizes and
-  // orientation changes. A no-op while still on the original CSS-anchored
-  // default spot (nothing to reclamp — Tailwind's own breakpoint/env()
-  // handling already keeps that responsive).
+  // Coalesce visual viewport updates, including keyboard pan/resize and
+  // BFCache restoration. Do not persist a temporary keyboard clamp.
   useEffect(() => {
-    function handleResize() {
-      setPosition((current) => {
-        if (!current) return current;
-        const next = clampFabPosition(current, getViewportBounds());
-        saveStoredPosition(next);
-        return next;
-      });
+    let frame: number | null = null;
+    const viewport = window.visualViewport;
+    function sync() {
+      frame = null;
+      const next = getViewportBounds();
+      setViewportBounds(current => current && JSON.stringify(current) === JSON.stringify(next) ? current : next);
     }
-
-    window.addEventListener("resize", handleResize);
-    window.addEventListener("orientationchange", handleResize);
+    function schedule() {
+      if (frame === null) frame = requestAnimationFrame(sync);
+    }
+    schedule();
+    viewport?.addEventListener("resize", schedule);
+    viewport?.addEventListener("scroll", schedule);
+    window.addEventListener("resize", schedule);
+    window.addEventListener("orientationchange", schedule);
+    window.addEventListener("pageshow", schedule);
+    document.addEventListener("focusin", schedule);
+    document.addEventListener("focusout", schedule);
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(schedule) : null;
+    const nav = document.querySelector<HTMLElement>(".finance-bottom-nav");
+    if (nav) observer?.observe(nav);
     return () => {
-      window.removeEventListener("resize", handleResize);
-      window.removeEventListener("orientationchange", handleResize);
+      if (frame !== null) cancelAnimationFrame(frame);
+      observer?.disconnect();
+      viewport?.removeEventListener("resize", schedule);
+      viewport?.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+      window.removeEventListener("orientationchange", schedule);
+      window.removeEventListener("pageshow", schedule);
+      document.removeEventListener("focusin", schedule);
+      document.removeEventListener("focusout", schedule);
     };
   }, []);
 
@@ -397,25 +389,10 @@ export default function QuickActionFab() {
     function reposition() {
       const fabRect = fabButtonRef.current?.getBoundingClientRect();
       if (!fabRect) return;
-      const bounds = getViewportBounds();
-      setPanelPosition(
-        computeQuickActionPanelPosition({
-          fabRect: {
-            left: fabRect.left,
-            top: fabRect.top,
-            width: fabRect.width,
-            height: fabRect.height,
-          },
-          panelWidth: EFFECTIVE_MOBILE_PANEL_WIDTH,
-          panelHeight: EFFECTIVE_MOBILE_PANEL_HEIGHT,
-          viewportWidth: bounds.viewportWidth,
-          viewportHeight: bounds.viewportHeight,
-          margin: bounds.marginX,
-          gap: MOBILE_PANEL_GAP,
-          safeTop: bounds.marginTop,
-          safeBottom: bounds.marginBottom,
-        }),
-      );
+      setPanelPosition(fitQuickActionPanel(
+        { left: fabRect.left, top: fabRect.top, width: fabRect.width, height: fabRect.height },
+        getViewportBounds(), EFFECTIVE_MOBILE_PANEL_WIDTH, EFFECTIVE_MOBILE_PANEL_HEIGHT, MOBILE_PANEL_GAP,
+      ));
     }
 
     const visualViewport = window.visualViewport;
@@ -443,7 +420,7 @@ export default function QuickActionFab() {
         window.cancelAnimationFrame(repositionFrameId);
       }
     };
-  }, [isQuickActionOpen, position]);
+  }, [isQuickActionOpen, position, viewportBounds]);
 
   function selectAction(href: string) {
     // Close synchronously, before kicking off navigation, so the expanded
@@ -453,32 +430,81 @@ export default function QuickActionFab() {
     router.push(href);
   }
 
-  function finishDrag(suppressClick: boolean) {
+  const finishDrag = useCallback((pointerId: number, cancelled: boolean) => {
     const drag = dragRef.current;
+    if (!gestureRef.current.end(pointerId, drag.moved || cancelled)) return;
     drag.dragging = false;
     setIsDragging(false);
-
     if (rafRef.current !== null) {
       cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
     }
-
     if (drag.moved && drag.latestPosition) {
-      const finalPosition = clampFabPosition(
-        drag.latestPosition,
-        getViewportBounds(),
-      );
-      if (suppressClick) suppressNextClickRef.current = true;
+      const finalPosition = clampFabPosition(drag.latestPosition, getViewportBounds());
+      if (wrapperRef.current) wrapperRef.current.style.transform = `translate3d(${finalPosition.x}px, ${finalPosition.y}px, 0)`;
       setPosition(finalPosition);
-      saveStoredPosition(finalPosition);
+      if (!cancelled) saveStoredPosition(finalPosition);
     }
-
     drag.moved = false;
     drag.latestPosition = null;
-  }
+    // End ownership before releasing: lostpointercapture may fire immediately.
+    try {
+      const button = fabButtonRef.current;
+      if (button?.hasPointerCapture(pointerId)) button.releasePointerCapture(pointerId);
+    } catch { /* capture already lost */ }
+  }, []);
+
+  useEffect(() => {
+    function interrupt() {
+      const id = gestureRef.current.active();
+      if (id !== null) finishDrag(id, true);
+      setIsQuickActionOpen(false);
+    }
+    function onVisibility() { if (document.visibilityState === "hidden") interrupt(); }
+    function onPageShow(event: PageTransitionEvent) { if (event.persisted) interrupt(); }
+    function onPointerUp(event: globalThis.PointerEvent) {
+      // The button normally owns pointerup. If it was released outside or
+      // native capture failed, the window event still retires the gesture.
+      finishDrag(event.pointerId, true);
+    }
+    window.addEventListener("pointerup", onPointerUp);
+    window.addEventListener("pointercancel", onPointerUp);
+    window.addEventListener("blur", interrupt);
+    window.addEventListener("pagehide", interrupt);
+    window.addEventListener("orientationchange", interrupt);
+    window.addEventListener("pageshow", onPageShow);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("pointercancel", onPointerUp);
+      window.removeEventListener("blur", interrupt);
+      window.removeEventListener("pagehide", interrupt);
+      window.removeEventListener("orientationchange", interrupt);
+      window.removeEventListener("pageshow", onPageShow);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [finishDrag]);
+
+  const previousPathRef = useRef(pathname);
+  useEffect(() => {
+    if (previousPathRef.current === pathname) return;
+    previousPathRef.current = pathname;
+    const frame = requestAnimationFrame(() => {
+      const id = gestureRef.current.active();
+      if (id !== null) finishDrag(id, true);
+      setIsQuickActionOpen(false);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [pathname, finishDrag]);
 
   function handlePointerDown(event: PointerEvent<HTMLButtonElement>) {
-    const rect = event.currentTarget.getBoundingClientRect();
+    if (!event.isPrimary || event.button !== 0) return;
+    // A new primary gesture also recovers if an older pointer was lost
+    // without any browser cancellation event.
+    const previous = gestureRef.current.active();
+    if (previous !== null) finishDrag(previous, true);
+    if (!gestureRef.current.begin(event.pointerId, event.isPrimary, event.button)) return;
+    const rect = wrapperRef.current?.getBoundingClientRect() ?? event.currentTarget.getBoundingClientRect();
     dragRef.current = {
       dragging: true,
       moved: false,
@@ -486,12 +512,12 @@ export default function QuickActionFab() {
       startElement: { x: rect.left, y: rect.top },
       latestPosition: null,
     };
-    event.currentTarget.setPointerCapture(event.pointerId);
+    // Normal taps need no explicit capture. Capture only a real drag.
   }
 
   function handlePointerMove(event: PointerEvent<HTMLButtonElement>) {
     const drag = dragRef.current;
-    if (!drag.dragging) return;
+    if (!drag.dragging || !gestureRef.current.owns(event.pointerId)) return;
 
     const currentPointer = { x: event.clientX, y: event.clientY };
 
@@ -506,6 +532,7 @@ export default function QuickActionFab() {
       // wrapper at the position the pointer delta already implies, so
       // switching rendering modes causes no visual jump.
       drag.moved = true;
+      try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* pointer may already be cancelled */ }
       if (isQuickActionOpen) setIsQuickActionOpen(false);
 
       const initial = clampFabPosition(
@@ -514,7 +541,7 @@ export default function QuickActionFab() {
           drag.startPointer,
           currentPointer,
         ),
-        getViewportBounds(),
+        viewportBounds ?? getViewportBounds(),
       );
       drag.latestPosition = initial;
       setIsDragging(true);
@@ -528,7 +555,7 @@ export default function QuickActionFab() {
         drag.startPointer,
         currentPointer,
       ),
-      getViewportBounds(),
+      viewportBounds ?? getViewportBounds(),
     );
     drag.latestPosition = next;
 
@@ -548,36 +575,16 @@ export default function QuickActionFab() {
   }
 
   function handlePointerUp(event: PointerEvent<HTMLButtonElement>) {
-    if (!dragRef.current.dragging) return;
-    try {
-      event.currentTarget.releasePointerCapture(event.pointerId);
-    } catch {
-      // Ignore pointer capture errors.
-    }
-    finishDrag(true);
+    finishDrag(event.pointerId, false);
   }
-
-  function handlePointerCancel() {
-    // No click follows a cancelled gesture, but still resync React state
-    // to whatever was last visually applied so a later unrelated re-render
-    // can never snap the button back to a stale pre-drag position.
-    finishDrag(false);
+  function handlePointerCancel(event: PointerEvent<HTMLButtonElement>) {
+    finishDrag(event.pointerId, true);
   }
-
-  // The single source of truth for "toggle the menu" — reachable both by a
-  // genuine plain click (mouse/touch, when handlePointerUp did not detect a
-  // drag) AND by pure keyboard activation (Enter/Space on the focused
-  // button dispatches a click without any preceding pointer events at all),
-  // so dragging can never regress keyboard accessibility. A completed drag
-  // sets suppressNextClickRef so the click that still fires right after
-  // pointerup on most browsers doesn't also toggle the menu the user never
-  // intended to touch.
-  function handleClick() {
-    if (suppressNextClickRef.current) {
-      suppressNextClickRef.current = false;
-      return;
-    }
-    setIsQuickActionOpen((v) => !v);
+  function handlePointerLeave(event: PointerEvent<HTMLButtonElement>) {
+    if (!event.currentTarget.hasPointerCapture?.(event.pointerId)) finishDrag(event.pointerId, true);
+  }
+  function handleClick(event: MouseEvent<HTMLButtonElement>) {
+    if (gestureRef.current.allowClick(event.detail)) setIsQuickActionOpen(v => !v);
   }
 
   const fabButtonClassName = [
@@ -601,7 +608,10 @@ export default function QuickActionFab() {
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerCancel}
+        onLostPointerCapture={handlePointerCancel}
+        onPointerLeave={handlePointerLeave}
         onClick={handleClick}
+        data-quick-action-trigger="true"
         aria-label={
           isQuickActionOpen ? "Đóng thao tác nhanh" : "Mở thao tác nhanh"
         }
@@ -658,12 +668,13 @@ export default function QuickActionFab() {
   // blocks). `lg:hidden` keeps this out of the desktop layout entirely,
   // matching how BottomNav/Sidebar already split mobile vs. desktop with
   // pure Tailwind breakpoints instead of a JS media-query hook.
-  function renderMobileActionPanel(panelPos: { left: number; top: number }) {
+  function renderMobileActionPanel(panelPos: FittedQuickActionPanel) {
     return (
       <div
         ref={mobilePanelRef}
+        data-quick-action-panel="true"
         className={[
-          "fixed z-100 rounded-2xl border border-slate-200 bg-white p-2 shadow-xl lg:hidden",
+          "fixed z-100 min-w-0 touch-pan-y overflow-y-auto overscroll-contain rounded-2xl border border-slate-200 bg-white p-2 shadow-xl lg:hidden",
           IS_SINGLE_MOBILE_ACTION
             ? "flex"
             : IS_TWO_ACTION_MOBILE_LAYOUT
@@ -673,7 +684,8 @@ export default function QuickActionFab() {
         style={{
           left: panelPos.left,
           top: panelPos.top,
-          width: EFFECTIVE_MOBILE_PANEL_WIDTH,
+          width: panelPos.width,
+          maxHeight: panelPos.maxHeight,
         }}
       >
         {VISIBLE_QUICK_ACTIONS.map((action) => {
@@ -683,14 +695,14 @@ export default function QuickActionFab() {
               key={action.href}
               type="button"
               onClick={() => selectAction(action.href)}
-              className="flex min-h-12 touch-manipulation items-center gap-2 rounded-2xl px-2.5 py-1.5 text-left transition-[background-color,transform] duration-150 active:scale-[0.98] active:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300 focus-visible:ring-offset-1"
+              className="flex min-h-12 shrink-0 touch-manipulation items-center gap-2 rounded-2xl px-2.5 py-1.5 text-left transition-[background-color,transform] duration-150 active:scale-[0.98] active:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300 focus-visible:ring-offset-1"
             >
               <span
                 className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${action.mobileIconBg}`}
               >
                 <Icon size={17} className={action.mobileIconColor} />
               </span>
-              <span className="whitespace-nowrap text-[13px] font-semibold text-slate-700">
+              <span className={["min-w-0 text-[13px] font-semibold text-slate-700", panelPos.width >= EFFECTIVE_MOBILE_PANEL_WIDTH ? "whitespace-nowrap" : "break-words"].join(" ")}>
                 {action.label}
               </span>
             </button>
@@ -700,61 +712,29 @@ export default function QuickActionFab() {
     );
   }
 
-  if (position === null) {
-    // Original, untouched default: bottom-right anchored via CSS, action
-    // list grows upward above the button through normal flex-column flow.
-    // Desktop (lg+) only — mobile renders the FAB-relative compact panel
-    // instead (see renderMobileActionPanel).
-    return (
-      <>
-        {isQuickActionOpen &&
-          panelPosition &&
-          renderMobileActionPanel(panelPosition)}
-        <div className="fixed bottom-[calc(var(--mobile-bottom-nav-height)+env(safe-area-inset-bottom)+0.75rem)] right-4 z-100 flex flex-col items-end gap-2 lg:bottom-6">
-          {isQuickActionOpen && (
-            <div className="hidden flex-col items-end gap-2 lg:flex">
-              {renderActionButtons()}
-            </div>
-          )}
-          {renderFabButton()}
-        </div>
-      </>
-    );
-  }
-
-  // Dragged (or restored) position: an outer wrapper carries the ONLY
-  // position-affecting transform (translate3d, never transitioned, so it
-  // is always 1:1 with the pointer during a drag and instant on
-  // mount/resize/commit). The button inside keeps its own unrelated
-  // hover/active/rotate transform entirely separate — the two transforms
-  // live on different elements and can never conflict or fight over
-  // easing. The action list, when open, is a second fixed panel anchored
-  // via a static (non-drag-driven) transform relative to the button's
-  // current position — never part of the drag hot path, since it's
-  // always closed before a real drag begins.
-  const wrapperStyle: CSSProperties = {
-    transform: `translate3d(${position.x}px, ${position.y}px, 0)`,
+  // One wrapper and one native button, even on the first drag. Keeping
+  // identity stable is essential to Safari pointer capture and focus.
+  const wrapperStyle: CSSProperties = resolvedPosition ? {
+    transform: `translate3d(${resolvedPosition.x}px, ${resolvedPosition.y}px, 0)`,
     willChange: isDragging ? "transform" : undefined,
-  };
-
+  } : {};
   return (
     <>
-      {isQuickActionOpen &&
-        panelPosition &&
+      {isQuickActionOpen && panelPosition && panelPosition.maxHeight > 0 &&
         renderMobileActionPanel(panelPosition)}
-      {isQuickActionOpen && (
-        <div
-          className="fixed z-100 hidden flex-col items-end gap-2 lg:flex"
-          style={{
-            left: position.x + FAB_SIZE,
-            top: position.y - ACTION_LIST_GAP,
-            transform: "translate(-100%, -100%)",
-          }}
-        >
-          {renderActionButtons()}
-        </div>
-      )}
-      <div ref={wrapperRef} className="fixed left-0 top-0 z-100" style={wrapperStyle}>
+      <div
+        ref={wrapperRef}
+        data-quick-action-wrapper="true"
+        className={resolvedPosition
+          ? "fixed left-0 top-0 z-100 size-12"
+          : "fixed bottom-[calc(var(--mobile-bottom-nav-height)+env(safe-area-inset-bottom)+0.75rem)] right-4 z-100 size-12 lg:bottom-6"}
+        style={wrapperStyle}
+      >
+        {isQuickActionOpen && (
+          <div className="absolute bottom-full right-0 mb-2 hidden flex-col items-end gap-2 lg:flex">
+            {renderActionButtons()}
+          </div>
+        )}
         {renderFabButton()}
       </div>
     </>

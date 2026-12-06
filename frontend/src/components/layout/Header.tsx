@@ -624,6 +624,28 @@ export default function Header({
   const [customStart, setCustomStart] = useState(dateRange.startDate);
   const [customEnd, setCustomEnd] = useState(dateRange.endDate);
 
+  // P17: route changes retire old header popovers before the next paint.
+  const [menuPath, setMenuPath] = useState(pathname);
+  if (menuPath !== pathname) {
+    setMenuPath(pathname);
+    setDropdownOpen(false);
+    setNotifOpen(false);
+    setMonthOpen(false);
+    setSearchFocus(false);
+    setSearchQuery("");
+  }
+  useEffect(() => {
+    function onPageShow(event: PageTransitionEvent) {
+      if (!event.persisted) return;
+      setDropdownOpen(false);
+      setNotifOpen(false);
+      setMonthOpen(false);
+      setSearchFocus(false);
+    }
+    window.addEventListener("pageshow", onPageShow);
+    return () => window.removeEventListener("pageshow", onPageShow);
+  }, []);
+
   // App data (loaded once for search + notifications) — reloadHeaderData
   // below is the single canonical fetch+build+commit path shared by the
   // initial idle-deferred load and NOTIF-FRESHNESS-1's realtime-triggered
