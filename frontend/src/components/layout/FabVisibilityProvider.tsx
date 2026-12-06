@@ -1,54 +1,40 @@
 "use client";
 
-import { createContext, useContext, useEffect } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef } from "react";
+import { createFabSuppressionRegistry } from "@/src/lib/ui/fabInteractionPolicy";
 
-type SetGlobalFabSuppressed = (suppressed: boolean) => void;
+type SetOwnerSuppressed = (owner: symbol, suppressed: boolean) => void;
+const FabSuppressionSetterContext = createContext<SetOwnerSuppressed | null>(null);
 
-/**
- * AppShell owns the actual suppression boolean (it's the one deciding
- * whether to render the FABs) and only hands descendant pages a setter —
- * there's nothing for a page to *read* here, only something to declare.
- */
-const FabSuppressionSetterContext = createContext<SetGlobalFabSuppressed | null>(
-  null,
-);
-
+/** One lease per mounted hook invocation, rather than last writer wins. */
 export function FabSuppressionProvider({
   setSuppressed,
   children,
 }: {
-  setSuppressed: SetGlobalFabSuppressed;
+  setSuppressed: (suppressed: boolean) => void;
   children: React.ReactNode;
 }) {
+  // The AppShell state setter is stable. Keep the latest callback available
+  // to the registry without replacing the registry when children re-render.
+  const notify = useRef(setSuppressed);
+  useEffect(() => { notify.current = setSuppressed; }, [setSuppressed]);
+  const registry = useRef(createFabSuppressionRegistry(value => notify.current(value)));
+  const setOwnerSuppressed = useCallback<SetOwnerSuppressed>((owner, value) => {
+    registry.current(owner, value);
+  }, []);
   return (
-    <FabSuppressionSetterContext.Provider value={setSuppressed}>
+    <FabSuppressionSetterContext.Provider value={setOwnerSuppressed}>
       {children}
     </FabSuppressionSetterContext.Provider>
   );
 }
 
-/**
- * Hides the global AI / Quick Action FABs for as long as `isOpen` is true —
- * call with a page's own "is my primary create/edit modal open" boolean
- * (OR together multiple mutually-exclusive-ish modal flags if a page has
- * more than one, e.g. `isFormOpen || isTransferOpen || !!deleteTarget`, so
- * switching between nested/sibling dialogs never flickers the FABs back in
- * between).
- *
- * Synced through an effect rather than during render, and always reset to
- * `false` on cleanup, so a page can never leave the FABs stuck hidden —
- * covers the modal being closed, the form being submitted, or the whole
- * page unmounting (route change unmounts AppShell too, which resets the
- * underlying state on its own, but this cleanup makes the guarantee local
- * and independent of that).
- */
 export function useSuppressGlobalFabsWhileOpen(isOpen: boolean) {
   const setSuppressed = useContext(FabSuppressionSetterContext);
-
   useEffect(() => {
-    if (!setSuppressed) return;
-
-    setSuppressed(isOpen);
-    return () => setSuppressed(false);
+    if (!setSuppressed || !isOpen) return;
+    const owner = Symbol("fab-suppression");
+    setSuppressed(owner, true);
+    return () => setSuppressed(owner, false);
   }, [isOpen, setSuppressed]);
 }

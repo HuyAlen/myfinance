@@ -83,10 +83,8 @@ export default function AppShell({ children, showAICompanionEntry = false }: App
   // same lifecycle as before, just deferred until actually needed.
   const [hasOpenedAI, setHasOpenedAI] = useState(false);
   const aiCompanionEntryRef = useRef<HTMLButtonElement>(null);
-  // Set by whichever page is currently mounted, whenever its own primary
-  // create/edit modal (or a blocking confirm dialog) is open — see
-  // FabVisibilityProvider. AppShell owns this boolean directly since it's
-  // the one deciding whether to render the FABs; pages only get a setter.
+  // FabVisibilityProvider aggregates independent active modal leases. The
+  // shell only consumes the aggregate visibility state.
   const [isGlobalFabSuppressed, setGlobalFabSuppressed] = useState(false);
   const { user, loading } = useAuth();
   const router = useRouter();
@@ -193,6 +191,9 @@ export default function AppShell({ children, showAICompanionEntry = false }: App
     window.visualViewport?.addEventListener("resize", scheduleAppHeightSync);
     window.addEventListener("resize", scheduleAppHeightSync);
     window.addEventListener("orientationchange", scheduleAppHeightSync);
+    window.addEventListener("pageshow", scheduleAppHeightSync);
+    document.addEventListener("focusin", scheduleAppHeightSync);
+    document.addEventListener("focusout", scheduleAppHeightSync);
 
     return () => {
       window.visualViewport?.removeEventListener(
@@ -201,6 +202,9 @@ export default function AppShell({ children, showAICompanionEntry = false }: App
       );
       window.removeEventListener("resize", scheduleAppHeightSync);
       window.removeEventListener("orientationchange", scheduleAppHeightSync);
+      window.removeEventListener("pageshow", scheduleAppHeightSync);
+      document.removeEventListener("focusin", scheduleAppHeightSync);
+      document.removeEventListener("focusout", scheduleAppHeightSync);
       if (settleTimerId !== null) {
         window.clearTimeout(settleTimerId);
       }
@@ -224,6 +228,18 @@ export default function AppShell({ children, showAICompanionEntry = false }: App
     return () => {
       root.classList.remove("finance-app-shell-active");
       body.classList.remove("finance-app-shell-active");
+    };
+  }, []);
+  // A desktop resize cannot leave a hidden mobile drawer suppressing the FAB.
+  useEffect(() => {
+    const desktop = window.matchMedia("(min-width: 1024px)");
+    function onDesktop() { if (desktop.matches) setSidebarOpen(false); }
+    function onPageShow(event: PageTransitionEvent) { if (event.persisted) setSidebarOpen(false); }
+    desktop.addEventListener("change", onDesktop);
+    window.addEventListener("pageshow", onPageShow);
+    return () => {
+      desktop.removeEventListener("change", onDesktop);
+      window.removeEventListener("pageshow", onPageShow);
     };
   }, []);
   // Close sidebar on Escape key.
@@ -280,17 +296,11 @@ export default function AppShell({ children, showAICompanionEntry = false }: App
           onToggleCollapsed={toggleSidebarCollapsed}
         />}
 
-        {!immersive && <div
+        {!immersive && sidebarOpen && <div
+          data-mobile-sidebar-backdrop="true"
           aria-hidden="true"
           onClick={() => setSidebarOpen(false)}
-          className={[
-            "fixed inset-0 z-60 lg:hidden",
-            "bg-slate-950/40 backdrop-blur-sm",
-            "transition-opacity duration-300 ease-in-out",
-            sidebarOpen
-              ? "pointer-events-auto opacity-100"
-              : "pointer-events-none opacity-0",
-          ].join(" ")}
+          className="fixed inset-0 z-60 lg:hidden bg-slate-950/40 backdrop-blur-sm"
         />}
 
         <div data-finance-content-shell data-sidebar-collapsed={sidebarCollapsed ? "true" : "false"} className={[

@@ -13,6 +13,8 @@ export type FabPosition = {
 export type FabPositionBounds = {
   viewportWidth: number;
   viewportHeight: number;
+  viewportLeft?: number;
+  viewportTop?: number;
   fabSize: number;
   marginX: number;
   marginTop: number;
@@ -35,17 +37,13 @@ export function clampFabPosition(
   position: FabPosition,
   bounds: FabPositionBounds,
 ): FabPosition {
+  const left = bounds.viewportLeft ?? 0;
+  const top = bounds.viewportTop ?? 0;
+  const maxX = left + Math.max(0, bounds.viewportWidth - bounds.fabSize - bounds.marginX);
+  const maxY = top + Math.max(0, bounds.viewportHeight - bounds.fabSize - bounds.marginBottom);
   return {
-    x: clampNumber(
-      position.x,
-      bounds.marginX,
-      bounds.viewportWidth - bounds.fabSize - bounds.marginX,
-    ),
-    y: clampNumber(
-      position.y,
-      bounds.marginTop,
-      bounds.viewportHeight - bounds.fabSize - bounds.marginBottom,
-    ),
+    x: clampNumber(position.x, Math.min(left + bounds.marginX, maxX), maxX),
+    y: clampNumber(position.y, Math.min(top + bounds.marginTop, maxY), maxY),
   };
 }
 
@@ -65,7 +63,7 @@ export function shouldDockMobileDashboardFab(
     return false;
   }
   const lowerSafeZoneStart =
-    bounds.viewportHeight - bounds.marginBottom - bounds.fabSize - 32;
+    (bounds.viewportTop ?? 0) + bounds.viewportHeight - bounds.marginBottom - bounds.fabSize - 32;
   return position.y < lowerSafeZoneStart;
 }
 
@@ -262,4 +260,65 @@ export function computeQuickActionPanelPosition(
   }`;
 
   return { left, top, placement };
+}
+
+/** P17: visual viewport and the actual bottom bar use the same layout
+ * coordinate space as getBoundingClientRect. A keyboard can reduce available
+ * height without changing innerWidth or firing a window resize. */
+export function resolveFabViewportBounds(input: {
+  layoutWidth: number;
+  layoutHeight: number;
+  visual?: { left: number; top: number; width: number; height: number };
+  nav?: { top: number; bottom: number; width: number };
+  fabSize: number;
+  panelHeight: number;
+}): FabPositionBounds {
+  const mobile = input.layoutWidth < 1024;
+  const left = Math.max(0, Math.round(input.visual?.left ?? 0));
+  const top = Math.max(0, Math.round(input.visual?.top ?? 0));
+  const viewportWidth = Math.max(1, Math.round(input.visual?.width ?? input.layoutWidth));
+  const viewportHeight = Math.max(1, Math.round(input.visual?.height ?? input.layoutHeight));
+  const bottom = top + viewportHeight;
+  const nav = input.nav;
+  const navVisible = mobile && nav && nav.width > 0 && nav.top < bottom && nav.bottom > top;
+  const reservedBottom = navVisible ? Math.ceil(bottom - nav.top + 12) : mobile ? 12 : 24;
+  const marginBottom = Math.max(0, Math.min(reservedBottom, viewportHeight - input.fabSize));
+  const marginTop = Math.min(mobile ? 216 : 76,
+    Math.max(0, viewportHeight - marginBottom - input.fabSize - input.panelHeight - 24));
+  return { viewportLeft: left, viewportTop: top, viewportWidth, viewportHeight,
+    fabSize: input.fabSize, marginX: 12, marginTop, marginBottom };
+}
+
+export function dockFabPosition(bounds: FabPositionBounds): FabPosition {
+  return clampFabPosition({
+    x: (bounds.viewportLeft ?? 0) + bounds.viewportWidth - bounds.fabSize - 16,
+    y: (bounds.viewportTop ?? 0) + bounds.viewportHeight - bounds.fabSize - bounds.marginBottom,
+  }, bounds);
+}
+
+export type FittedQuickActionPanel = { left: number; top: number; width: number; maxHeight: number };
+
+/** Shrink the menu, not its touch targets, in short keyboard/landscape
+ * viewports. Internal scrolling leaves both the FAB and nav uncovered. */
+export function fitQuickActionPanel(
+  fabRect: FabRect, bounds: FabPositionBounds, desiredWidth: number,
+  desiredHeight: number, gap: number,
+): FittedQuickActionPanel {
+  const left = bounds.viewportLeft ?? 0;
+  const top = bounds.viewportTop ?? 0;
+  const right = left + bounds.viewportWidth;
+  const safeTop = top + Math.min(12, bounds.marginTop);
+  const safeBottom = top + bounds.viewportHeight - bounds.marginBottom;
+  const width = Math.max(1, Math.min(desiredWidth, bounds.viewportWidth - 2 * bounds.marginX));
+  const above = Math.max(0, fabRect.top - gap - safeTop);
+  const below = Math.max(0, safeBottom - fabRect.top - fabRect.height - gap);
+  const openAbove = above >= desiredHeight || (below < desiredHeight && above >= below);
+  const maxHeight = Math.min(desiredHeight, openAbove ? above : below);
+  const rawLeft = fabRect.left + fabRect.width / 2 > left + bounds.viewportWidth / 2
+    ? fabRect.left + fabRect.width - width : fabRect.left;
+  return {
+    left: clampNumber(rawLeft, left + Math.min(bounds.marginX, Math.max(0, bounds.viewportWidth - width)), Math.max(left, right - width - bounds.marginX)),
+    top: openAbove ? Math.max(safeTop, fabRect.top - gap - maxHeight) : Math.min(safeBottom, fabRect.top + fabRect.height + gap),
+    width, maxHeight,
+  };
 }
