@@ -280,7 +280,7 @@ export function resolveFabViewportBounds(input: {
   const viewportHeight = Math.max(1, Math.round(input.visual?.height ?? input.layoutHeight));
   const bottom = top + viewportHeight;
   const nav = input.nav;
-  const navVisible = mobile && nav && nav.width > 0 && nav.top < bottom && nav.bottom > top;
+  const navVisible = mobile && nav && nav.width > 0 && nav.bottom > nav.top && nav.top < bottom && nav.bottom > top;
   const reservedBottom = navVisible ? Math.ceil(bottom - nav.top + 12) : mobile ? 12 : 24;
   const marginBottom = Math.max(0, Math.min(reservedBottom, viewportHeight - input.fabSize));
   const marginTop = Math.min(mobile ? 216 : 76,

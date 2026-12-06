@@ -24,12 +24,14 @@ export default function BottomNav({
   const restoreMoreTriggerFocusRef = useRef(false);
   const moreRouteActive = isMobileMorePath(pathname);
 
+  const [menuPath, setMenuPath] = useState(pathname);
+  if (menuPath !== pathname) {
+    setMenuPath(pathname);
+    setMoreOpen(false);
+  }
+
   useEffect(() => {
     restoreMoreTriggerFocusRef.current = false;
-    const timer = window.setTimeout(() => {
-      setMoreOpen(false);
-    }, 0);
-    return () => window.clearTimeout(timer);
   }, [pathname]);
 
   useEffect(() => {

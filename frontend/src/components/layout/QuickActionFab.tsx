@@ -441,6 +441,7 @@ export default function QuickActionFab() {
     }
     if (drag.moved && drag.latestPosition) {
       const finalPosition = clampFabPosition(drag.latestPosition, getViewportBounds());
+      if (wrapperRef.current) wrapperRef.current.style.transform = `translate3d(${finalPosition.x}px, ${finalPosition.y}px, 0)`;
       setPosition(finalPosition);
       if (!cancelled) saveStoredPosition(finalPosition);
     }
@@ -461,12 +462,21 @@ export default function QuickActionFab() {
     }
     function onVisibility() { if (document.visibilityState === "hidden") interrupt(); }
     function onPageShow(event: PageTransitionEvent) { if (event.persisted) interrupt(); }
+    function onPointerUp(event: globalThis.PointerEvent) {
+      // The button normally owns pointerup. If it was released outside or
+      // native capture failed, the window event still retires the gesture.
+      finishDrag(event.pointerId, true);
+    }
+    window.addEventListener("pointerup", onPointerUp);
+    window.addEventListener("pointercancel", onPointerUp);
     window.addEventListener("blur", interrupt);
     window.addEventListener("pagehide", interrupt);
     window.addEventListener("orientationchange", interrupt);
     window.addEventListener("pageshow", onPageShow);
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
+      window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("pointercancel", onPointerUp);
       window.removeEventListener("blur", interrupt);
       window.removeEventListener("pagehide", interrupt);
       window.removeEventListener("orientationchange", interrupt);
@@ -475,7 +485,10 @@ export default function QuickActionFab() {
     };
   }, [finishDrag]);
 
+  const previousPathRef = useRef(pathname);
   useEffect(() => {
+    if (previousPathRef.current === pathname) return;
+    previousPathRef.current = pathname;
     const frame = requestAnimationFrame(() => {
       const id = gestureRef.current.active();
       if (id !== null) finishDrag(id, true);
@@ -485,8 +498,13 @@ export default function QuickActionFab() {
   }, [pathname, finishDrag]);
 
   function handlePointerDown(event: PointerEvent<HTMLButtonElement>) {
+    if (!event.isPrimary || event.button !== 0) return;
+    // A new primary gesture also recovers if an older pointer was lost
+    // without any browser cancellation event.
+    const previous = gestureRef.current.active();
+    if (previous !== null) finishDrag(previous, true);
     if (!gestureRef.current.begin(event.pointerId, event.isPrimary, event.button)) return;
-    const rect = event.currentTarget.getBoundingClientRect();
+    const rect = wrapperRef.current?.getBoundingClientRect() ?? event.currentTarget.getBoundingClientRect();
     dragRef.current = {
       dragging: true,
       moved: false,
@@ -563,7 +581,7 @@ export default function QuickActionFab() {
     finishDrag(event.pointerId, true);
   }
   function handlePointerLeave(event: PointerEvent<HTMLButtonElement>) {
-    if (!event.currentTarget.hasPointerCapture(event.pointerId)) finishDrag(event.pointerId, true);
+    if (!event.currentTarget.hasPointerCapture?.(event.pointerId)) finishDrag(event.pointerId, true);
   }
   function handleClick(event: MouseEvent<HTMLButtonElement>) {
     if (gestureRef.current.allowClick(event.detail)) setIsQuickActionOpen(v => !v);

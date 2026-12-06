@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useRef } from "react";
+import { createContext, useContext, useEffect, useMemo } from "react";
 import { createFabSuppressionRegistry } from "@/src/lib/ui/fabInteractionPolicy";
 
 type SetOwnerSuppressed = (owner: symbol, suppressed: boolean) => void;
@@ -14,14 +14,9 @@ export function FabSuppressionProvider({
   setSuppressed: (suppressed: boolean) => void;
   children: React.ReactNode;
 }) {
-  // The AppShell state setter is stable. Keep the latest callback available
-  // to the registry without replacing the registry when children re-render.
-  const notify = useRef(setSuppressed);
-  useEffect(() => { notify.current = setSuppressed; }, [setSuppressed]);
-  const registry = useRef(createFabSuppressionRegistry(value => notify.current(value)));
-  const setOwnerSuppressed = useCallback<SetOwnerSuppressed>((owner, value) => {
-    registry.current(owner, value);
-  }, []);
+  // AppShell supplies a stable state setter. Re-renders preserve the registry
+  // and each subscriber's lease, without reading mutable refs in render.
+  const setOwnerSuppressed = useMemo(() => createFabSuppressionRegistry(setSuppressed), [setSuppressed]);
   return (
     <FabSuppressionSetterContext.Provider value={setOwnerSuppressed}>
       {children}
