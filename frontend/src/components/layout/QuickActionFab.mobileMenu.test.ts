@@ -33,7 +33,7 @@ describe("QuickActionFab mobile panel follows the draggable FAB", () => {
       "// Follows the FAB's CURRENT on-screen rect",
     );
     expect(start).toBeGreaterThan(-1);
-    const end = source.indexOf("}, [isQuickActionOpen, position]);", start);
+    const end = source.indexOf("}, [isQuickActionOpen, position, viewportBounds]);", start);
     expect(end).toBeGreaterThan(start);
     return source.slice(start, end);
   }
@@ -64,9 +64,11 @@ describe("QuickActionFab mobile panel follows the draggable FAB", () => {
     expect(panelSource).not.toContain("var(--mobile-bottom-nav-height)");
   });
 
-  it("the panel has a known, explicit width matching the constant used in the positioning math (so alignment math and rendered box agree)", () => {
+  it("renders the width and maximum height returned by the viewport-aware positioning helper", () => {
     const panelSource = extractPanelSource();
-    expect(panelSource).toContain("width: EFFECTIVE_MOBILE_PANEL_WIDTH");
+    expect(panelSource).toContain("width: panelPos.width");
+    expect(panelSource).toContain("maxHeight: panelPos.maxHeight");
+    expect(source).toContain("getViewportBounds(), EFFECTIVE_MOBILE_PANEL_WIDTH, EFFECTIVE_MOBILE_PANEL_HEIGHT, MOBILE_PANEL_GAP,");
     expect(source).toContain("const MOBILE_PANEL_WIDTH = ");
   });
 
@@ -76,10 +78,11 @@ describe("QuickActionFab mobile panel follows the draggable FAB", () => {
     expect(panelSource).toContain("z-100");
   });
 
-  it("both render branches (default anchor and dragged position) mount the mobile panel, only once panelPosition is known", () => {
-    const occurrences = source.split("renderMobileActionPanel(").length - 1;
-    expect(occurrences).toBe(3); // 1 definition + 2 call sites
-    expect(source.split("panelPosition &&").length - 1).toBe(2);
+  it("one stable render path mounts the mobile panel only when positive fitted space is known", () => {
+    expect(source.split("renderMobileActionPanel(").length - 1).toBe(2); // definition + one call
+    expect(source).toContain("isQuickActionOpen && panelPosition && panelPosition.maxHeight > 0 &&");
+    expect(source.match(/ref=\{wrapperRef\}/g)).toHaveLength(1);
+    expect(source.match(/\{renderFabButton\(\)\}/g)).toHaveLength(1);
   });
 
   it("action cells call the SAME selectAction/VISIBLE_QUICK_ACTIONS used by the desktop stack — no duplicated action registry", () => {
@@ -95,9 +98,9 @@ describe("QuickActionFab mobile panel follows the draggable FAB", () => {
     expect(source).toContain('buildQuickActionCreateHref("/budgets")');
   });
 
-  it("action labels render fully on one line (whitespace-nowrap) — never truncated with an ellipsis, never 3-line wrap", () => {
+  it("action labels stay on one line at normal width and wrap only if the viewport is too narrow", () => {
     const panelSource = extractPanelSource();
-    expect(panelSource).toContain("whitespace-nowrap");
+    expect(panelSource).toContain('panelPos.width >= EFFECTIVE_MOBILE_PANEL_WIDTH ? "whitespace-nowrap" : "break-words"');
     expect(panelSource).not.toContain("truncate");
   });
 
@@ -123,7 +126,7 @@ describe("QuickActionFab mobile panel follows the draggable FAB", () => {
   it("the reposition effect measures the FAB's actual current rect via getBoundingClientRect, not an assumed default location", () => {
     const effectSource = extractRepositionEffectSource();
     expect(effectSource).toContain("fabButtonRef.current?.getBoundingClientRect()");
-    expect(effectSource).toContain("computeQuickActionPanelPosition(");
+    expect(effectSource).toContain("fitQuickActionPanel(");
   });
 
   it("the reposition effect is mobile-only (skips on desktop widths) and only runs while the menu is open", () => {
@@ -133,7 +136,7 @@ describe("QuickActionFab mobile panel follows the draggable FAB", () => {
   });
 
   it("the reposition effect re-runs when the FAB's own dragged position changes, so a completed drag is reflected on the next open (no stale coordinates)", () => {
-    expect(source).toContain("}, [isQuickActionOpen, position]);");
+    expect(source).toContain("}, [isQuickActionOpen, position, viewportBounds]);");
   });
 
   it("the reposition effect follows Safari visualViewport changes, coalesces them with rAF, and cleans up every listener", () => {
@@ -175,10 +178,12 @@ describe("QuickActionFab mobile panel follows the draggable FAB", () => {
     );
   });
 
-  it("the click-vs-drag suppression mechanism (suppressNextClickRef) is untouched by this ticket", () => {
-    expect(source).toContain("const suppressNextClickRef = useRef(false);");
-    expect(source).toContain("function handleClick() {");
-    expect(source).toContain("if (suppressNextClickRef.current) {");
+  it("scopes click suppression to a gesture and recovers from interrupted capture", () => {
+    expect(source).toContain("const gestureRef = useRef(createFabGestureGate());");
+    expect(source).toContain("gestureRef.current.begin(event.pointerId, event.isPrimary, event.button)");
+    expect(source).toContain("gestureRef.current.allowClick(event.detail)");
+    expect(source).toContain("onLostPointerCapture={handlePointerCancel}");
+    expect(source).not.toContain("suppressNextClickRef");
   });
 
   it("the drag position math/refs/rAF architecture from the prior smoothness ticket is untouched", () => {

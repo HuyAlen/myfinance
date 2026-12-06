@@ -84,8 +84,9 @@ describe("MOBILE-QUICK-ACTION-POLISH-2", () => {
 
   it("uses the real visual viewport for mobile panel bounds", () => {
     expect(fab).toContain("const visualViewport = window.visualViewport;");
-    expect(fab).toContain("visualViewport?.width ?? window.innerWidth");
-    expect(fab).toContain("visualViewport?.height ?? window.innerHeight");
+    expect(fab).toContain("layoutWidth: window.innerWidth, layoutHeight: window.innerHeight");
+    expect(fab).toContain("left: viewport.offsetLeft, top: viewport.offsetTop, width: viewport.width, height: viewport.height");
+    expect(fab).toContain("resolveFabViewportBounds({");
   });
 
   it("repositions the open panel when Safari toolbar geometry changes and coalesces events with rAF", () => {

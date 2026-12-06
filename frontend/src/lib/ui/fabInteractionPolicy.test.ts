@@ -122,3 +122,28 @@ describe("P17 visual viewport and real navigation clearance", () => {
     expect(dockFabPosition(keyboard).y+48).toBeLessThanOrEqual(360);
   });
 });
+
+describe("P17 preserves compact panel sizing and relative placement", () => {
+  const bounds = resolveFabViewportBounds({layoutWidth:375,layoutHeight:740,nav:{top:654,bottom:740,width:375},fabSize:48,panelHeight:120});
+  it("keeps the normal 208px two-action menu fully visible and above the dock",()=>{
+    const dock=dockFabPosition(bounds);
+    const panel=fitQuickActionPanel({left:dock.x,top:dock.y,width:48,height:48},bounds,208,120,10);
+    expect(panel.width).toBe(208);
+    expect(panel.maxHeight).toBe(120);
+    expect(panel.top+panel.maxHeight).toBe(dock.y-10);
+    expect(panel.left+panel.width).toBe(dock.x+48);
+  });
+  it("opens below an upper-left FAB when there is insufficient room above it",()=>{
+    const panel=fitQuickActionPanel({left:12,top:36,width:48,height:48},bounds,208,120,10);
+    expect(panel).toEqual({left:12,top:94,width:208,maxHeight:120});
+  });
+  it("fits a narrow visible viewport instead of overflowing the requested width",()=>{
+    const narrow=resolveFabViewportBounds({layoutWidth:375,layoutHeight:740,visual:{left:48,top:80,width:180,height:320},fabSize:48,panelHeight:120});
+    const dock=dockFabPosition(narrow);
+    const panel=fitQuickActionPanel({left:dock.x,top:dock.y,width:48,height:48},narrow,208,120,10);
+    expect(panel.width).toBe(156);
+    expect(panel.left).toBe(60);
+    expect(panel.left+panel.width).toBeLessThanOrEqual(228);
+    expect(panel.top+panel.maxHeight).toBeLessThanOrEqual(dock.y-10);
+  });
+});

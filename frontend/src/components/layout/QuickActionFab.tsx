@@ -702,7 +702,7 @@ export default function QuickActionFab() {
               >
                 <Icon size={17} className={action.mobileIconColor} />
               </span>
-              <span className="min-w-0 break-words text-[13px] font-semibold text-slate-700">
+              <span className={["min-w-0 text-[13px] font-semibold text-slate-700", panelPos.width >= EFFECTIVE_MOBILE_PANEL_WIDTH ? "whitespace-nowrap" : "break-words"].join(" ")}>
                 {action.label}
               </span>
             </button>

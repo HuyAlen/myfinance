@@ -49,7 +49,7 @@ describe("MOBILE-MORE-SHEET-POLISH-1", () => {
     expect(source).toContain("const moreTriggerRef = useRef<HTMLButtonElement>(null);");
     expect(source).toContain("const restoreMoreTriggerFocusRef = useRef(false);");
     expect(source).toContain("ref={moreTriggerRef}");
-    expect(source).toContain("moreTriggerRef.current?.focus();");
+    expect(source).toContain("moreTriggerRef.current?.focus({ preventScroll: true });");
     expect(source).toContain("restoreMoreTriggerFocusRef.current = false;");
     expect(source).toContain("setMoreOpen(false);");
   });

@@ -16,3 +16,6 @@ Use exact candidate and record viewport, OS/browser, route and screenshot/video.
 5. Open/close keyboard, rotate portrait/landscape, resume from back/forward cache, reopen Quick Action, confirm actual hit targets with elementFromPoint if a tap fails.
 6. Verify 320/375/390/430 widths, desktop, multiple modal owners, theme/seasonal overlays and Financial World immersive behavior. No phantom blocking layer, no financial-data regression.
 7. Full CI and real authenticated device acceptance are separate gates. Source/pure unit tests do not establish the original intermittent iPhone defect has been reproduced or eliminated on hardware.
+
+## CI contract reconciliation
+The first exact-head CI passed TypeScript and ESLint, and 3428/3452 tests. The 24 failed assertions in nine prior source-contract files pin retired gesture flags, duplicate FAB render branches, fixed panel dimensions, focus-call syntax, and the single-owner suppression setter. Update those contracts to enforce the P17 replacements while preserving action definitions, soft-blue styling, native focus, compact normal-width labels and no backdrop. Restore single-line labels at the normal panel width; allow wrapping only in a truly narrow viewport. Add normal-width, narrow viewport and below-FAB placement unit tests. No checks disabled or test suites skipped.

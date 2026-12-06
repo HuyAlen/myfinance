@@ -28,7 +28,7 @@ describe("REAL-IPHONE-NO-OVERLAP-NOWRAP-1", () => {
       'bottom-[calc(var(--mobile-bottom-nav-height)+env(safe-area-inset-bottom)+0.75rem)]',
     );
     expect(quickAction).toContain(
-      'className="fixed left-0 top-0 z-100"',
+      'fixed left-0 top-0 z-100 size-12',
     );
 
     expect(quickAction).not.toContain(

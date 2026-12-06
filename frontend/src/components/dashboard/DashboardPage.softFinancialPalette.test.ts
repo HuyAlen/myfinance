@@ -68,7 +68,7 @@ describe("DASH-MOBILE-POLISH-3 — Stronger Financial Contrast & Surface Depth",
     expect(fab).toContain("bg-[#2F80ED]");
     expect(fab).toContain("bg-[#6F8AA3]");
     expect(fab).not.toContain("bg-slate-700");
-    expect(fab).toContain("computeQuickActionPanelPosition(");
+    expect(fab).toContain("fitQuickActionPanel(");
     expect(fab).toContain("clampFabPosition(");
   });
 
