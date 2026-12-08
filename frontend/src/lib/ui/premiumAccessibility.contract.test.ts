@@ -1,9 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import FinancialWorldPage from "../../components/financial-world/FinancialWorldPage";
 
 const root = path.resolve(__dirname, "../../..");
 const read = (file: string) => readFileSync(path.resolve(root, file), "utf8");
@@ -38,15 +35,18 @@ describe("MYFINANCE-UI-P7 performance and accessibility contracts", () => {
     expect(read("src/components/dashboard/DashboardVisualOverview.tsx")).toContain("motion-safe:animate-pulse");
   });
 
-  it("renders one financial landscape with eight accessible regions within the static markup budget", () => {
-    const html = renderToStaticMarkup(createElement(FinancialWorldPage));
-    expect(Buffer.byteLength(html, "utf8")).toBeLessThanOrEqual(64 * 1024);
-    expect(html.match(/data-landscape-scene="true"/g)).toHaveLength(1);
-    expect(html.match(/data-financial-world-zone="/g)).toHaveLength(8);
-    expect(html).toContain('aria-pressed="true"');
-    expect(html).not.toMatch(/<canvas|<iframe|<video|<script|<image/);
-    expect(css).toMatch(/\[data-landscape-scene\]\s*\{[^}]*transform: none;[^}]*transition: none;/);
-    expect(css).toContain("@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)");
+  it("keeps the retired financial world out of navigation and redirects legacy links without loading the renderer", () => {
+    const route = read("app/financial-world/page.tsx");
+    expect(route).toContain('redirect("/")');
+    expect(route).not.toMatch(/FinancialWorldPage|AppShell|three|WebGL/);
+    for (const file of ["Sidebar.tsx", "Header.tsx", "mobileNavigation.ts"]) {
+      expect(read("src/components/layout/" + file)).not.toContain('"/financial-world"');
+    }
+    const manifest = JSON.parse(read("package.json"));
+    const lock = JSON.parse(read("package-lock.json"));
+    expect(manifest.dependencies.three).toBeUndefined();
+    expect(lock.packages["node_modules/three"]).toBeUndefined();
+    expect(css).not.toMatch(/data-landscape-scene|data-financial-world/);
   });
 
   it("schedules immediate reader-controlled scrolling without re-rendering old message trees on every chunk", () => {
@@ -92,7 +92,6 @@ describe("MYFINANCE-UI-P7 performance and accessibility contracts", () => {
     expect(css).toContain("[data-finance-premium-card]");
     expect(css).toContain("[data-goal-journey]");
     expect(css).toContain("[data-dashboard-operating-flow]");
-    expect(css).toContain("[data-financial-world]");
     expect(css).toContain("[data-ai-companion-entry]");
     expect(css).not.toMatch(/\.finance-(?:main|sidebar|header|bottom-nav)\b|overflow\s*:|position\s*:/);
     const shell = read("src/components/layout/AppShell.tsx");

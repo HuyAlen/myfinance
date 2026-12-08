@@ -47,7 +47,7 @@ describe("MOBILE-MORE-BOTTOM-SHEET-1", () => {
     expect(source).toContain("grid-cols-5");
   });
 
-  it("shows eight secondary destinations in the two existing groups", () => {
+  it("shows seven secondary destinations in the two existing groups", () => {
     const more = region(
       mobileNavigation,
       "export const MOBILE_MORE_GROUPS = [",
@@ -59,7 +59,6 @@ describe("MOBILE-MORE-BOTTOM-SHEET-1", () => {
       "/goals",
       "/recurring",
       "/categories",
-      "/financial-world",
       "/reports",
       "/investments",
       "/debts",
@@ -68,6 +67,7 @@ describe("MOBILE-MORE-BOTTOM-SHEET-1", () => {
     }
 
     for (const excluded of [
+      "/financial-world",
       "/savings",
       "/ai-insights",
       "/activity",
@@ -77,7 +77,7 @@ describe("MOBILE-MORE-BOTTOM-SHEET-1", () => {
       expect(more).not.toContain(`href: "${excluded}"`);
     }
 
-    expect([...more.matchAll(/href:\s*"([^"]+)"/g)]).toHaveLength(8);
+    expect([...more.matchAll(/href:\s*"([^"]+)"/g)]).toHaveLength(7);
     expect(more).toContain('label: "Quản lý"');
     expect(more).toContain('label: "Phân tích & tài sản"');
     expect(source).toContain("MOBILE_MORE_GROUPS.map");

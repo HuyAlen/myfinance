@@ -7,7 +7,6 @@ import {
   History,
   Home,
   Landmark,
-  Map as MapIcon,
   PiggyBank,
   ReceiptText,
   Repeat2,
@@ -61,12 +60,6 @@ export const MOBILE_MORE_GROUPS = [
   {
     label: "Phân tích & tài sản",
     items: [
-      {
-        label: "Bức tranh tài chính",
-        icon: MapIcon,
-        href: "/financial-world",
-        iconClass: "bg-sky-50 text-sky-700",
-      },
       {
         label: "Báo cáo",
         icon: BarChart3,

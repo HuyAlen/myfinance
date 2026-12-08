@@ -1,10 +1,6 @@
-import AppShell from "@/src/components/layout/AppShell";
-import FinancialWorldPage from "@/src/components/financial-world/FinancialWorldPage";
+import { redirect } from "next/navigation";
 
+// Preserve old bookmarks without mounting the retired 3D workspace.
 export default function Page() {
-  return (
-    <AppShell>
-      <FinancialWorldPage />
-    </AppShell>
-  );
+  redirect("/");
 }
