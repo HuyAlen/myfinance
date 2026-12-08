@@ -19,7 +19,6 @@ const root = path.resolve(__dirname);
 
 const ROUTE_SURFACES: readonly Surface[] = [
   { route: "/", name: "Tổng quan", file: "dashboard/DashboardPage.tsx" },
-  { route: "/financial-world", name: "Thế giới tài chính", file: "financial-world/FinancialWorldPage.tsx" },
   { route: "/transactions", name: "Giao dịch", file: "transactions/TransactionsPage.tsx" },
   { route: "/wallets", name: "Ví", file: "wallets/WalletsPage.tsx" },
   { route: "/categories", name: "Danh mục", file: "categories/CategoriesPage.tsx" },
@@ -254,15 +253,15 @@ function auditSurface(surface: Surface) {
 }
 
 describe("MYFINANCE-VIETNAMESE-UI-ROUTE-AUDIT-2", () => {
-  it("covers all 19 routes plus global UI surfaces", () => {
-    expect(ROUTE_SURFACES).toHaveLength(19);
+  it("covers all 18 active routes plus global UI surfaces", () => {
+    expect(ROUTE_SURFACES).toHaveLength(18);
     expect(GLOBAL_SURFACES).toHaveLength(11);
     for (const surface of [...ROUTE_SURFACES, ...GLOBAL_SURFACES]) {
       expect(existsSync(path.resolve(root, surface.file)), `Missing audit surface: ${surface.file}`).toBe(true);
     }
   });
 
-  // The AST audit parses 30 TSX surfaces; parallel full-suite execution on
+  // The AST audit parses 29 TSX surfaces; parallel full-suite execution on
   // Windows can exceed Vitest's 5s default despite a passing isolated run.
   // Keep all assertions, but give this CPU-heavy audit its own time budget.
   it("rejects mixed English product copy in rendered/static UI contexts", () => {

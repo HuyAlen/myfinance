@@ -44,7 +44,6 @@ describe("MOBILE-NAV-SSOT-1", () => {
       "/goals",
       "/recurring",
       "/categories",
-      "/financial-world",
       "/reports",
       "/investments",
       "/debts",
