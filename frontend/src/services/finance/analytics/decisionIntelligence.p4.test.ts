@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Category, Transaction } from "@/src/types/finance";
+import type { Category, ForexCashTransaction, Transaction } from "@/src/types/finance";
 import { calculateBudgetSpending, calculateFinanceFlowSnapshot } from "@/src/services/finance/financeCalculations";
 import { buildFinanceDecisionPlan, getForecastWindowEnd } from "./decisionIntelligence";
 import { lastCompletedMonths } from "./shared";
@@ -100,6 +100,27 @@ describe("P4 evidence-backed financial decisions",()=>{
     expect(plan.goalScenarios.map(g=>g.months)).toEqual([3,3]);
     expect(plan.investmentShare).toBe(75);
     expect(plan.forecast.startingBalance).toBe(1_000_000);
+  });
+  it("forecasts only real spending plus Forex fees, never capital allocations or outside-period fees",()=>{
+    const months=lastCompletedMonths(6,asOf);
+    const rows=months.flatMap(m=>[
+      tx("income-"+m,m+"-01","income","salary",2_000_000),
+      tx("expense-"+m,m+"-02","expense","food",300_000),
+      tx("saving-"+m,m+"-03","expense","saving",800_000),
+      tx("invest-"+m,m+"-04","expense","investment",600_000),
+      tx("transfer-"+m,m+"-05","transfer","food",900_000),
+    ]);
+    const forex:ForexCashTransaction[] = [...months.map(m=>({
+      id:"fx-"+m,forexAccountId:"fx",walletId:"cash",type:"deposit" as const,
+      amount:700_000,currency:"VND" as const,fee:20_000,transactionDate:m+"-06",transactionTime:"10:00",
+    })),{
+      id:"fx-current",forexAccountId:"fx",walletId:"cash",type:"withdrawal",
+      amount:500_000,currency:"VND",fee:500_000,transactionDate:"2026-12-06",transactionTime:"10:00",
+    }];
+    const monthly=computeMonthlyForecast(rows,6,categories,asOf,forex);
+    const scenarios=computeFinancialForecast(base.wallets,[],[],rows,6,categories,[],0,asOf,forex);
+    expect(monthly).toMatchObject({projectedIncome:2_000_000,projectedExpense:320_000,projectedSaving:1_680_000});
+    expect(scenarios.expected).toMatchObject({projectedIncome:2_000_000,projectedExpense:320_000,projectedSaving:1_680_000});
   });
   it("uses closed months for both forecast models and keeps negative hypothetical balances visible",()=>{
     const rows=lastCompletedMonths(6,asOf).flatMap(m=>[
