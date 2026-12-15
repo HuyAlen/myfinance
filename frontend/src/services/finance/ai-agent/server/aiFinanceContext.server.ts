@@ -14,15 +14,14 @@ import type {
   Transaction,
   Wallet,
 } from "@/src/types/finance";
-import { formatYearMonthInTimeZone } from "@/src/lib/date/calendarDate";
+import { formatISODateInTimeZone } from "@/src/lib/date/calendarDate";
 import {
   calculateBalanceSheetSnapshot,
   calculateBudgetSpendingCollection,
   calculateGoalFundingSnapshot,
   buildCategorySpendingData,
   getSavingRate,
-  getTotalExpense,
-  getTotalIncome,
+  calculateFinanceFlowSnapshot,
 } from "@/src/services/finance/financeCalculations";
 import type {
   BudgetSpending,
@@ -259,15 +258,13 @@ export function toFinanceContextBudgetStatus(
 
 const FINANCE_TIMEZONE = "Asia/Ho_Chi_Minh";
 
-function monthKey(date = new Date()) {
-  return formatYearMonthInTimeZone(date, FINANCE_TIMEZONE);
-}
-
 export async function buildServerFinanceContext(
   client: Client,
   userId: string,
 ): Promise<FinanceContext> {
-  const currentMonth = monthKey();
+  const generatedAt = new Date();
+  const asOf = formatISODateInTimeZone(generatedAt, FINANCE_TIMEZONE);
+  const currentMonth = asOf.slice(0, 7);
 
   const [
     walletsResult,
@@ -328,7 +325,7 @@ export async function buildServerFinanceContext(
   const categoryById = new Map(categories.map((item) => [item.id, item.name]));
   const domainCategories = categories.map(toDomainCategory);
   const monthTransactions = transactions.filter((item) =>
-    String(item.date).startsWith(currentMonth),
+    String(item.date).startsWith(currentMonth) && String(item.date).slice(0, 10) <= asOf,
   );
   const domainMonthTransactions = monthTransactions.map(toDomainTransaction);
   const domainTransactions = transactions.map(toDomainTransaction);
@@ -338,11 +335,16 @@ export async function buildServerFinanceContext(
     toDomainForexCashTransaction,
   );
 
-  // Canonical income/expense — see financeCalculations.ts. `getTotalExpense`
-  // excludes saving/investment-planning-group transactions (real expense
-  // semantics), matching Dashboard/Reports.
-  const income = getTotalIncome(domainMonthTransactions);
-  const expense = getTotalExpense(domainMonthTransactions, domainCategories);
+  // Operating cash flow to date, not future scheduled/booked amounts.
+  // Forex principal is capital; fees are actual expenses, as in AI Insights.
+  const flow = calculateFinanceFlowSnapshot({
+    transactions: domainMonthTransactions,
+    categories: domainCategories,
+    forexCashTransactions: domainForexCashTransactions,
+    dateRange: { startDate: currentMonth + "-01", endDate: asOf },
+  });
+  const income = flow.income;
+  const expense = flow.realExpense;
 
   const topExpenseCategories = buildCategorySpendingData(
     domainMonthTransactions,
@@ -384,10 +386,10 @@ export async function buildServerFinanceContext(
   const walletBalance = balanceSheet.cashAndWallets;
   const totalDebt = balanceSheet.totalDebt;
   const investmentValue = balanceSheet.investments;
-  const cashFlow = income - expense;
+  const cashFlow = flow.netCashFlow;
 
   return {
-    generatedAt: new Date().toISOString(),
+    generatedAt: generatedAt.toISOString(),
     counts: {
       wallets: wallets.length,
       categories: categories.length,

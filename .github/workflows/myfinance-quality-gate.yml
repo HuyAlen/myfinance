@@ -60,3 +60,6 @@ jobs:
 
       - name: Next.js production build
         run: npm run build
+
+      - name: Production HTTP smoke (fixture-only, unauthenticated)
+        run: node scripts/release-smoke.mjs
