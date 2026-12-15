@@ -58,6 +58,7 @@ import {
   buildBudgetPeriodRollups,
   type BudgetPeriodRollup,
 } from "./budgetPeriodRollup";
+import { getBudgetAllocationUsage, summarizeBudgetAllocation } from "./budgetAllocationUsage";
 // ─── Types ────────────────────────────────────────────────────────────────────
 type FormState = {
   id?: string;
@@ -746,10 +747,19 @@ export default function BudgetsPage() {
         })
         .map((rollup, index) => ({
           name: categoryById.get(rollup.categoryId)?.name ?? "Khác",
+          categoryId: rollup.categoryId,
           value: rollup.limit,
+          spent: rollup.spent,
+          ...getBudgetAllocationUsage(rollup),
           color: PIE_COLORS[index % PIE_COLORS.length],
         })),
     [categoryById, periodBudgetRollups],
+  );
+  // The allocation totals use exactly the same categories as the donut.
+  // Expense-only KPIs elsewhere retain their original planning semantics.
+  const allocationSummary = useMemo(
+    () => summarizeBudgetAllocation(periodBudgetRollups),
+    [periodBudgetRollups],
   );
   // BUDGET-ALLOCATION-COLUMN-MAJOR-1: on two-column layouts, keep the ranked
   // sequence vertical: finish the descending left column before continuing
@@ -1168,11 +1178,27 @@ export default function BudgetsPage() {
                 Phân bổ ngân sách
               </h2>
               <p className="text-xs text-slate-500">
-                {filterLabel} · cơ cấu hạn mức theo danh mục
+                {filterLabel} · cơ cấu hạn mức và mức sử dụng
               </p>
             </div>
           </div>
           {pieData.length > 0 ? (
+            <>
+              <div className="mb-3 grid grid-cols-3 gap-1.5 rounded-xl border border-slate-100 bg-slate-50/60 p-2 sm:mb-5 sm:gap-3 sm:p-3">
+                <div className="min-w-0">
+                  <p className="text-[10px] font-bold text-slate-500 sm:text-xs">Hạn mức</p>
+                  <p className="mt-1 wrap-break-word text-xs font-black tabular-nums text-slate-700 sm:text-base">{formatVND(allocationSummary.totalLimit)}</p>
+                </div>
+                <div className="min-w-0 border-l border-slate-200 pl-2 sm:pl-3">
+                  <p className="text-[10px] font-bold text-slate-500 sm:text-xs">Đã sử dụng</p>
+                  <p className="mt-1 wrap-break-word text-xs font-black tabular-nums text-blue-700 sm:text-base">{formatVND(allocationSummary.totalSpent)}</p>
+                </div>
+                <div className="min-w-0 border-l border-slate-200 pl-2 sm:pl-3">
+                  <p className="text-[10px] font-bold text-slate-500 sm:text-xs">{allocationSummary.remaining < 0 ? "Vượt ngân sách" : "Còn lại"}</p>
+                  <p className={"mt-1 wrap-break-word text-xs font-black tabular-nums sm:text-base " + (allocationSummary.remaining < 0 ? "text-rose-600" : allocationSummary.remaining === 0 ? "text-orange-600" : "text-emerald-600")}>{formatVND(Math.abs(allocationSummary.remaining))}</p>
+                </div>
+              </div>
+              <p className="mb-2 text-[11px] text-slate-500">Biểu đồ: tỷ trọng hạn mức · Thanh tiến độ: mức sử dụng thực tế</p>
             <div className="flex flex-col gap-3 sm:gap-6 lg:flex-row lg:items-center">
               <div className="flex shrink-0 justify-center">
                 <PieChart width={152} height={152}>
@@ -1185,20 +1211,25 @@ export default function BudgetsPage() {
                     startAngle={90}
                     endAngle={-270}
                   >
-                    {pieData.map((entry, index) => (
-                      <Cell key={entry.name + index} fill={entry.color} />
+                    {pieData.map((entry) => (
+                      <Cell key={entry.categoryId} fill={entry.color} />
                     ))}
                   </Pie>
                 </PieChart>
               </div>
-              <div className="flex-1">
+              <div className="min-w-0 flex-1">
                 {/* Mobile remains one continuous descending list. */}
                 <div className="space-y-2 md:hidden">
                   {pieData.map((item) => (
                     <BudgetAllocationItem
-                      key={item.name}
+                      key={item.categoryId}
                       item={item}
-                      totalLimit={filteredSummary.totalLimit}
+                      totalLimit={allocationSummary.totalLimit}
+                      href={buildTransactionsHref({
+                        categoryId: item.categoryId,
+                        dateFrom: dateRange.startDate,
+                        dateTo: dateRange.endDate,
+                      })}
                     />
                   ))}
                 </div>
@@ -1208,9 +1239,14 @@ export default function BudgetsPage() {
                     <div key={columnIndex} className="space-y-3">
                       {column.map((item) => (
                         <BudgetAllocationItem
-                          key={item.name}
+                          key={item.categoryId}
                           item={item}
-                          totalLimit={filteredSummary.totalLimit}
+                          totalLimit={allocationSummary.totalLimit}
+                          href={buildTransactionsHref({
+                            categoryId: item.categoryId,
+                            dateFrom: dateRange.startDate,
+                            dateTo: dateRange.endDate,
+                          })}
                         />
                       ))}
                     </div>
@@ -1218,6 +1254,7 @@ export default function BudgetsPage() {
                 </div>
               </div>
             </div>
+            </>
           ) : (
             <p className="py-6 text-center text-sm text-slate-400">
               Chưa có dữ liệu phân bổ cho kỳ đã chọn.
@@ -1676,42 +1713,79 @@ export default function BudgetsPage() {
 function BudgetAllocationItem({
   item,
   totalLimit,
+  href,
 }: {
-  item: { name: string; value: number; color: string };
+  item: { name: string; value: number; spent: number; color: string } &
+    ReturnType<typeof getBudgetAllocationUsage>;
   totalLimit: number;
+  href: string;
 }) {
-  const percent =
+  const allocationPercent =
     totalLimit > 0 ? Math.round((item.value / totalLimit) * 100) : 0;
+  const isOver = item.status === "over" || item.status === "no-budget";
+  const tone = isOver
+    ? "text-rose-600"
+    : item.status === "at-limit"
+      ? "text-orange-600"
+      : item.status === "near"
+        ? "text-amber-700"
+        : "text-emerald-700";
+  const progressColor = isOver
+    ? "#ef4444"
+    : item.status === "at-limit"
+      ? "#f97316"
+      : item.status === "near"
+        ? "#f59e0b"
+        : item.color;
 
   return (
-    <div
-      title={`${item.name}: ${formatVND(item.value)} (${percent}%)`}
+    <Link
+      href={href}
+      prefetch={false}
+      title={`Xem giao dịch: ${item.name}`}
+      className="block min-w-0 rounded-lg border-b border-slate-100 pb-2.5 last:border-b-0 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500"
     >
-      <div className="mb-1 flex items-center justify-between gap-3 text-xs">
-        <div className="flex min-w-0 items-center gap-2">
+      <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-0.5 text-xs">
+        <div className="flex min-w-0 flex-1 basis-32 items-start gap-2">
           <span
-            className="size-2 shrink-0 rounded-full"
+            className="mt-1 size-2 shrink-0 rounded-full"
             style={{ background: item.color }}
           />
-          <span className="truncate font-bold text-slate-700">
+          <span className="min-w-0 wrap-break-word font-bold text-slate-700">
             {item.name}
           </span>
+          <ArrowUpRight size={12} aria-hidden="true" className="mt-0.5 shrink-0 text-slate-400" />
         </div>
-        <div className="flex shrink-0 items-center gap-2">
-          <span className="font-black text-slate-900">{percent}%</span>
-          <span className="text-slate-400">{formatVND(item.value)}</span>
+        <div className="flex max-w-full flex-wrap items-center justify-end gap-x-2 gap-y-0.5 tabular-nums">
+          <span className="font-black text-slate-900">{allocationPercent}%</span>
+          <span className="wrap-break-word text-slate-500">{formatVND(item.value)}</span>
         </div>
       </div>
-      <div className="h-2 overflow-hidden rounded-full bg-slate-100">
+      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11px] tabular-nums">
+        <span className="text-slate-500">
+          Đã sử dụng: <span className={"font-bold " + (isOver ? "text-rose-600" : "text-slate-800")}>{formatVND(item.spent)}</span>
+        </span>
+        <span className={"font-bold " + tone}>
+          {item.usagePercent === null ? "Chưa có hạn mức" : `${item.usagePercent}% đã dùng`}
+        </span>
+      </div>
+      <div className="mt-1 h-2 overflow-hidden rounded-full bg-slate-100" aria-hidden="true">
         <div
-          className="h-2 rounded-full"
+          className="h-full rounded-full"
           style={{
-            width: percent + "%",
-            background: item.color,
+            width: item.barPercent + "%",
+            background: progressColor,
           }}
         />
       </div>
-    </div>
+      <p className={"mt-1 wrap-break-word text-[11px] font-medium " + tone}>
+        {item.remaining < 0
+          ? `Vượt ngân sách: ${formatVND(Math.abs(item.remaining))}`
+          : item.status === "at-limit"
+            ? "Đã dùng hết hạn mức"
+            : `Còn lại: ${formatVND(item.remaining)}${item.status === "near" ? " · Sắp hết hạn mức" : ""}`}
+      </p>
+    </Link>
   );
 }
 function MetricTile({
