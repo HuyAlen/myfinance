@@ -77,6 +77,7 @@ import {
   getTransactionReviewAcknowledgementKeys,
 } from "@/src/services/finance/transactionReviewStorage";
 import { useSuppressGlobalFabsWhileOpen } from "@/src/components/layout/FabVisibilityProvider";
+import { containFinanceDialogTab, isTopFinanceDialog, registerFinanceDialog } from "@/src/lib/ui/dialogInteraction";
 import {
   ArrowDownRight,
   ArrowLeftRight,
@@ -1553,19 +1554,25 @@ export default function TransactionsPage() {
       document.activeElement instanceof HTMLElement
         ? document.activeElement
         : null;
+    const panel = modalPanelRef.current;
+    const release = registerFinanceDialog(panel);
     modalPanelRef.current?.focus();
 
     function handleKeyDown(event: KeyboardEvent) {
+      if (!isTopFinanceDialog(panel)) return;
+      if (containFinanceDialogTab(event, panel)) return;
       if (event.key !== "Escape") return;
       event.stopPropagation();
+      event.stopImmediatePropagation();
       setIsFormOpen(false);
     }
     document.addEventListener("keydown", handleKeyDown);
 
     return () => {
       document.removeEventListener("keydown", handleKeyDown);
+      const wasTop = release();
       const trigger = formTriggerElementRef.current;
-      if (trigger && document.contains(trigger)) {
+      if (wasTop && trigger && document.contains(trigger)) {
         trigger.focus();
       }
     };
@@ -3961,7 +3968,7 @@ export default function TransactionsPage() {
 
       {/* ── CRUD Form Modal ─────────────────────────────────────────────── */}
       {isFormOpen && (
-        <div className="fixed inset-0 overflow-x-hidden z-100 flex items-stretch justify-center bg-slate-950/55 p-0 backdrop-blur-[2px] sm:items-center sm:p-4">
+        <div className="fixed inset-x-0 top-0 h-(--app-height) overflow-hidden z-100 flex items-stretch justify-center bg-slate-950/55 p-0 sm:backdrop-blur-[2px] sm:items-center sm:p-4">
           <div
             ref={modalPanelRef}
             role="dialog"
@@ -3969,7 +3976,7 @@ export default function TransactionsPage() {
             aria-labelledby="transaction-dialog-title"
             aria-describedby="transaction-dialog-description"
             tabIndex={-1}
-            className="flex h-dvh w-full max-w-lg flex-col overflow-hidden bg-white shadow-2xl outline-none sm:h-auto sm:max-h-[calc(100dvh-2rem)] sm:rounded-4xl"
+            className="flex h-full w-full max-w-lg flex-col overflow-hidden bg-white shadow-2xl outline-none sm:h-auto sm:max-h-full sm:rounded-4xl"
           >
             {/* Modal header */}
             <div className="shrink-0 border-b border-slate-100 px-4 pb-2.5 pt-[calc(0.75rem+env(safe-area-inset-top))] sm:px-6 sm:py-4">
@@ -3992,7 +3999,7 @@ export default function TransactionsPage() {
                   type="button"
                   onClick={() => setIsFormOpen(false)}
                   aria-label="Đóng"
-                  className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-slate-100 text-slate-500 transition-all hover:bg-slate-200 active:scale-95 sm:size-9"
+                  className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-slate-100 text-slate-600 focus-visible:ring-2 focus-visible:ring-blue-500 hover:bg-slate-200"
                 >
                   <X size={17} />
                 </button>

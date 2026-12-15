@@ -1,101 +1,77 @@
 "use client";
 
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import { X } from "lucide-react";
+import { useSuppressGlobalFabsWhileOpen } from "@/src/components/layout/FabVisibilityProvider";
+import { containFinanceDialogTab, isTopFinanceDialog, registerFinanceDialog } from "@/src/lib/ui/dialogInteraction";
 
-// ─── Types ───────────────────────────────────────────────────────────────────
 export type AppModalSize = "sm" | "md" | "lg" | "xl";
-
 type AppModalProps = {
   open: boolean;
   onClose: () => void;
   title: string;
   description?: string;
-  /** Optional icon node rendered in a gradient bubble in the header */
   icon?: ReactNode;
   size?: AppModalSize;
   children: ReactNode;
 };
-
 const SIZE_CLASS: Record<AppModalSize, string> = {
-  sm: "max-w-sm",
-  md: "max-w-lg",
-  lg: "max-w-xl",
-  xl: "max-w-2xl",
+  sm: "max-w-sm", md: "max-w-lg", lg: "max-w-xl", xl: "max-w-2xl",
 };
 
-// ─── Component ───────────────────────────────────────────────────────────────
-export default function AppModal({
-  open,
-  onClose,
-  title,
-  description,
-  icon,
-  size = "md",
-  children,
-}: AppModalProps) {
-  // Escape key to close
+export default function AppModal({ open, onClose, title, description, icon, size = "md", children }: AppModalProps) {
+  const titleId = useId();
+  const descriptionId = useId();
+  const panelRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef(onClose);
+  useEffect(() => { closeRef.current = onClose; });
+  useSuppressGlobalFabsWhileOpen(open);
+
   useEffect(() => {
     if (!open) return;
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
+    const panel = panelRef.current;
+    const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const release = registerFinanceDialog(panel);
+    panel?.focus({ preventScroll: true });
+    function onKey(event: KeyboardEvent) {
+      if (!isTopFinanceDialog(panel)) return;
+      if (containFinanceDialogTab(event, panel)) return;
+      if (event.key !== "Escape") return;
+      event.stopImmediatePropagation();
+      closeRef.current();
     }
     document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      if (release() && trigger?.isConnected) trigger.focus({ preventScroll: true });
+    };
+  }, [open]);
 
   if (!open) return null;
-
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="app-modal-title"
-      className="fixed inset-0 overflow-x-hidden z-100 flex items-end justify-center bg-slate-900/20 p-4 backdrop-blur-sm sm:items-center"
+    <div data-finance-dialog-layer="true"
+      className="fixed inset-x-0 top-0 z-100 flex h-(--app-height) items-end justify-center overflow-hidden bg-slate-950/35 px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:items-center sm:p-4 sm:backdrop-blur-sm"
     >
-      {/* Click-outside overlay */}
       <div className="absolute inset-0" aria-hidden="true" onClick={onClose} />
-
-      {/* Panel */}
-      <div
+      <div ref={panelRef} role="dialog" aria-modal="true" aria-labelledby={titleId}
+        aria-describedby={description ? descriptionId : undefined} tabIndex={-1}
         data-finance-premium-modal="true"
-        className={[
-          "relative max-h-[92dvh] w-full overflow-x-hidden overflow-y-auto rounded-4xl border border-slate-200 bg-white shadow-2xl",
-          SIZE_CLASS[size],
-        ].join(" ")}
+        className={["relative flex max-h-full w-full min-w-0 flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl outline-none sm:rounded-4xl", SIZE_CLASS[size]].join(" ")}
       >
-        {/* Header */}
-        <div className="flex items-start justify-between gap-4 border-b border-slate-100 p-6 pb-5">
-          <div className="flex items-center gap-3">
-            {icon && (
-              <div className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-linear-to-br from-blue-600 to-cyan-500 text-white shadow-sm shadow-blue-100">
-                {icon}
-              </div>
-            )}
-            <div>
-              <h2
-                id="app-modal-title"
-                className="text-xl font-black text-slate-900"
-              >
-                {title}
-              </h2>
-              {description && (
-                <p className="mt-0.5 text-sm text-slate-400">{description}</p>
-              )}
+        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-100 p-4 sm:p-6">
+          <div className="flex min-w-0 items-center gap-3">
+            {icon && <div className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-linear-to-br from-blue-600 to-cyan-500 text-white">{icon}</div>}
+            <div className="min-w-0">
+              <h2 id={titleId} className="break-words text-lg font-black text-slate-900 sm:text-xl">{title}</h2>
+              {description && <p id={descriptionId} className="mt-1 break-words text-xs leading-5 text-slate-600 sm:text-sm">{description}</p>}
             </div>
           </div>
-          <button
-            type="button"
-            aria-label="Đóng"
-            onClick={onClose}
-            className="flex size-9 shrink-0 items-center justify-center rounded-2xl bg-slate-100 text-slate-500 transition-all hover:bg-slate-200 active:scale-95"
-          >
-            <X size={16} />
+          <button type="button" aria-label="Đóng" onClick={onClose}
+            className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-slate-100 text-slate-600 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 hover:bg-slate-200">
+            <X size={18} aria-hidden="true" />
           </button>
         </div>
-
-        {/* Body */}
-        <div>{children}</div>
+        <div data-finance-dialog-body="true" className="min-h-0 flex-1 touch-pan-y overflow-x-hidden overflow-y-auto overscroll-contain">{children}</div>
       </div>
     </div>
   );

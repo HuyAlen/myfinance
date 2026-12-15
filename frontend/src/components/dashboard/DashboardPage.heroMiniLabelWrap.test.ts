@@ -66,10 +66,10 @@ describe("DashboardPage HeroMini mobile label — compact single-line contract",
     expect(heroMiniSource).toContain("sm:overflow-visible");
   });
 
-  it("keeps values single-line and responsive after the density reduction", () => {
+  it("keeps responsive values on one line when they fit and wraps rather than clips long amounts", () => {
     const heroMiniSource = extractHeroMiniSource();
     expect(heroMiniSource).toContain(
-      "mt-1 whitespace-nowrap text-[clamp(12px,3.3vw,15px)]",
+      "mt-1 whitespace-normal [overflow-wrap:anywhere] text-[clamp(12px,3.3vw,15px)]",
     );
     expect(heroMiniSource).toContain("font-extrabold");
     expect(heroMiniSource).toContain("sm:font-bold");

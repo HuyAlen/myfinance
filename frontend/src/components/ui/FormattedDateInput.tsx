@@ -30,14 +30,20 @@ export default function FormattedDateInput({
   const invalid = draft?.key === key && !draft.valid;
   const placeholder = format.toUpperCase();
 
+  const withinBounds = (iso:string) => (!min || iso >= min) && (!max || iso <= max);
   const handleText = (raw:string) => {
     const parsed = parseDisplayDate(raw,format);
-    const valid = raw.trim() === "" || parsed !== null;
+    const valid = raw.trim() === "" || (parsed !== null && withinBounds(parsed));
     setDraft({key,text:raw,valid});
     onValidityChange?.(valid);
     if (valid) onChange(parsed ?? "");
   };
   const handleCalendar = (next:string) => {
+    if (next && !withinBounds(next)) {
+      setDraft({key,text:formatISODateForDisplay(next,format),valid:false});
+      onValidityChange?.(false);
+      return;
+    }
     setDraft(null);
     onValidityChange?.(true);
     onChange(next);
@@ -57,7 +63,7 @@ export default function FormattedDateInput({
           aria-invalid={invalid ? "true" : undefined}
           aria-describedby={`${id}-format${invalid ? ` ${id}-error` : ""}`}
           onChange={(event)=>handleText(event.target.value)}
-          className={`min-h-11 w-full rounded-2xl border bg-slate-50 py-2 pl-3 pr-14 text-sm text-slate-700 outline-none focus:border-blue-400 disabled:opacity-50 ${invalid ? "border-rose-400" : "border-slate-200"}`}
+          className={`min-h-11 w-full rounded-2xl border bg-slate-50 py-2 pl-3 pr-14 text-base text-slate-700 outline-none focus:border-blue-400 disabled:opacity-50 sm:text-sm ${invalid ? "border-rose-400" : "border-slate-200"}`}
         />
         <div className="absolute inset-y-0 right-1 flex w-11 items-center justify-center">
           <CalendarDays size={17} aria-hidden="true" className="pointer-events-none text-blue-600" />
@@ -74,7 +80,7 @@ export default function FormattedDateInput({
         </div>
       </div>
       <p id={`${id}-format`} className="mt-1 text-[11px] text-slate-500">Định dạng: {placeholder}</p>
-      {invalid ? <p id={`${id}-error`} role="alert" className="mt-1 text-[11px] text-rose-600">Ngày không hợp lệ. Nhập theo {placeholder}.</p> : null}
+      {invalid ? <p id={`${id}-error`} role="alert" className="mt-1 text-[11px] text-rose-600">Ngày không hợp lệ hoặc ngoài phạm vi cho phép. Nhập theo {placeholder}.</p> : null}
     </div>
   );
 }
