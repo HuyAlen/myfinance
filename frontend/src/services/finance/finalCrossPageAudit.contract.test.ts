@@ -57,13 +57,21 @@ describe("FINAL-CROSSPAGE-AUDIT-1 source adoption contract", () => {
       "./ai-agent/tools/read/financeReadTools.server.ts",
     );
 
-    expect(serverContext).toContain(
-      "formatYearMonthInTimeZone(date, FINANCE_TIMEZONE)",
-    );
-    expect(readTools).toContain(
-      "formatYearMonthInTimeZone(new Date(), FINANCE_TIMEZONE)",
-    );
-    expect(readTools).not.toContain('new Date().toISOString().slice(0, 7)');
+    // P5 summaries use the same Vietnam-local day for both month identity
+    // and the inclusive month-to-date cutoff. Explicit month queries still
+    // use the established timezone-aware year/month helper.
+    for (const value of [serverContext, readTools]) {
+      expect(value).toContain('const FINANCE_TIMEZONE = "Asia/Ho_Chi_Minh"');
+      expect(value).toContain("calculateFinanceFlowSnapshot({");
+      expect(value).not.toContain('new Date().toISOString().slice(0, 7)');
+    }
+    expect(serverContext).toContain("formatISODateInTimeZone(generatedAt, FINANCE_TIMEZONE)");
+    expect(serverContext).toContain('const currentMonth = asOf.slice(0, 7)');
+    expect(serverContext).toContain('dateRange: { startDate: currentMonth + "-01", endDate: asOf }');
+    expect(readTools).toContain("formatISODateInTimeZone(new Date(), FINANCE_TIMEZONE)");
+    expect(readTools).toContain('const month = asOf.slice(0, 7)');
+    expect(readTools).toContain('dateRange: { startDate: month + "-01", endDate: asOf }');
+    expect(readTools).toContain("formatYearMonthInTimeZone(new Date(), FINANCE_TIMEZONE)");
   });
 
   it("keeps secondary analytics aligned with real-expense and Budget Spending SSOT", () => {

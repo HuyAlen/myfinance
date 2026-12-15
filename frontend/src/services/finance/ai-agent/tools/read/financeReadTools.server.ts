@@ -22,12 +22,12 @@ import {
   getEmergencyMonths,
   getSavingRate,
   getSavingScore,
-  getTotalExpense,
-  getTotalIncome,
+  calculateFinanceFlowSnapshot,
   isRealExpenseTransaction,
 } from "@/src/services/finance/financeCalculations";
 import {
   formatYearMonthInTimeZone,
+  formatISODateInTimeZone,
   getMonthDateRange,
 } from "@/src/lib/date/calendarDate";
 
@@ -589,6 +589,7 @@ export const getFinancialSummaryTool: AIFinanceToolRegistration<
       "investment_summary",
     ],
     returns: [
+      "asOf",
       "walletAssets",
       "liquidAssets",
       "savingsAssets",
@@ -670,21 +671,22 @@ export const getFinancialSummaryTool: AIFinanceToolRegistration<
       const netWorth = balanceSheet.netWorth;
       const liquidAssets = balanceSheet.liquidAssets;
 
-      const month = currentMonth();
-      const categories = categoryRows.map(toDomainCategory);
-      const monthlyTransactions = transactions
-        .filter((item) => item.date.startsWith(month))
-        .map(toDomainTransaction);
-      // Canonical income/expense — `getTotalExpense` excludes
-      // saving/investment-planning-group transactions (real expense
-      // semantics), matching Dashboard/Reports.
-      const income = getTotalIncome(monthlyTransactions);
-      const expense = getTotalExpense(monthlyTransactions, categories);
+      const asOf = formatISODateInTimeZone(new Date(), FINANCE_TIMEZONE);
+      const month = asOf.slice(0, 7);
+      const flow = calculateFinanceFlowSnapshot({
+        transactions: transactions.map(toDomainTransaction),
+        categories: categoryRows.map(toDomainCategory),
+        forexCashTransactions: forexCashTransactions.map(toDomainForexCashTransaction),
+        dateRange: { startDate: month + "-01", endDate: asOf },
+      });
+      const income = flow.income;
+      const expense = flow.realExpense;
 
       return {
         ok: true,
         data: {
           month,
+          asOf,
           walletAssets,
           liquidAssets,
           savingsAssets,
@@ -695,7 +697,7 @@ export const getFinancialSummaryTool: AIFinanceToolRegistration<
           netWorth,
           income,
           expense,
-          cashFlow: income - expense,
+          cashFlow: flow.netCashFlow,
           savingRate: getSavingRate(income, expense),
           counts: {
             wallets: wallets.length,
