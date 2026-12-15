@@ -1,7 +1,7 @@
 import { readCompleteRows } from "@/src/lib/finance/readCompleteRows";
 import { supabase } from "@/src/lib/supabase";
 import type { Database } from "@/src/lib/database.types";
-import { getCachedFinanceOwnerUserId } from "@/src/services/finance/householdService";
+import { getCachedFinanceOwnerUserId, getFinanceScopeRevision } from "@/src/services/finance/householdService";
 
 import { buildDemoFinanceData } from "@/src/data/demoFinanceData";
 
@@ -1073,6 +1073,47 @@ export async function assertRecurringFinanceScope(expected: { actorId: string; o
 }
 
 // ─── Readers ─────────────────────────────────────────────────────────────────
+
+export type FinanceCountDomain =
+  | "wallets" | "categories" | "transactions" | "debts" | "goals"
+  | "budgets" | "investments" | "savings" | "forex_accounts";
+
+/** Settings requires counts, not amounts/notes or a paginated ledger.
+ * Keep the three legacy-category filters identical to the visible readers.
+ * An exact HEAD result with a missing count is a failure, never zero.
+ */
+export async function getFinanceRowCount(domain: FinanceCountDomain): Promise<number> {
+  if (LOCAL_UI_MODE) {
+    const demo = getLocalUiDemoData();
+    switch (domain) {
+      case "savings":
+      case "forex_accounts": return 0;
+      default: return demo[domain].length;
+    }
+  }
+  const scopeRevision = getFinanceScopeRevision();
+  const userId = await getAuthUserId();
+  if (!userId) throw new Error(ERR_NO_AUTH);
+  const excluded = "(" + [...LEGACY_FUTURE_ALLOCATION_CATEGORY_IDS].join(",") + ")";
+  let query = supabase.from(domain).select("id", { count: "exact", head: true }).eq("user_id", userId);
+  if (domain === "categories") {
+    query = query.not("id", "in", excluded);
+  } else if (domain === "transactions" || domain === "budgets") {
+    // Null category IDs were not filtered by the existing JS predicate.
+    query = query.or("categoryId.is.null,categoryId.not.in." + excluded);
+  }
+  const { count, error } = await query;
+  if (error) throw new Error(error.message);
+  const currentOwner = await getAuthUserId();
+  if (scopeRevision !== getFinanceScopeRevision() || currentOwner !== userId) {
+    throw new Error("Không gian tài chính đã thay đổi. Vui lòng thử lại.");
+  }
+  if (typeof count !== "number" || !Number.isSafeInteger(count) || count < 0) {
+    throw new Error("Không thể xác minh số lượng dữ liệu tài chính.");
+  }
+  return count;
+}
+
 
 export async function getWallets(): Promise<Wallet[]> {
   if (LOCAL_UI_MODE) return getLocalUiDemoData().wallets;

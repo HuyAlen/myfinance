@@ -19,16 +19,16 @@ describe("Header contextual entity search", () => {
     expect(source).toContain('saving: "Tiết kiệm"');
   });
 
-  it("keeps wallet search fresh without making wallets a notification dependency", () => {
+  it("keeps wallet data fresh for search and recurring alert validity", () => {
     const firstStart = source.indexOf("useRealtimeTable(");
     const firstEnd = source.indexOf(");", firstStart);
     const notificationCall = source.slice(firstStart, firstEnd);
-    expect(notificationCall).not.toContain('"wallets"');
+    expect(notificationCall).toContain('"wallets"');
 
     const secondStart = source.indexOf("useRealtimeTable(", firstEnd);
     const secondEnd = source.indexOf(");", secondStart);
     const searchCall = source.slice(secondStart, secondEnd);
-    expect(searchCall).toContain('"wallets"');
+    expect(searchCall).not.toContain('"wallets"');
     expect(searchCall).toContain('"investments"');
     expect(searchCall).toContain('"forex_accounts"');
   });

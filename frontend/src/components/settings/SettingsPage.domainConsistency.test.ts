@@ -33,18 +33,20 @@ describe("SETTINGS-DOMAIN-CONSISTENCY-1 backup, stats and domain coverage", () =
     );
 
     for (const reader of [
-      "getBudgets()",
-      "getInvestments()",
-      "getSavings()",
-      "getForexAccounts()",
+      'getFinanceRowCount("budgets")',
+      'getFinanceRowCount("investments")',
+      'getFinanceRowCount("savings")',
+      'getFinanceRowCount("forex_accounts")',
     ]) {
       expect(reload).toContain(reader);
     }
 
-    expect(reload).toContain("budgets: budgets.length");
-    expect(reload).toContain("investments: investments.length");
-    expect(reload).toContain("savings: savings.length");
-    expect(reload).toContain("forex: forexAccounts.length");
+    expect(reload).toContain("budgets,");
+    expect(reload).toContain("investments,");
+    expect(reload).toContain("savings,");
+    expect(reload).toContain("forex: forexAccounts");
+    expect(reload).not.toContain("getTransactions()");
+    expect(reload).not.toContain(".length");
   });
 
   it("defines one shared stat registry covering every primary Settings finance domain", () => {

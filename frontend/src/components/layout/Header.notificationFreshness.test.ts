@@ -39,7 +39,7 @@ describe("one canonical reload path shared by initial load and realtime reconcil
     expect(source.split("setNotifList(").length - 1).toBe(3);
   });
 
-  it("does not add a second getTransactions/getWallets/getCategories/getGoals/getBudgets/getDebts/getInvestments call site", () => {
+  it("keeps exactly one reader for every notification dependency", () => {
     for (const fn of [
       "getTransactions(",
       "getWallets(",
@@ -47,7 +47,6 @@ describe("one canonical reload path shared by initial load and realtime reconcil
       "getGoals(",
       "getBudgets(",
       "getDebts(",
-      "getInvestments(",
     ]) {
       expect(source.split(fn).length - 1).toBe(1);
     }
@@ -142,7 +141,9 @@ describe("realtime event burst coalescing (debounce)", () => {
     // inside a cleanup effect's `return () => { ... }` (runs on unmount).
     expect(clearTimeoutOccurrences).toBe(2);
 
-    const returnCleanupStart = source.indexOf("return () => {");
+    const debounceStart = source.indexOf("const headerRefreshDebounceTimerRef");
+    expect(debounceStart).toBeGreaterThan(-1);
+    const returnCleanupStart = source.indexOf("return () => {", debounceStart);
     expect(returnCleanupStart).toBeGreaterThan(-1);
     const returnCleanupEnd = source.indexOf("};", returnCleanupStart);
     const cleanupSource = source.slice(returnCleanupStart, returnCleanupEnd);
@@ -184,8 +185,8 @@ describe("no Header-owned Supabase realtime channel — reuses the existing Real
     ]) {
       expect(notificationCall).toContain(`"${table}"`);
     }
+    expect(notificationCall).toContain('"wallets"');
     for (const searchOnlyTable of [
-      "wallets",
       "investments",
       "forex_accounts",
       "forex_cash_transactions",
@@ -198,11 +199,12 @@ describe("no Header-owned Supabase realtime channel — reuses the existing Real
     expect(searchStart).toBeGreaterThan(notificationEnd);
     const searchEnd = source.indexOf(");", searchStart);
     const searchCall = source.slice(searchStart, searchEnd);
-    expect(searchCall).toContain('"wallets"');
+    expect(searchCall).not.toContain('"wallets"');
     expect(searchCall).toContain('"investments"');
     expect(searchCall).toContain('"forex_accounts"');
     expect(searchCall).not.toContain('"forex_cash_transactions"');
-    expect(searchCall).toContain("requestHeaderRefresh");
+    expect(searchCall).toContain("requestSearchRefresh");
+    expect(searchCall).not.toContain("requestHeaderRefresh");
   });
 
   it("no new polling/interval timer is introduced (setInterval never appears)", () => {

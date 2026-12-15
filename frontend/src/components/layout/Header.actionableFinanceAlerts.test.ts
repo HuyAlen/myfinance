@@ -43,8 +43,6 @@ describe("ACTIONABLE-FINANCE-ALERTS-1 — Header wiring", () => {
       "getGoals(",
       "getBudgets(",
       "getDebts(",
-      "getInvestments(",
-      "getForexAccounts(",
       "getSavings(",
     ]) {
       expect(source.split(fn).length - 1).toBe(1);

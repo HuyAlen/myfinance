@@ -4,6 +4,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useRealtimeTable } from "@/src/components/realtime/RealtimeProvider";
 import { useDateFilter } from "../layout/DateFilterProvider";
+import { useAuth } from "@/src/components/auth/AuthProvider";
+import { useHousehold } from "@/src/components/household/HouseholdProvider";
+import { getFinanceScopeRevision } from "@/src/services/finance/householdService";
+import { resolveBudgetReadRange } from "@/src/lib/performance/budgetReadRange";
 import { useQuickActionCreateIntent } from "@/src/lib/navigation/quickActionIntent";
 import {
   buildTransactionsHref,
@@ -38,7 +42,7 @@ import {
   deleteBudget,
   getBudgets,
   getCategories,
-  getTransactions,
+  getTransactionsInRange,
   updateBudget,
 } from "@/src/services/finance/financeStorage";
 import {
@@ -241,6 +245,18 @@ function getStabilityScore(
 }
 // ─── Main Component ───────────────────────────────────────────────────────────
 export default function BudgetsPage() {
+  const { user } = useAuth();
+  const { financeOwnerUserId, context } = useHousehold();
+  const { selectedMonth, dateRange } = useDateFilter();
+  // A new period/owner must not render rows from the previous request.
+  // The keyed boundary also disposes stale edit and confirm dialogs.
+  return <BudgetPeriodPage key={JSON.stringify([
+    user?.id, financeOwnerUserId, context?.activeHouseholdId,
+    selectedMonth, dateRange.startDate, dateRange.endDate,
+  ])} />;
+}
+
+function BudgetPeriodPage() {
   const [budgets, setBudgets] = useState<Budget[]>([]);
   // FINANCE-DATA-1B: `budgets` starts at [] the same as a genuine
   // zero-budget account. "Chưa có ngân sách nào" is a real financial
@@ -267,8 +283,14 @@ export default function BudgetsPage() {
     filterLabel,
     dateRange,
   } = useDateFilter();
+  const { startDate: readStart, endDate: readEnd } = resolveBudgetReadRange(dateRange, activeMonth);
+  const latestReadRef = useRef(0);
+  const [hasBudgetSnapshot, setHasBudgetSnapshot] = useState(false);
   // ── PRESERVED: reloadData ─────────────────────────────────────────────────
   const reloadData = useCallback(async () => {
+    const readId = ++latestReadRef.current;
+    const scopeRevision = getFinanceScopeRevision();
+    const isCurrent = () => readId === latestReadRef.current && scopeRevision === getFinanceScopeRevision();
     // FINANCE-DATA-1: getBudgets/getCategories/getTransactions now reject
     // on a genuine query failure instead of silently resolving to [] —
     // caught here so every caller (mount or realtime) never sees an
@@ -280,27 +302,33 @@ export default function BudgetsPage() {
       const [b, c, t] = await Promise.all([
         getBudgets(),
         getCategories(),
-        getTransactions(),
+        getTransactionsInRange(readStart, readEnd),
       ]);
+      if (!isCurrent()) return;
       setBudgets(b);
       setCategories(c);
       setTransactions(t);
+      setHasBudgetSnapshot(true);
       setBudgetsLoadError(null);
     } catch (error) {
+      if (!isCurrent()) return;
       console.error("[BudgetsPage] reloadData failed:", error);
       setBudgetsLoadError(
         "Không thể tải dữ liệu ngân sách. Vui lòng tải lại trang.",
       );
     } finally {
-      setIsLoadingBudgets(false);
+      if (isCurrent()) setIsLoadingBudgets(false);
     }
-  }, []);
+  }, [readStart, readEnd]);
   useEffect(() => {
     const timer = window.setTimeout(() => {
       void reloadData();
     }, 0);
 
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(timer);
+      latestReadRef.current += 1;
+    };
   }, [reloadData]);
   // REALTIME-NAV-INTEGRITY-1: category planning-group/type changes affect
   // which budgets are considered real-expense budgets and how their cards are
@@ -349,15 +377,14 @@ export default function BudgetsPage() {
       }),
     [dateRange.endDate, dateRange.startDate, transactions],
   );
-  // ── Canonical: delegates to calculateBudgetSpending ───────────────────────
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  function getSpent(budget: Budget) {
+  // Stable callback keeps card sorting memoized across unrelated dialog renders.
+  const getSpent = useCallback((budget: Budget) => {
     return calculateBudgetSpending({
       budget,
       transactions: periodTransactions,
       categories,
     }).spent;
-  }
+  }, [periodTransactions, categories]);
   // BUDGET-PERIOD-AGGREGATION-1: monthly rows remain the storage/edit model,
   // while every selected period gets one canonical category rollup. Build the
   // rollup before Smart Budget signals so quarter/year/custom analytics can
@@ -940,8 +967,24 @@ export default function BudgetsPage() {
     "no-spend": "Chưa chi tiêu",
   };
   // ─── RENDER ───────────────────────────────────────────────────────────────
+  if (!hasBudgetSnapshot) {
+    return (
+      <section className="rounded-3xl border border-slate-200 bg-white p-6 text-center" aria-busy={isLoadingBudgets}>
+        <p className="font-bold text-slate-700">{budgetsLoadError ?? "Đang tải dữ liệu ngân sách..."}</p>
+        {budgetsLoadError && (
+          <button type="button" onClick={() => void reloadData()} className="mt-4 min-h-11 rounded-xl bg-blue-600 px-5 text-sm font-bold text-white">Thử lại</button>
+        )}
+      </section>
+    );
+  }
   return (
     <div className="space-y-3.5 overflow-x-hidden sm:space-y-6">
+      {budgetsLoadError && (
+        <div role="alert" className="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+          Không thể đồng bộ ngân sách. Đang hiển thị dữ liệu gần nhất.
+          <button type="button" className="ml-3 min-h-9 font-bold underline" onClick={() => void reloadData()}>Thử lại</button>
+        </div>
+      )}
       {/* ══════════════════════════════════════════════════════════════════
           SECTION 1 · Executive KPI Header
           ══════════════════════════════════════════════════════════════════ */}

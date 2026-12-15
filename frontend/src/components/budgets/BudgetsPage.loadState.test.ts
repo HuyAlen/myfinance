@@ -24,7 +24,7 @@ describe("BudgetsPage distinguishes load failure from legitimate empty (FINANCE-
   it("reloadData clears the error on success and sets a message on failure, without touching budget state", () => {
     const start = source.indexOf("const reloadData");
     expect(start).toBeGreaterThan(-1);
-    const end = source.indexOf("}, []);", start);
+    const end = source.indexOf("}, [readStart, readEnd]);", start);
     expect(end).toBeGreaterThan(start);
     const fnSource = source.slice(start, end);
 
@@ -54,12 +54,15 @@ describe("BudgetsPage distinguishes load failure from legitimate empty (FINANCE-
   });
   it("reloadData only depends on the three authoritative budget reads after retiring allocation-only data", () => {
     const start = source.indexOf("const reloadData");
-    const end = source.indexOf("}, []);", start);
+    const end = source.indexOf("}, [readStart, readEnd]);", start);
     const fnSource = source.slice(start, end);
 
     expect(fnSource).toContain("getBudgets()");
     expect(fnSource).toContain("getCategories()");
-    expect(fnSource).toContain("getTransactions()");
+    expect(fnSource).toContain("getTransactionsInRange(readStart, readEnd)");
+    expect(fnSource).not.toContain("getTransactions()");
+    expect(fnSource).toContain("if (!isCurrent()) return;");
+    expect(source).toContain("if (!hasBudgetSnapshot)");
     expect(fnSource).not.toContain("saving_transactions");
     expect(fnSource).not.toContain("forex_cash_transactions");
     expect(fnSource).not.toContain("savingsResult");
