@@ -178,9 +178,26 @@ describe("HOUSEHOLD-IDENTITY-1 shared finance workspace", () => {
   });
 
   it("resolves frontend finance reads/writes and realtime subscriptions through the same finance-owner scope", () => {
-    expect(financeStorage).toContain(
-      'import { getCachedFinanceOwnerUserId } from "@/src/services/finance/householdService";',
+    const scopeImport = financeStorage.match(
+      /import\s*\{([^}]+)\}\s*from\s*"@\/src\/services\/finance\/householdService";/,
     );
+    expect(scopeImport).not.toBeNull();
+    const scopeImports = (scopeImport?.[1] ?? "").split(",").map(name => name.trim());
+    expect(scopeImports).toContain("getCachedFinanceOwnerUserId");
+    expect(scopeImports).toContain("getFinanceScopeRevision");
+
+    // P2 count-only reads must preserve the same authenticated owner scope
+    // and reject counts from a workspace that changed during the request.
+    const countStart = financeStorage.indexOf("export async function getFinanceRowCount(");
+    const countEnd = financeStorage.indexOf("export async function getWallets(", countStart);
+    expect(countStart).toBeGreaterThanOrEqual(0);
+    expect(countEnd).toBeGreaterThan(countStart);
+    const countReader = financeStorage.slice(countStart, countEnd);
+    expect(countReader).toContain("const userId = await getAuthUserId()");
+    expect(countReader).toContain('if (!userId) throw new Error(ERR_NO_AUTH)');
+    expect(countReader).toContain('.eq("user_id", userId)');
+    expect(countReader).toContain("scopeRevision !== getFinanceScopeRevision()");
+    expect(countReader).toContain("currentOwner !== userId");
     expect(financeStorage).toContain(
       "const authUserId = session?.user?.id ?? null;",
     );
