@@ -18,15 +18,16 @@ import {
   buildGoalsHref,
 } from "@/src/lib/navigation/financeNavigation";
 import { formatLocalISODate } from "@/src/lib/date/calendarDate";
+import { indexRowsByRequestedMonth } from "@/src/lib/finance/monthIndex";
 import { getInvestmentCapitalMovementKind } from "@/src/lib/transactions/transactionClassification";
+
+const VND_FORMATTER = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 0 });
 
 export function formatVND(value: number) {
   const rounded = Math.round(Number.isFinite(value) ? value : 0);
   const normalized = Object.is(rounded, -0) ? 0 : rounded;
   return (
-    new Intl.NumberFormat("vi-VN", {
-      maximumFractionDigits: 0,
-    }).format(normalized) + " \u0111"
+    VND_FORMATTER.format(normalized) + " \u0111"
   );
 }
 
@@ -3242,6 +3243,30 @@ export type MonthlyCashFlowBuildOptions = {
   selectedYear?: number;
 };
 
+/** P7: pre-partition each ledger once, then delegate each bucket to the
+ * original canonical snapshot. The same month boundaries, row order,
+ * fees and capital semantics apply; empty requested months remain present.
+ */
+export function buildMonthlyFinanceFlowSnapshots(input: {
+  monthKeys: readonly string[];
+  transactions: Transaction[];
+  categories?: Category[];
+  savingMovements?: SavingAllocationMovement[];
+  forexCashTransactions?: ForexCashTransaction[];
+}): FinanceFlowSnapshot[] {
+  const { monthKeys, categories } = input;
+  const tx = indexRowsByRequestedMonth(input.transactions, monthKeys, row => row.date);
+  const saving = indexRowsByRequestedMonth(input.savingMovements ?? [], monthKeys, row => row.date);
+  const forex = indexRowsByRequestedMonth(input.forexCashTransactions ?? [], monthKeys, row => row.transactionDate);
+  return monthKeys.map(key => calculateFinanceFlowSnapshot({
+    transactions: tx.get(key) ?? [],
+    categories,
+    savingMovements: saving.get(key) ?? [],
+    forexCashTransactions: forex.get(key) ?? [],
+    dateRange: { startDate: key + "-01", endDate: key + "-31" },
+  }));
+}
+
 export function buildMonthlyCashFlowData(
   input: MonthlyCashFlowBuildOptions,
 ): MonthlyCashFlow[];
@@ -3283,17 +3308,11 @@ export function buildMonthlyCashFlowData(
     ? getYearMonthKeys(Number(targetYear))
     : getLastMonthKeys(months);
 
-  return monthKeys.map((key) => {
-    const flow = calculateFinanceFlowSnapshot({
-      transactions,
-      categories,
-      savingMovements,
-      forexCashTransactions,
-      dateRange: {
-        startDate: key + "-01",
-        endDate: key + "-31",
-      },
-    });
+  const monthlyFlows = buildMonthlyFinanceFlowSnapshots({
+    monthKeys, transactions, categories, savingMovements, forexCashTransactions,
+  });
+  return monthKeys.map((key, index) => {
+    const flow = monthlyFlows[index];
 
     return {
       month: key,

@@ -66,7 +66,15 @@ describe("FINANCE-FLOW-SSOT-1 cross-page adoption", () => {
 
   it("Reports consumes saving_transactions + Forex ledger through the same flow snapshot and removes created-at allocation fallback", () => {
     const reports = read("../../components/reports/ReportsPage.tsx");
-    expect(reports).toContain('from("saving_transactions")');
+    const reader = read("./scopedSavingsReads.ts");
+    const movementsRead = reader.slice(reader.indexOf("export async function readScopedSavingsMovements"));
+    expect(reports).toContain("readScopedSavingsMovements(scope)");
+    expect(reports).toContain("mapSavingAllocationMovement");
+    expect(movementsRead).toContain('from("saving_transactions")');
+    expect(movementsRead).toContain("readCompleteRows(");
+    expect(movementsRead).toContain('.eq("user_id", scope.ownerId)');
+    expect(movementsRead).toContain('count: "exact"');
+    expect(movementsRead).toContain("wallet_id,transaction_date");
     expect(reports).toContain("calculateFinanceFlowSnapshot({");
     expect(reports).toContain("savingMovements");
     expect(reports).toContain("forexCashTransactions");

@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { supabase } from "@/src/lib/supabase";
+import { buildMonthlyReportRows } from "./reportMonthlyModel";
+import { captureFinanceReadScope, isFinanceReadScopeCurrent, readScopedSavingsAccounts, readScopedSavingsMovements } from "@/src/services/finance/scopedSavingsReads";
+import { useHousehold } from "@/src/components/household/HouseholdProvider";
 import { useDateFilter } from "@/src/components/layout/DateFilterProvider";
 import { useRealtimeTable } from "@/src/components/realtime/RealtimeProvider";
 import {
@@ -323,13 +325,6 @@ function escapeCsvCell(value: string | number) {
   return '"' + String(value).replace(/"/g, '""') + '"';
 }
 
-function getCategoryOfTransaction(
-  transaction: Transaction,
-  categories: Category[],
-): Category | undefined {
-  return categories.find((category) => category.id === transaction.categoryId);
-}
-
 // FINANCE-FLOW-SSOT-1: flow classification lives in financeCalculations.ts.
 // Reports may aggregate the canonical real-expense collection for charts, but
 // it must not reconstruct saving/investment allocation semantics locally.
@@ -346,8 +341,13 @@ function getRealSpendingByCategory(
   const total = sumTransactions(realExpenses) + forexFees;
   const map = new Map<string, number>();
 
+  const categoryById = new Map<string, Category>();
+  // Preserve Array.find's first-match behavior even for malformed duplicate IDs.
+  for (const category of categories) {
+    if (!categoryById.has(category.id)) categoryById.set(category.id, category);
+  }
   for (const transaction of realExpenses) {
-    const category = getCategoryOfTransaction(transaction, categories);
+    const category = categoryById.get(transaction.categoryId);
     const name = category?.name ?? "Khác";
     map.set(name, (map.get(name) ?? 0) + transaction.amount);
   }
@@ -365,67 +365,13 @@ function getRealSpendingByCategory(
     .sort((a, b) => b.value - a.value);
 }
 
-function buildMonthlyReportRow(
-  monthKey: string,
-  transactions: Transaction[],
-  categories: Category[],
-  savingMovements: SavingAllocationMovement[],
-  forexCashTransactions: ForexCashTransaction[],
-) {
-  const rowYear = monthKey.slice(0, 4);
-  const rowMonth = monthKey.slice(5, 7);
-  const monthStart = monthKey + "-01";
-  const monthEnd = monthKey + "-31";
-  const flow = calculateFinanceFlowSnapshot({
-    transactions,
-    categories,
-    savingMovements,
-    forexCashTransactions,
-    dateRange: { startDate: monthStart, endDate: monthEnd },
-  });
-
-  return {
-    key: monthKey,
-    month: "T" + Number(rowMonth),
-    periodLabel: "T" + Number(rowMonth) + "/" + rowYear,
-    // Existing financial semantics, retained for Income/Expense reports.
-    thu: flow.income / 1e6,
-    chi: flow.realExpense / 1e6,
-    tietKiem: flow.savingAllocation / 1e6,
-    dauTu: flow.investmentAllocation / 1e6,
-    tichLuy: flow.futureAllocation / 1e6,
-    dongTienRong: flow.netCashFlow / 1e6,
-    income: flow.income,
-    expense: flow.realExpense,
-    savingAllocation: flow.savingAllocation,
-    investmentAllocation: flow.investmentAllocation,
-    futureAllocation: flow.futureAllocation,
-    cashFlow: flow.netCashFlow,
-    // DASHBOARD-CASHFLOW-SEMANTICS-2 primary operating semantics.
-    operatingCashIn: flow.operatingCashIn / 1e6,
-    operatingCashOut: flow.operatingCashOut / 1e6,
-    operatingNetCashFlow: flow.operatingNetCashFlow / 1e6,
-    operatingCashInRaw: flow.operatingCashIn,
-    operatingCashOutRaw: flow.operatingCashOut,
-    operatingNetCashFlowRaw: flow.operatingNetCashFlow,
-    capitalMovementIn: flow.capitalMovementIn / 1e6,
-    capitalMovementOut: flow.capitalMovementOut / 1e6,
-    netCapitalMovement: flow.netCapitalMovement / 1e6,
-    capitalMovementInRaw: flow.capitalMovementIn,
-    capitalMovementOutRaw: flow.capitalMovementOut,
-    netCapitalMovementRaw: flow.netCapitalMovement,
-    // CASH-MOVEMENT-SSOT-1 liquidity semantics retained for reconciliation.
-    cashIn: flow.cashIn / 1e6,
-    cashOut: flow.cashOut / 1e6,
-    netCashMovement: flow.netCashMovement / 1e6,
-    cashInRaw: flow.cashIn,
-    cashOutRaw: flow.cashOut,
-    netCashMovementRaw: flow.netCashMovement,
-  };
-}
-
 // ─── Main component ───────────────────────────────────────────────────────────
 export default function ReportsPage() {
+  const { financeOwnerUserId, activeWorkspace } = useHousehold();
+  return <ReportsWorkspace key={JSON.stringify([financeOwnerUserId, activeWorkspace?.householdId])} />;
+}
+
+function ReportsWorkspace() {
   // FINANCE-DATA-1B: every KPI/chart on this page (net worth, income,
   // expense, allocation pies, ...) is derived from the ten arrays below,
   // all starting at []/0-equivalent — indistinguishable from "genuinely
@@ -520,6 +466,7 @@ export default function ReportsPage() {
       // becomes an unhandled rejection. Leaves the report page at its default
       // (empty) state rather than crashing; a page refresh retries.
       try {
+        const scope = await captureFinanceReadScope();
         const [
           w,
           inv,
@@ -542,17 +489,8 @@ export default function ReportsPage() {
           getBudgets(),
           getForexAccounts(),
           getForexCashTransactions(),
-          supabase
-            ? supabase
-                .from("savings")
-                .select("*")
-                .order("created_at", { ascending: false })
-            : Promise.resolve({ data: [], error: null }),
-          supabase
-            ? supabase
-                .from("saving_transactions")
-                .select("type, amount, wallet_id, transaction_date, created_at")
-            : Promise.resolve({ data: [], error: null }),
+          readScopedSavingsAccounts(scope),
+          readScopedSavingsMovements(scope),
         ]);
 
         // FINANCE-DATA-1C: this raw "savings" read is a mandatory
@@ -567,6 +505,8 @@ export default function ReportsPage() {
         if (savingMovementResult.error) {
           throw savingMovementResult.error;
         }
+
+        if (!isFinanceReadScopeCurrent(scope)) throw new Error("Không gian tài chính đã thay đổi.");
 
         setWallets(w);
         setInvestments(inv);
@@ -767,14 +707,12 @@ export default function ReportsPage() {
   // ── Monthly breakdown ────────────────────────────────────────────────────
   const monthly = useMemo(
     () =>
-      Array.from({ length: 12 }, (_, index) =>
-        buildMonthlyReportRow(
-          year + "-" + String(index + 1).padStart(2, "0"),
-          transactions,
-          categories,
-          savingMovements,
-          forexCashTransactions,
-        ),
+      buildMonthlyReportRows(
+        Array.from({ length: 12 }, (_, index) => year + "-" + String(index + 1).padStart(2, "0")),
+        transactions,
+        categories,
+        savingMovements,
+        forexCashTransactions,
       ),
     [
       transactions,
@@ -820,14 +758,12 @@ export default function ReportsPage() {
 
   const periodMonthly = useMemo(
     () =>
-      periodMonthKeys.map((monthKey) =>
-        buildMonthlyReportRow(
-          monthKey,
-          filtered,
-          categories,
-          periodSavingMovements,
-          periodForexCashTransactions,
-        ),
+      buildMonthlyReportRows(
+        periodMonthKeys,
+        filtered,
+        categories,
+        periodSavingMovements,
+        periodForexCashTransactions,
       ),
     [
       periodMonthKeys,

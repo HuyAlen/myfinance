@@ -9,7 +9,12 @@ const source = readFileSync(
 
 describe("SAVINGS-ACTIVITY-WALLET-CONTEXT-P1", () => {
   it("loads the wallet id actually recorded with each savings movement", () => {
-    expect(source).toContain('"id,saving_id,user_id,type,amount,wallet_id,transaction_date,note,created_at"');
+    const reader = readFileSync(path.resolve(__dirname, "../../services/finance/scopedSavingsReads.ts"), "utf8");
+    expect(source).toContain("readScopedSavingsMovements(scope)");
+    expect(source).toContain("map(mapTransactionRowToTransaction)");
+    expect(reader).toContain('from("saving_transactions")');
+    expect(reader).toContain('"id,saving_id,user_id,type,amount,wallet_id,transaction_date,note,created_at"');
+    expect(reader).toContain('.eq("user_id", scope.ownerId)');
     expect(source).toContain("walletId: row.wallet_id ?? undefined,");
     expect(source).toContain("walletId: activeWallet.id,");
   });

@@ -44,7 +44,7 @@ import {
   isSessionStillCurrent,
   isSubmittingThisSession,
 } from "@/src/lib/transactions/mutationSession";
-import { matchesSearchQuery } from "@/src/lib/transactions/transactionSearch";
+import { compileSearchMatcher } from "@/src/lib/transactions/transactionSearch";
 import {
   createDefaultTransactionCapturePreferences,
   getRecentTransactionCaptureCategoryIds,
@@ -950,6 +950,7 @@ export default function TransactionsPage() {
       : null;
 
   const filtered = useMemo(() => {
+    const matchesKeyword = compileSearchMatcher(keyword);
     return transactions.filter((t) => {
       // Managed transfers remain in the canonical database for reconciliation;
       // their history is not an editable ordinary transaction feed entry.
@@ -969,33 +970,8 @@ export default function TransactionsPage() {
       ) {
         return false;
       }
-      const cat = categoryById.get(t.categoryId);
-      const wal = walletById.get(t.walletId);
-      const dstWal = t.transferToWalletId
-        ? walletById.get(t.transferToWalletId)
-        : undefined;
       const displayType = getTransactionDisplayType(t);
-      const typeLabel =
-        displayType === "income"
-          ? "thu nhập income thu"
-          : displayType === "expense"
-            ? "chi tiêu expense chi"
-            : "chuyển khoản chuyển tiền nội bộ transfer";
-      const searchText = [
-        t.note,
-        cat?.name,
-        wal?.name,
-        dstWal?.name,
-        t.date,
-        typeLabel,
-        String(t.amount),
-        formatVND(t.amount),
-      ].join(" ");
       if (typeFilter !== "all" && displayType !== typeFilter) return false;
-      // TXN-UX-1: diacritic-insensitive on both sides — a plain-ASCII
-      // query like "rut tien" must match "Rút tiền mặt tại ATM" without
-      // the stored/displayed text itself ever changing.
-      if (!matchesSearchQuery(searchText, keyword)) return false;
       if (dateFrom && transactionDay < dateFrom) return false;
       if (dateTo && transactionDay > dateTo) return false;
       if (
@@ -1008,7 +984,23 @@ export default function TransactionsPage() {
       if (categoryFilter && t.categoryId !== categoryFilter) return false;
       if (amountMin && t.amount < Number(amountMin)) return false;
       if (amountMax && t.amount > Number(amountMax)) return false;
-      return true;
+      // Cheap scope/filter checks first. Normalize the query once, and never
+      // build/format search text when the query is empty.
+      return matchesKeyword(() => {
+        const cat = categoryById.get(t.categoryId);
+        const wal = walletById.get(t.walletId);
+        const dstWal = t.transferToWalletId ? walletById.get(t.transferToWalletId) : undefined;
+        const typeLabel =
+          displayType === "income"
+            ? "thu nhập income thu"
+            : displayType === "expense"
+              ? "chi tiêu expense chi"
+              : "chuyển khoản chuyển tiền nội bộ transfer";
+        return [
+          t.note, cat?.name, wal?.name, dstWal?.name, t.date, typeLabel,
+          String(t.amount), formatVND(t.amount),
+        ].join(" ");
+      });
     });
   }, [
     transactions,

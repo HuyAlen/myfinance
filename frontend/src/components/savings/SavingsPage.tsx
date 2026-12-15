@@ -51,7 +51,9 @@ import {
 import { supabase } from "@/src/lib/supabase";
 import SavingsInternalTransferModal from "@/src/components/savings/SavingsInternalTransferModal";
 import SavingsReconciliationCenter, { SavingsReconciliationProvider, SavingReconciliationBadge, SavingReconciliationButton } from "@/src/components/savings/SavingsReconciliationCenter";
-import { loadCompleteSavingsLedger, paginateSavingsActivity } from "@/src/lib/savings/savingsActivityHistory";
+import { paginateSavingsActivity } from "@/src/lib/savings/savingsActivityHistory";
+import { captureFinanceReadScope, isFinanceReadScopeCurrent, readScopedSavingsAccounts, readScopedSavingsMovements } from "@/src/services/finance/scopedSavingsReads";
+import { useHousehold } from "@/src/components/household/HouseholdProvider";
 
 type SavingWithWallet = SavingAccount & {
   walletId?: string;
@@ -507,7 +509,12 @@ const getProgressLabel = (saving: SavingWithWallet) => {
   return `Còn ${days} ngày`;
 };
 
-export default function SavingsPage({
+export default function SavingsPage(props: SavingsPageProps) {
+  const { financeOwnerUserId, activeWorkspace } = useHousehold();
+  return <SavingsWorkspace key={JSON.stringify([financeOwnerUserId, activeWorkspace?.householdId])} {...props} />;
+}
+
+function SavingsWorkspace({
   savings = EMPTY_SAVINGS,
 }: SavingsPageProps) {
   const dateDisplayFormat = useAccountDateFormat();
@@ -993,67 +1000,41 @@ export default function SavingsPage({
     return () => window.clearTimeout(initialWalletLoadTimer);
   }, [loadWalletsForSavingsEngine]);
 
+  const savingsReadGeneration = useRef(0);
   const loadSavingsSnapshot = useCallback(
     async function loadSavingsSnapshot() {
       if (!supabase) return;
+      const generation = ++savingsReadGeneration.current;
       setIsHydrating(true);
+      const isLatest = () => savingsPageMountedRef.current && generation === savingsReadGeneration.current;
+      try {
+        const scope = await captureFinanceReadScope();
+        const [
+          { data: savingRows, error: savingsError },
+          { data: transactionRows, error: transactionsError },
+        ] = await Promise.all([
+          readScopedSavingsAccounts(scope),
+          readScopedSavingsMovements(scope),
+        ]);
 
-      const [
-        { data: savingRows, error: savingsError },
-        { data: transactionRows, error: transactionsError },
-      ] = await Promise.all([
-        supabase
-          .from("savings")
-          .select(
-            "id,user_id,name,type,balance,wallet_id,interest_rate,maturity_date,notes,created_at,updated_at",
-          )
-          .order("created_at", { ascending: false }),
-        loadCompleteSavingsLedger<SavingTransactionRow>(async (from, to) => {
-          const { data, error } = await supabase
-            .from("saving_transactions")
-            .select(
-              "id,saving_id,user_id,type,amount,wallet_id,transaction_date,note,created_at",
-            )
-            .order("transaction_date", { ascending: false })
-            .order("created_at", { ascending: false })
-            .order("id", { ascending: false })
-            .range(from, to);
-          return { data: data as SavingTransactionRow[] | null, error };
-        }).then(
-          (data) => ({ data, error: null }),
-          (error: unknown) => ({
-            data: null,
-            error: {
-              message: error instanceof Error ? error.message : "Không thể tải toàn bộ lịch sử tiết kiệm.",
-            },
-          }),
-        ),
-      ]);
+        if (!isLatest()) return;
+        if (!isFinanceReadScopeCurrent(scope)) throw new Error("Không gian tài chính đã thay đổi.");
+        if (savingsError || transactionsError) {
+          throw new Error(savingsError?.message || transactionsError?.message || "Không thể tải dữ liệu tiết kiệm từ Supabase.");
+        }
 
-      if (!savingsPageMountedRef.current) return;
-
-      if (savingsError || transactionsError) {
-        showToast({
+        const nextSavings = ((savingRows ?? []) as SavingRow[]).map(mapSavingRowToSaving);
+        const nextTransactions = ((transactionRows ?? []) as SavingTransactionRow[]).map(mapTransactionRowToTransaction);
+        setLocalSavings(nextSavings);
+        setTransactionsBySavingId(groupTransactionsBySavingId(nextTransactions));
+      } catch (error) {
+        if (isLatest()) showToast({
           type: "error",
-          message:
-            savingsError?.message ||
-            transactionsError?.message ||
-            "Không thể tải dữ liệu tiết kiệm từ Supabase.",
+          message: error instanceof Error ? error.message : "Không thể tải dữ liệu tiết kiệm.",
         });
-        setIsHydrating(false);
-        return;
+      } finally {
+        if (isLatest()) setIsHydrating(false);
       }
-
-      const nextSavings = (savingRows ?? []).map((row: SavingRow) =>
-        mapSavingRowToSaving(row),
-      );
-      const nextTransactions = (transactionRows ?? []).map(
-        (row: SavingTransactionRow) => mapTransactionRowToTransaction(row),
-      );
-
-      setLocalSavings(nextSavings);
-      setTransactionsBySavingId(groupTransactionsBySavingId(nextTransactions));
-      setIsHydrating(false);
     },
     [showToast],
   );
