@@ -45,7 +45,12 @@ try {
     const res=await request(path);
     assert.equal(res.status,200,path+" HTTP status");
     assert.match(res.headers.get("content-type")??"",/text\/html/i,path+" HTML");
-    assert.match(await res.text(),/<title>MyFinance/i,path+" application document");
+    // The Help route deliberately overrides root metadata. Check the exact
+    // expected title, not a prefix, and avoid dumping the full HTML on failure.
+    const expectedTitle=path==="/help"?"Hướng Dẫn | MyFinance":"MyFinance";
+    const html=await res.text();
+    const title=html.match(/<title>([^<]*)<\/title>/i)?.[1];
+    assert.equal(title,expectedTitle,path+" application document title");
     console.log("PASS HTML",path);
   }
   const retired=await request("/financial-world");
