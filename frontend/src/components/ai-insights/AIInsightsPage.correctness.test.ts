@@ -48,11 +48,14 @@ describe("AIInsightsPage recoverable analytics readiness and trustworthy semanti
     expect(source).not.toContain("toISOString().slice(0, 10)");
   });
 
-  it("commits all eleven required reads only after Promise.all succeeds", () => {
+  it("commits all required reads, including legacy schedule metadata, only after Promise.all and scope validation succeed", () => {
     const start = source.indexOf("const reloadData = useCallback");
     const catchIdx = source.indexOf("} catch (error) {", start);
     const success = source.slice(start, catchIdx);
     expect(success).toContain("await Promise.all([");
+    expect(success).toContain("if (!isCurrent()) return false;");
+    expect(success).toContain("setForecastTransactions(nextForecastTransactions)");
+    expect(success).toContain("setLegacyScheduleTransactions(nextLegacyScheduleTransactions)");
     for (const setter of ["setWallets(nextWallets)", "setCategories(nextCategories)", "setTransactions(nextTransactions)", "setGoalFundingTransactions(nextGoalFundingTransactions)", "setDebts(nextDebts)", "setGoals(nextGoals)", "setInvestments(nextInvestments)", "setBudgets(nextBudgets)", "setSavings(nextSavings)", "setForexAccounts(nextForexAccounts)", "setForexCashTransactions(nextForexCashTransactions)"]) {
       expect(success).toContain(setter);
     }
@@ -60,7 +63,9 @@ describe("AIInsightsPage recoverable analytics readiness and trustworthy semanti
 
   it("tracks transaction-month coverage before presenting forecast confidence", () => {
     expect(source).toContain("transactionCoverage");
-    expect(source).toContain("hasForecastHistory: months.size >= 6");
+    expect(source).toContain("decisionPlan?.coverage");
+    expect(source).toContain("transactionCoverage.hasForecastHistory && <>");
+    expect(source).toContain("!transactionCoverage.recentThreeReady");
     expect(source).toContain("Mới có ${transactionCoverage.monthCount}/6 tháng dữ liệu");
     expect(source).toContain("Chưa đủ 6 tháng dữ liệu giao dịch");
   });

@@ -109,6 +109,9 @@ export type AdvisorResult = AdvisorMetrics & {
 
 /** All raw data needed to run the advisor. */
 export type AdvisorInput = {
+  /** Explicit calendar snapshot date/range for the Insights view. */
+  asOf?: string;
+  analysisDateRange?: { startDate: string; endDate: string };
   wallets: Wallet[];
   categories: Category[];
   transactions: Transaction[];
@@ -153,6 +156,7 @@ function computeMetrics(input: AdvisorInput): AdvisorMetrics {
     transactions,
     categories,
     forexCashTransactions,
+    dateRange: input.analysisDateRange,
   });
   const income = financeFlow.income;
   const expense = financeFlow.realExpense;
@@ -405,6 +409,8 @@ export function runAdvisor(input: AdvisorInput): AdvisorResult {
     categories,
     savings,
     balanceSheet.forex,
+    input.asOf,
+    forexCashTransactions,
   );
 
   return {
@@ -448,7 +454,7 @@ export function runAdvisor(input: AdvisorInput): AdvisorResult {
     smartBudget,
     financialForecast,
     anomalies: detectSpendingAnomalies(transactions, categories),
-    forecast: computeMonthlyForecast(transactions, 6, categories),
+    forecast: computeMonthlyForecast(transactions, 6, categories, input.asOf, forexCashTransactions),
     goalPredictions: predictGoalAchievement(
       goals,
       transactions,

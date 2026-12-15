@@ -1175,6 +1175,36 @@ export async function getTransactions(): Promise<Transaction[]> {
     .map(fromTransactionRow);
 }
 
+/** Bounded metadata query for the forecast: legacy schedules may have been
+ * created before the ordinary analytics window. Include paused/mirror rows
+ * for the canonical recurring reconciliation, without reading the full ledger. */
+export async function getRecurringScheduleTransactions(): Promise<Transaction[]> {
+  if (LOCAL_UI_MODE) {
+    return getLocalUiDemoData().transactions.filter(t =>
+      (t.type === "income" || t.type === "expense") &&
+      Boolean(t.isRecurring || t.recurrence || t.nextRunDate));
+  }
+  const revision = getFinanceScopeRevision();
+  const userId = await getAuthUserId();
+  if (!userId) throw new Error(ERR_NO_AUTH);
+  const { data, error } = await readCompleteRows(supabase
+    .from("transactions")
+    .select("*", { count: "exact" })
+    .eq("user_id", userId)
+    .in("type", ["income", "expense"])
+    .or("isRecurring.eq.true,recurrence.not.is.null,nextRunDate.not.is.null")
+    .order("date", { ascending: false })
+    .order("id", { ascending: true }));
+  if (error) throw new Error(error.message);
+  const currentOwner = await getAuthUserId();
+  if (revision !== getFinanceScopeRevision() || currentOwner !== userId) {
+    throw new Error("Không gian tài chính đã thay đổi. Vui lòng thử lại.");
+  }
+  return ((data ?? []) as TransactionDbRow[])
+    .filter(row => !isLegacyFutureAllocationCategoryId(row.categoryId))
+    .map(fromTransactionRow);
+}
+
 /**
  * Same as getTransactions(), scoped to an inclusive date range. Callers that
  * only need a bounded window (e.g. the Dashboard, which only ever derives

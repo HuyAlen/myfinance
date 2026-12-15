@@ -2,6 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRealtimeTable } from "@/src/components/realtime/RealtimeProvider";
+import { useAuth } from "@/src/components/auth/AuthProvider";
+import { useHousehold } from "@/src/components/household/HouseholdProvider";
+import { getFinanceScopeRevision } from "@/src/services/finance/householdService";
+import { buildFinanceDecisionPlan, getForecastWindowEnd } from "@/src/services/finance/analytics/decisionIntelligence";
+import FinanceDecisionPanel from "./FinanceDecisionPanel";
 
 import {
   Activity,
@@ -44,6 +49,7 @@ import {
   getForexCashTransactions,
   getSavings,
   getTransactionsInRange,
+  getRecurringScheduleTransactions,
   getWallets,
 } from "@/src/services/finance/financeStorage";
 
@@ -111,6 +117,15 @@ const INSIGHT_ICON_MAP: Record<InsightIconType, React.ReactNode> = {
 };
 
 export default function AIInsightsPage() {
+  const { user } = useAuth();
+  const { loading, financeOwnerUserId, context } = useHousehold();
+  if (loading || !user || !financeOwnerUserId) {
+    return <div className="rounded-3xl border border-slate-200 bg-white p-6 text-sm font-semibold text-slate-600" role="status">Đang xác minh không gian tài chính...</div>;
+  }
+  return <AIInsightsWorkspace key={JSON.stringify([user.id,financeOwnerUserId,context?.activeHouseholdId])} />;
+}
+
+function AIInsightsWorkspace() {
   // FINANCE-DATA-1B: every insight/score/section below is derived from
   // the eleven arrays loaded here, all starting at [] — indistinguishable
   // from "genuinely no data" if the very first load actually FAILED.
@@ -138,17 +153,26 @@ export default function AIInsightsPage() {
     ForexCashTransaction[]
   >([]);
 
+  const [snapshotPeriod, setSnapshotPeriod] = useState<{startDate:string;endDate:string}|null>(null);
+  const [forecastTransactions, setForecastTransactions] = useState<Transaction[]>([]);
+  const [legacyScheduleTransactions, setLegacyScheduleTransactions] = useState<Transaction[]>([]);
+  const mountedRef = useRef(false);
+  useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
   const hasLoadedInsightsDataRef = useRef(false);
   const isReloadingRef = useRef(false);
   const hasPendingReloadRef = useRef(false);
 
   const reloadData = useCallback(async (): Promise<boolean> => {
     const { startDate, endDate } = getAnalyticsTransactionRange();
+    const revision = getFinanceScopeRevision();
+    const isCurrent = () => mountedRef.current && revision === getFinanceScopeRevision();
+    const forecastEndDate = getForecastWindowEnd(endDate);
     try {
       const [
         nextWallets,
         nextCategories,
-        nextTransactions,
+        nextForecastTransactions,
+        nextLegacyScheduleTransactions,
         nextGoalFundingTransactions,
         nextDebts,
         nextGoals,
@@ -161,9 +185,10 @@ export default function AIInsightsPage() {
         withInsightsLoadTimeout(getWallets(), "wallets"),
         withInsightsLoadTimeout(getCategories(), "categories"),
         withInsightsLoadTimeout(
-          getTransactionsInRange(startDate, endDate),
+          getTransactionsInRange(startDate, forecastEndDate),
           "transactions",
         ),
+        withInsightsLoadTimeout(getRecurringScheduleTransactions(), "recurring-schedules"),
         withInsightsLoadTimeout(
           getGoalFundingTransactions(),
           "goal-funding-transactions",
@@ -180,7 +205,14 @@ export default function AIInsightsPage() {
         ),
       ]);
 
-      // Commit the eleven-read snapshot only after every required dependency succeeds.
+      if (!isCurrent()) return false;
+      // The extended reconciliation window includes already posted future
+      // dates; do not feed them into realized history or historical models.
+      const nextTransactions = nextForecastTransactions.filter(row => row.date.slice(0,10) <= endDate);
+      setSnapshotPeriod({startDate,endDate});
+      setForecastTransactions(nextForecastTransactions);
+      setLegacyScheduleTransactions(nextLegacyScheduleTransactions);
+      // Publish the complete same-scope snapshot only after all reads succeed.
       setWallets(nextWallets);
       setCategories(nextCategories);
       setTransactions(nextTransactions);
@@ -197,6 +229,7 @@ export default function AIInsightsPage() {
       hasLoadedInsightsDataRef.current = true;
       return true;
     } catch (error) {
+      if (!isCurrent()) return false;
       console.error("[AIInsightsPage] reloadData failed:", error);
       setInsightsLoadError(
         "Không thể đồng bộ dữ liệu phân tích. Vui lòng thử lại.",
@@ -205,7 +238,7 @@ export default function AIInsightsPage() {
       if (hasLoadedInsightsDataRef.current) setIsInsightsDataReady(true);
       return false;
     } finally {
-      setIsLoadingInsights(false);
+      if (isCurrent()) setIsLoadingInsights(false);
     }
   }, []);
 
@@ -286,6 +319,8 @@ export default function AIInsightsPage() {
   const advisor = useMemo(
     () =>
       runAdvisor({
+        asOf: snapshotPeriod?.endDate,
+        analysisDateRange: snapshotPeriod ?? undefined,
         wallets,
         categories,
         transactions,
@@ -299,6 +334,7 @@ export default function AIInsightsPage() {
         forexCashTransactions,
       }),
     [
+      snapshotPeriod,
       wallets,
       categories,
       transactions,
@@ -328,20 +364,14 @@ export default function AIInsightsPage() {
     goalPredictions,
   } = advisor;
 
-  const transactionCoverage = useMemo(() => {
-    const months = new Set(
-      transactions
-        .map((transaction) => transaction.date?.slice(0, 7))
-        .filter((month): month is string => Boolean(month)),
-    );
-    return {
-      monthCount: months.size,
-      hasForecastHistory: months.size >= 6,
-    };
-  }, [transactions]);
+  const decisionPlan = useMemo(() => snapshotPeriod && isInsightsDataReady ? buildFinanceDecisionPlan({
+    asOf:snapshotPeriod.endDate, wallets,categories,transactions,goalFundingTransactions,debts,goals,investments,budgets,savings,
+    forexAccounts,forexCashTransactions,forecastTransactions,legacyScheduleTransactions,
+  }) : null,[snapshotPeriod,isInsightsDataReady,wallets,categories,transactions,goalFundingTransactions,debts,goals,investments,budgets,savings,forexAccounts,forexCashTransactions,forecastTransactions,legacyScheduleTransactions]);
+  const transactionCoverage = decisionPlan?.coverage ?? {monthCount:0,hasForecastHistory:false,recentThreeReady:false};
 
   // Map engine InsightData (no React nodes) → UI Insight (with icon)
-  const insights: Insight[] = advisor.insights.map((d) => ({
+  const insights: Insight[] = advisor.insights.filter(d => transactionCoverage.hasForecastHistory || !d.key.startsWith("forecast-")).map((d) => ({
     ...d,
     icon: INSIGHT_ICON_MAP[d.iconType],
   }));
@@ -395,6 +425,10 @@ export default function AIInsightsPage() {
           </button>
         </div>
       )}
+      {decisionPlan && <FinanceDecisionPanel plan={decisionPlan} stale={Boolean(insightsLoadError)} />}
+      {!transactionCoverage.recentThreeReady ? (
+        <section className="rounded-3xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-800">Chưa đủ ba tháng liên tiếp đã kết thúc có giao dịch thu/chi để hiển thị điểm sức khỏe và các mô hình lịch sử. Các khoản đã ghi nhận và lịch định kỳ vẫn có thể xem ở trên.</section>
+      ) : <>
       <section className="rounded-[1.75rem] border border-blue-100 bg-linear-to-br from-blue-50 via-white to-cyan-50 p-4 shadow-sm sm:rounded-4xl sm:p-6">
         <div className="flex items-start justify-between gap-3 sm:gap-5 xl:items-end">
           <div>
@@ -405,7 +439,7 @@ export default function AIInsightsPage() {
               Phân tích tài chính cá nhân
             </h1>
             <p className="mt-1 max-w-xl text-xs leading-5 text-slate-500 sm:mt-2 sm:text-sm">
-              Dựa trên giao dịch, ví tiền, mục tiêu và khoản nợ thực tế.
+              Phân tích lịch sử theo quy tắc, dựa trên giao dịch, ví tiền, mục tiêu và khoản nợ đã ghi nhận. Điểm số chỉ mang tính tham khảo; một số mô hình dùng cả tháng đang diễn ra.
             </p>
           </div>
 
@@ -423,17 +457,17 @@ export default function AIInsightsPage() {
 
       <section data-mobile-kpi-rail className="-mx-1 flex snap-x snap-mandatory gap-3 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:mx-0 md:grid md:grid-cols-4 md:overflow-visible md:px-0 md:pb-0">
         <MetricCard
-          title="Thu nhập"
+          title="Thu nhập lịch sử"
           value={formatVND(analysis.income)}
           tone="good"
         />
         <MetricCard
-          title="Chi tiêu"
+          title="Chi tiêu lịch sử"
           value={formatVND(analysis.expense)}
           tone="danger"
         />
         <MetricCard
-          title="Tiết kiệm"
+          title="Thu trừ chi lịch sử"
           value={formatVND(analysis.saving)}
           tone={analysis.saving >= 0 ? "good" : "danger"}
         />
@@ -798,7 +832,7 @@ export default function AIInsightsPage() {
       </section>
 
       {/* ── Spending Anomalies ────────────────────────────────────────────── */}
-      {anomalies.length > 0 && (
+      {transactionCoverage.hasForecastHistory && anomalies.length > 0 && (
         <section className="rounded-[1.75rem] border border-slate-200 bg-white p-4 shadow-sm sm:rounded-4xl sm:p-6">
           <div className="flex items-center gap-3">
             <div className="flex size-12 items-center justify-center rounded-2xl bg-linear-to-br from-orange-400 to-rose-500 text-white shadow-lg shadow-orange-100">
@@ -882,7 +916,7 @@ export default function AIInsightsPage() {
             </h2>
             <p className="text-sm text-slate-500">
               {transactionCoverage.hasForecastHistory
-                ? "Mô hình xu hướng sử dụng tối đa 6 tháng dữ liệu gần nhất."
+                ? "Ước lượng theo sáu tháng đã kết thúc; ngoại suy đến tháng tới, không phải lịch thu/chi chắc chắn. Số dư giả định cộng dòng tiền của một tháng dự báo vào số dư hiện tại, không tính các biến động còn lại của tháng này."
                 : `Mới có ${transactionCoverage.monthCount}/6 tháng dữ liệu; dự báo chỉ mang tính tham khảo.`}
             </p>
           </div>
@@ -890,10 +924,11 @@ export default function AIInsightsPage() {
 
         {!transactionCoverage.hasForecastHistory && (
           <div className="mt-5 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-            Chưa đủ 6 tháng dữ liệu giao dịch để xem dự báo như một xu hướng ổn định.
+            Chưa đủ 6 tháng dữ liệu giao dịch đã kết thúc; ẩn số dự báo và điểm tin cậy để tránh hiểu nhầm.
           </div>
         )}
 
+        {transactionCoverage.hasForecastHistory && <>
         <div className="mt-6 grid gap-4 sm:grid-cols-3">
           <ForecastCard
             label="Thu nhập dự kiến"
@@ -911,10 +946,9 @@ export default function AIInsightsPage() {
             label="Tiết kiệm dự kiến"
             value={formatVND(forecast.projectedSaving)}
             confidence={
-              forecast.incomeConfidence === "high" &&
-              forecast.expenseConfidence === "high"
-                ? "high"
-                : "medium"
+              forecast.incomeConfidence === "low" || forecast.expenseConfidence === "low"
+                ? "low" : forecast.incomeConfidence === "high" && forecast.expenseConfidence === "high"
+                ? "high" : "medium"
             }
             positive={forecast.projectedSaving >= 0}
           />
@@ -984,8 +1018,8 @@ export default function AIInsightsPage() {
                 <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-[11px] text-slate-500">
                   <span>Thu nhập</span><strong className="text-right text-slate-700">{formatVND(s.projectedIncome)}</strong>
                   <span>Chi tiêu</span><strong className="text-right text-slate-700">{formatVND(s.projectedExpense)}</strong>
-                  <span>Số dư cuối tháng</span><strong className="text-right text-slate-700">{formatVND(s.endOfMonthBalance)}</strong>
-                  <span>Tăng trưởng NW</span><strong className="text-right text-slate-700">{s.netWorthGrowthPercent !== null ? `${s.netWorthGrowthPercent >= 0 ? "+" : ""}${s.netWorthGrowthPercent}%` : "—"}</strong>
+                  <span>Số dư giả định</span><strong className="text-right text-slate-700">{formatVND(s.endOfMonthBalance)}</strong>
+                  <span>Thu trừ chi / tài sản ròng</span><strong className="text-right text-slate-700">{s.netWorthGrowthPercent !== null ? `${s.netWorthGrowthPercent >= 0 ? "+" : ""}${s.netWorthGrowthPercent}%` : "—"}</strong>
                 </div>
               </div>
             ))}
@@ -998,8 +1032,8 @@ export default function AIInsightsPage() {
                   <th className="px-4 py-3 text-right">Thu nhập</th>
                   <th className="px-4 py-3 text-right">Chi tiêu</th>
                   <th className="px-4 py-3 text-right">Tiết kiệm</th>
-                  <th className="px-4 py-3 text-right">Số dư cuối tháng</th>
-                  <th className="px-4 py-3 text-right">Tăng trưởng NW</th>
+                  <th className="px-4 py-3 text-right">Số dư giả định</th>
+                  <th className="px-4 py-3 text-right">Thu trừ chi / tài sản ròng</th>
                 </tr>
               </thead>
               <tbody>
@@ -1078,6 +1112,7 @@ export default function AIInsightsPage() {
             {formatVND(financialForecast.currentNetWorth)}
           </p>
         </div>
+        </>}
       </section>
 
       {/* ── Goal Predictions ──────────────────────────────────────────────── */}
@@ -1569,6 +1604,7 @@ export default function AIInsightsPage() {
           </div>
         )}
       </section>
+      </>}
     </div>
   );
 }
