@@ -97,7 +97,20 @@ describe("SavingsPage action-first polish", () => {
     expect(source).toContain("deleteSavingAccount(");
     expect(source).toContain("hasUnknownWalletBalance");
     expect(source).toContain('readOnly={transactionForm.type === "settlement"}');
-    expect(source).toContain('.from("savings")');
-    expect(source).toContain('.from("saving_transactions")');
+    // P7 moved the reads into a shared repository, not a different ledger.
+    const reader = readFileSync(path.resolve(__dirname, "../../services/finance/scopedSavingsReads.ts"), "utf8");
+    expect(source).toContain("readScopedSavingsAccounts(scope)");
+    expect(source).toContain("readScopedSavingsMovements(scope)");
+    expect(source).toContain("isFinanceReadScopeCurrent(scope)");
+    const accountsRead = reader.slice(reader.indexOf("export async function readScopedSavingsAccounts"), reader.indexOf("export async function readScopedSavingsMovements"));
+    const movementsRead = reader.slice(reader.indexOf("export async function readScopedSavingsMovements"));
+    expect(accountsRead).toContain('.from("savings")');
+    expect(movementsRead).toContain('.from("saving_transactions")');
+    for (const query of [accountsRead, movementsRead]) {
+      expect(query).toContain("readCompleteRows(");
+      expect(query).toContain('count: "exact"');
+      expect(query).toContain('.eq("user_id", scope.ownerId)');
+      expect(query).toContain('.order("id"');
+    }
   });
 });

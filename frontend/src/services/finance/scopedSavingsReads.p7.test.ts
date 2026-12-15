@@ -7,10 +7,16 @@ vi.mock("./householdService",()=>({getFinanceOwnerUserId:async()=>fixture.owner,
 const {captureFinanceReadScope,readScopedSavingsAccounts,readScopedSavingsMovements}=await import("./scopedSavingsReads");
 beforeEach(()=>{fixture.owner="owner-a";fixture.revision=1;fixture.from.mockReset();});
 function setup(mode:"ok"|"missing"|"switch"="ok"){
-  const rows=Array.from({length:1237},(_,i)=>({id:String(i),user_id:"owner-a",balance:i,amount:i}));
+  const rows=Array.from({length:1237},(_,i)=>({id:String(i),user_id:"owner-a",balance:i,amount:i,wallet_id:i%2===0?"recorded-wallet":null}));
   const network=vi.fn<typeof fetch>(async(input,init)=>{
     const req=new Request(input,init);const url=new URL(req.url);
     expect(url.searchParams.get("user_id")).toBe("eq.owner-a");
+    if (url.pathname.endsWith("/saving_transactions")) {
+      expect(url.searchParams.get("select")?.split(",")).toEqual(["id","saving_id","user_id","type","amount","wallet_id","transaction_date","note","created_at"]);
+    } else {
+      expect(url.pathname).toBe("/rest/v1/savings");
+      expect(url.searchParams.get("select")).toBe("*");
+    }
     expect(req.headers.get("prefer")).toContain("count=exact");
     expect(url.searchParams.get("order")).toMatch(/id\.(asc|desc)$/);
     const offset=Number(url.searchParams.get("offset")??0);
