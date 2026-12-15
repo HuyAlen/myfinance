@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useId, useState } from "react";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -68,8 +68,9 @@ export function CurrencyInput({
   size = "md",
   showPrefix = true,
 }: CurrencyInputProps) {
-  const inputRef = useRef<HTMLInputElement>(null);
-  // Track cursor position to preserve it across re-renders
+  const inputId = useId();
+  const errorId = useId();
+  // Track focus for the existing input border state.
   const [focused, setFocused] = useState(false);
 
   const displayValue = formatCurrencyInput(value);
@@ -104,7 +105,7 @@ export function CurrencyInput({
   return (
     <div className={["block", className].join(" ")}>
       {label && (
-        <span
+        <label htmlFor={inputId}
           className={[
             "mb-1.5 block font-black text-slate-700",
             size === "lg" ? "text-sm" : "text-sm",
@@ -112,7 +113,7 @@ export function CurrencyInput({
         >
           {label}
           {required && <span className="ml-0.5 text-rose-500">*</span>}
-        </span>
+        </label>
       )}
 
       <div className="relative">
@@ -128,7 +129,7 @@ export function CurrencyInput({
         )}
 
         <input
-          ref={inputRef}
+          id={inputId}
           type="text"
           inputMode="numeric"
           value={displayValue}
@@ -138,13 +139,15 @@ export function CurrencyInput({
           placeholder={placeholder}
           disabled={disabled}
           required={required}
+          aria-label={label ? undefined : "Số tiền"}
           aria-invalid={!!error}
+          aria-describedby={error ? errorId : undefined}
           className={baseInputCls}
         />
       </div>
 
       {error && (
-        <p className="mt-1 text-xs font-medium text-rose-500">{error}</p>
+        <p id={errorId} role="alert" className="mt-1 break-words text-xs font-medium text-rose-600">{error}</p>
       )}
     </div>
   );

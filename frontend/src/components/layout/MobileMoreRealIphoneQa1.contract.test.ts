@@ -96,7 +96,7 @@ describe("MOBILE-MORE-REAL-IPHONE-QA-1", () => {
     expect(header).toContain("fixed inset-x-0 top-0 z-60");
     expect(header).toContain("z-70");
     expect(bottomNav).toContain("fixed inset-0 z-80 lg:hidden");
-    expect(appModal).toMatch(/fixed\s+inset-0[^\"]*\bz-100\b/);
+    expect(appModal).toMatch(/fixed\s+inset-x-0\s+top-0\b[^"]*\bz-100\b[^"]*h-\(--app-height\)[^"]*\boverflow-x-hidden\b/);
   });
 
   it("reports overlay lifecycle to AppShell and closes the account popup when the sidebar takes over", () => {

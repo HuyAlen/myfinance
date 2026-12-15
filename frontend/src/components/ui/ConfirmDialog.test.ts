@@ -55,7 +55,7 @@ describe("ConfirmDialog re-entry guard (TXN-FLOW-1)", () => {
   });
 
   it("both Cancel and Confirm buttons are disabled while confirming (Model A — a confirm dialog isn't a data-entry form worth letting the user detach from mid-write)", () => {
-    const start = source.indexOf('<div className="mt-6 flex justify-end');
+    const start = source.indexOf('<div className="mt-6 grid grid-cols-2');
     const end = source.indexOf("</div>\n      </div>\n    </div>", start);
     expect(start).toBeGreaterThan(-1);
     const buttonsSource = source.slice(start, end === -1 ? undefined : end);
@@ -112,7 +112,7 @@ describe("ConfirmDialog dialog semantics and Escape (TXN-UX-1)", () => {
     expect(effectSource).toContain('if (event.key !== "Escape") return;');
     expect(normalized).toContain('document.addEventListener("keydown", handleKeyDown);');
     expect(normalized).toContain(
-      'return () => document.removeEventListener("keydown", handleKeyDown);',
+      'document.removeEventListener("keydown", handleKeyDown);',
     );
   });
 

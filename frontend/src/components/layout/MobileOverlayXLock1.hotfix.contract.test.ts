@@ -13,10 +13,12 @@ describe("MOBILE-OVERLAY-X-LOCK-1 hotfix", () => {
     expect(legacy).not.toContain('toContain("fixed inset-0 z-100")');
   });
 
-  it("x-locks AppModal's array-composed vertical scroll panel", () => {
+  it("constrains the AppModal panel and x-locks its independent vertical scroll body", () => {
     const source = read("src/components/ui/AppModal.tsx");
-    expect(source).toContain(
-      "max-h-[92dvh] w-full overflow-x-hidden overflow-y-auto",
-    );
+    expect(source).toContain("relative flex max-h-full w-full min-w-0 flex-col overflow-hidden");
+    expect(source).toContain('data-finance-dialog-body="true"');
+    expect(source).toContain("min-h-0 flex-1 touch-pan-y overflow-x-hidden overflow-y-auto overscroll-contain");
+    expect(source).toContain("h-(--app-height)");
+    expect(source).toContain("overflow-x-hidden overflow-y-hidden");
   });
 });

@@ -3801,7 +3801,7 @@ export default function DashboardPage() {
             {isDashboardReady ? (
               <p
                 data-dashboard-number="hero-net-worth"
-                className="whitespace-nowrap text-[clamp(1.85rem,8.8vw,2.35rem)] font-extrabold leading-none tracking-[-0.045em] tabular-nums text-[#2F80ED] sm:text-5xl"
+                className="whitespace-normal [overflow-wrap:anywhere] text-[clamp(1.85rem,8.8vw,2.35rem)] font-extrabold leading-none tracking-[-0.045em] tabular-nums text-[#2F80ED] sm:text-5xl"
                 title={formatVND(summary.netWorth)}
               >
                 {formatVND(summary.netWorth)}
@@ -6187,7 +6187,7 @@ function DailyMetric({
       </div>
       <p
         data-dashboard-number="daily-metric"
-        className={`mt-2 whitespace-nowrap text-[clamp(10px,3.15vw,16px)] font-black leading-none tracking-[-0.04em] tabular-nums ${styles.value}`}
+        className={`mt-2 whitespace-normal [overflow-wrap:anywhere] text-[clamp(10px,3.15vw,16px)] font-black leading-none tracking-[-0.04em] tabular-nums ${styles.value}`}
         title={value}
       >
         {value}
@@ -6239,7 +6239,7 @@ function HeroMini({
           ) : (
             <p
               data-dashboard-number="hero-mini"
-              className={`mt-1 whitespace-nowrap text-[clamp(12px,3.3vw,15px)] font-extrabold leading-5 tracking-[-0.03em] tabular-nums sm:font-bold sm:mt-0.5 sm:text-[clamp(8px,2.35vw,13px)] sm:leading-4 sm:tracking-[-0.04em] ${valueClass}`}
+              className={`mt-1 whitespace-normal [overflow-wrap:anywhere] text-[clamp(12px,3.3vw,15px)] font-extrabold leading-5 tracking-[-0.03em] tabular-nums sm:font-bold sm:mt-0.5 sm:text-[clamp(8px,2.35vw,13px)] sm:leading-4 sm:tracking-[-0.04em] ${valueClass}`}
               title={value}
             >
               {value}
@@ -6453,7 +6453,7 @@ function MiniStat({
       <p className="truncate text-xs text-slate-600">{label}</p>
       <p
         data-dashboard-number="mini-stat"
-        className={`mt-1 whitespace-nowrap text-[clamp(10px,2.9vw,14px)] font-black leading-5 tracking-[-0.04em] tabular-nums ${color}`}
+        className={`mt-1 whitespace-normal [overflow-wrap:anywhere] text-[clamp(10px,2.9vw,14px)] font-black leading-5 tracking-[-0.04em] tabular-nums ${color}`}
         title={value}
       >
         {value}
