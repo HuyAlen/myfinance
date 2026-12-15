@@ -3,6 +3,7 @@ import { useAccountDateFormat } from "@/src/lib/date/dateFormatPreference";
 import { formatISODateForDisplay, formatShortISODate, type DateDisplayFormat } from "@/src/lib/date/dateDisplay";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useRealtimeTable } from "@/src/components/realtime/RealtimeProvider";
 import { useDateFilter } from "@/src/components/layout/DateFilterProvider";
@@ -45,6 +46,7 @@ import {
   isSubmittingThisSession,
 } from "@/src/lib/transactions/mutationSession";
 import { compileSearchMatcher } from "@/src/lib/transactions/transactionSearch";
+import { resolveTransactionEditorViewport, resolveTransactionEditorScrollDelta } from "@/src/lib/transactions/transactionEditorViewport";
 import {
   createDefaultTransactionCapturePreferences,
   getRecentTransactionCaptureCategoryIds,
@@ -1537,6 +1539,7 @@ export default function TransactionsPage() {
   // on-screen keyboard open every time the modal appears. On close, focus
   // returns to whatever triggered the open, guarded by a liveness check
   // since a reload after a successful save can remove/reorder rows.
+  const modalViewportRef = useRef<HTMLDivElement>(null);
   const modalPanelRef = useRef<HTMLDivElement>(null);
   const formTriggerElementRef = useRef<HTMLElement | null>(null);
   useEffect(() => {
@@ -1548,7 +1551,7 @@ export default function TransactionsPage() {
         : null;
     const panel = modalPanelRef.current;
     const release = registerFinanceDialog(panel);
-    modalPanelRef.current?.focus();
+    panel?.focus({ preventScroll: true });
 
     function handleKeyDown(event: KeyboardEvent) {
       if (!isTopFinanceDialog(panel)) return;
@@ -1565,8 +1568,67 @@ export default function TransactionsPage() {
       const wasTop = release();
       const trigger = formTriggerElementRef.current;
       if (wasTop && trigger && document.contains(trigger)) {
-        trigger.focus();
+        trigger.focus({ preventScroll: true });
       }
+    };
+  }, [isFormOpen]);
+
+  // A keyboard can shrink AND pan iOS's visual viewport without moving its
+  // layout viewport. Keep this portaled editor independent of the debounced
+  // AppShell height; only the form body should scroll to reveal the input.
+  useEffect(() => {
+    if (!isFormOpen) return;
+    const layer = modalViewportRef.current;
+    const body = modalPanelRef.current?.querySelector<HTMLFormElement>("#transaction-form");
+    if (!layer || !body) return;
+    const viewport = window.visualViewport;
+    let frame: number | null = null;
+
+    const syncEditorViewport = () => {
+      frame = null;
+      const geometry = resolveTransactionEditorViewport(viewport);
+      if (geometry) {
+        layer.style.top = `${geometry.top}px`;
+        layer.style.height = `${geometry.height}px`;
+        layer.dataset.compact = String(geometry.height < 350);
+      } else {
+        layer.style.removeProperty("top");
+        layer.style.removeProperty("height");
+        delete layer.dataset.compact;
+        // Respect user-initiated pinch zoom rather than chasing its offset.
+        if (viewport) return;
+      }
+
+      const active = document.activeElement;
+      if (!(active instanceof HTMLElement) || !body.contains(active) ||
+          !active.matches("input, textarea, select")) return;
+      const delta = resolveTransactionEditorScrollDelta(
+        active.getBoundingClientRect(),
+        body.getBoundingClientRect(),
+      );
+      if (delta !== 0) body.scrollTop += delta;
+    };
+    const scheduleEditorViewport = () => {
+      if (frame === null) frame = window.requestAnimationFrame(syncEditorViewport);
+    };
+
+    syncEditorViewport();
+    viewport?.addEventListener("resize", scheduleEditorViewport);
+    viewport?.addEventListener("scroll", scheduleEditorViewport);
+    window.addEventListener("resize", scheduleEditorViewport);
+    window.addEventListener("orientationchange", scheduleEditorViewport);
+    body.addEventListener("focusin", scheduleEditorViewport);
+
+    return () => {
+      if (frame !== null) window.cancelAnimationFrame(frame);
+      viewport?.removeEventListener("resize", scheduleEditorViewport);
+      viewport?.removeEventListener("scroll", scheduleEditorViewport);
+      window.removeEventListener("resize", scheduleEditorViewport);
+      window.removeEventListener("orientationchange", scheduleEditorViewport);
+      body.removeEventListener("focusin", scheduleEditorViewport);
+      layer.style.removeProperty("top");
+      layer.style.removeProperty("height");
+      delete layer.dataset.compact;
     };
   }, [isFormOpen]);
 
@@ -3959,8 +4021,8 @@ export default function TransactionsPage() {
       ) : null}
 
       {/* ── CRUD Form Modal ─────────────────────────────────────────────── */}
-      {isFormOpen && (
-        <div className="fixed inset-x-0 top-0 h-(--app-height) overflow-x-hidden overflow-y-hidden z-100 flex items-stretch justify-center bg-slate-950/55 p-0 sm:backdrop-blur-[2px] sm:items-center sm:p-4">
+      {isFormOpen && createPortal(
+        <div ref={modalViewportRef} data-transaction-editor-viewport="true" data-finance-dialog-layer="true" className="fixed inset-x-0 top-0 h-(--app-height) overflow-x-hidden overflow-y-hidden z-100 flex items-stretch justify-center bg-slate-950/55 p-0 sm:backdrop-blur-[2px] sm:items-center sm:p-4 group/transaction-editor">
           <div
             ref={modalPanelRef}
             role="dialog"
@@ -3971,7 +4033,7 @@ export default function TransactionsPage() {
             className="flex h-full w-full max-w-lg flex-col overflow-hidden bg-white shadow-2xl outline-none sm:h-auto sm:max-h-full sm:rounded-4xl"
           >
             {/* Modal header */}
-            <div className="shrink-0 border-b border-slate-100 px-4 pb-2.5 pt-[calc(0.75rem+env(safe-area-inset-top))] sm:px-6 sm:py-4">
+            <div className="shrink-0 border-b border-slate-100 px-4 pb-2.5 pt-[calc(0.75rem+env(safe-area-inset-top))] sm:px-6 sm:py-4 group-data-[compact=true]/transaction-editor:py-1">
               <div className="flex items-start justify-between gap-4">
                 <div>
                   <h2
@@ -3982,7 +4044,7 @@ export default function TransactionsPage() {
                   </h2>
                   <p
                     id="transaction-dialog-description"
-                    className="mt-0.5 max-w-60 text-[10px] font-medium leading-4 text-slate-400 sm:max-w-none sm:text-xs"
+                    className="mt-0.5 max-w-60 text-[10px] font-medium leading-4 text-slate-400 sm:max-w-none sm:text-xs group-data-[compact=true]/transaction-editor:sr-only"
                   >
                     Ghi nhận khoản thu, chi hoặc chuyển tiền giữa các ví.
                   </p>
@@ -4001,7 +4063,7 @@ export default function TransactionsPage() {
             <form
               id="transaction-form"
               onSubmit={handleSubmit}
-              className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-4 py-2.5 sm:px-6 sm:py-4 sm:pb-5"
+              className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-4 py-2.5 sm:px-6 sm:py-4 sm:pb-5"
             >
               {/* Amount — hero input */}
               <div className="mb-2.5">
@@ -4525,7 +4587,8 @@ export default function TransactionsPage() {
                           nextRunDate: event.target.value,
                         }))
                       }
-                      className="mt-1.5 min-h-10 w-full rounded-xl border border-blue-100 bg-white px-3 text-sm font-bold text-slate-700 outline-none"
+                      style={{ fontSize: 16 }}
+                      className="mt-1.5 min-h-10 w-full rounded-xl border border-blue-100 bg-white px-3 text-base font-bold text-slate-700 outline-none"
                     />
                   </label>
                 )}
@@ -4537,12 +4600,12 @@ export default function TransactionsPage() {
               />
             </form>
 
-            <div className="shrink-0 border-t border-slate-100 bg-white/95 px-4 pb-[calc(0.5rem+env(safe-area-inset-bottom))] pt-2 shadow-[0_-16px_32px_rgba(15,23,42,0.06)] backdrop-blur sm:px-6 sm:py-3.5">
+            <div className="shrink-0 border-t border-slate-100 bg-white/95 px-4 pb-[calc(0.5rem+env(safe-area-inset-bottom))] pt-2 shadow-[0_-16px_32px_rgba(15,23,42,0.06)] backdrop-blur sm:px-6 sm:py-3.5 group-data-[compact=true]/transaction-editor:py-1">
               <div className="flex gap-3">
                 <button
                   type="button"
                   onClick={() => setIsFormOpen(false)}
-                  className="min-h-10 flex-1 rounded-2xl border border-slate-200 px-4 py-3 text-sm font-black text-slate-600 transition-all hover:bg-slate-50 active:scale-[.98]"
+                  className="min-h-10 flex-1 rounded-2xl border border-slate-200 px-4 py-3 text-sm font-black text-slate-600 transition-all hover:bg-slate-50 active:scale-[.98] group-data-[compact=true]/transaction-editor:py-1.5"
                 >
                   Hủy
                 </button>
@@ -4551,7 +4614,7 @@ export default function TransactionsPage() {
                   form="transaction-form"
                   disabled={isSubmitting}
                   className={
-                    "min-h-10 flex-1 rounded-2xl px-4 py-3 text-sm font-black text-white shadow-lg transition-all active:scale-[.98] disabled:cursor-not-allowed disabled:opacity-60 disabled:active:scale-100 " +
+                    "min-h-10 flex-1 rounded-2xl px-4 py-3 text-sm font-black text-white shadow-lg transition-all active:scale-[.98] disabled:cursor-not-allowed disabled:opacity-60 disabled:active:scale-100 group-data-[compact=true]/transaction-editor:py-1.5 " +
                     modalAccent.bg +
                     " " +
                     modalAccent.bgHover +
@@ -4570,7 +4633,8 @@ export default function TransactionsPage() {
               </div>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
 
       <ConfirmDialog
@@ -4943,7 +5007,8 @@ function FormInput({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="min-h-9 w-full rounded-2xl border border-slate-200 bg-slate-50 px-3.5 py-1.5 text-[15px] outline-none transition-all focus:border-blue-400 focus:bg-white focus:shadow-sm sm:min-h-11 sm:px-4 sm:py-2.5 sm:text-sm"
+        style={{ fontSize: 16 }}
+        className="min-h-9 w-full rounded-2xl border border-slate-200 bg-slate-50 px-3.5 py-1.5 text-base outline-none transition-all focus:border-blue-400 focus:bg-white focus:shadow-sm sm:min-h-11 sm:px-4 sm:py-2.5"
       />
     </label>
   );
@@ -4968,7 +5033,8 @@ function FormSelect({
       <select
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="min-h-9 w-full rounded-2xl border border-slate-200 bg-slate-50 px-3.5 py-1.5 text-[15px] outline-none transition-all focus:border-blue-400 focus:bg-white sm:min-h-11 sm:px-4 sm:py-2.5 sm:text-sm"
+        style={{ fontSize: 16 }}
+        className="min-h-9 w-full rounded-2xl border border-slate-200 bg-slate-50 px-3.5 py-1.5 text-base outline-none transition-all focus:border-blue-400 focus:bg-white sm:min-h-11 sm:px-4 sm:py-2.5"
       >
         <option value="">Chọn</option>
         {options.map((o) => (
