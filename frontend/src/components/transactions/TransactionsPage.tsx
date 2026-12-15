@@ -22,6 +22,8 @@ import {
   normalizeTransactionNote,
 } from "@/src/lib/transactions/transactionClassification";
 import { resolveTransactionsEffectiveRange } from "@/src/lib/transactions/transactionsPeriod";
+import { getBudgetPeriodEvidence } from "@/src/lib/transactions/budgetSpendingEvidence";
+import { BudgetSpendingEvidence } from "./BudgetSpendingEvidence";
 import {
   isOrdinaryTransactionFeedRow,
   summarizeTransactionIncomeExpense,
@@ -1580,6 +1582,7 @@ export default function TransactionsPage() {
     dateFrom: urlTransactionsContext?.dateFrom,
     dateTo: urlTransactionsContext?.dateTo,
     type: urlTransactionsContext?.type,
+    budgetMonths: urlTransactionsContext?.budgetMonths,
   });
 
   // Contextual drill-down from Budgets/Wallets/Dashboard/Header. The URL
@@ -1597,11 +1600,15 @@ export default function TransactionsPage() {
     if (appliedContextKeyRef.current === filterContextKey) return;
 
     const timer = window.setTimeout(() => {
-      if (parsed.walletId) setWalletFilter(parsed.walletId);
+      setWalletFilter(parsed.walletId ?? "");
       if (parsed.categoryId) setCategoryFilter(parsed.categoryId);
-      if (parsed.dateFrom) setDateFrom(parsed.dateFrom);
-      if (parsed.dateTo) setDateTo(parsed.dateTo);
-      if (parsed.type) setTypeFilter(parsed.type);
+      else setCategoryFilter("");
+      setDateFrom(parsed.dateFrom ?? "");
+      setDateTo(parsed.dateTo ?? "");
+      setTypeFilter(parsed.type ?? "all");
+      setKeyword("");
+      setAmountMin("");
+      setAmountMax("");
       appliedContextKeyRef.current = filterContextKey;
     }, 0);
     return () => window.clearTimeout(timer);
@@ -2236,6 +2243,29 @@ export default function TransactionsPage() {
           };
 
   // ─── RENDER ───────────────────────────────────────────────────────────────────
+  if (urlTransactionsContext?.budgetMonths && urlTransactionsContext.categoryId) {
+    const budgetEvidence = incomeExpenseReady ? getBudgetPeriodEvidence({
+      transactions,
+      categories,
+      categoryId: urlTransactionsContext.categoryId,
+      budgetMonths: urlTransactionsContext.budgetMonths,
+      dateRange: effectiveRange,
+    }) : { rows: [], total: 0 };
+    return <BudgetSpendingEvidence
+      key={filterContextKey}
+      categoryName={categoryById.get(urlTransactionsContext.categoryId)?.name ?? "Danh mục ngân sách"}
+      months={urlTransactionsContext.budgetMonths}
+      rangeLabel={effectiveRangeLabel}
+      ready={incomeExpenseReady}
+      error={incomeExpenseError}
+      rows={budgetEvidence.rows}
+      total={budgetEvidence.total}
+      walletNames={new Map(wallets.map(wallet => [wallet.id, wallet.name]))}
+      dateFormat={dateDisplayFormat}
+      onBack={() => router.push("/budgets")}
+      onExit={clearFilters}
+    />;
+  }
   return (
     <div className="space-y-3 overflow-x-hidden md:space-y-5">
       {toastState && (
@@ -2394,7 +2424,7 @@ export default function TransactionsPage() {
           <SummaryCard
             label="Chi tiêu"
             value={incomeExpenseReady ? formatVND(totalExpense) : "—"}
-            note="Chỉ giao dịch chi tiêu thực"
+            note="Chi tiêu sổ giao dịch, không gồm phí Forex"
             footerLabel="Giao dịch chi"
             footerValue={incomeExpenseReady ? String(incomeExpenseSnapshot.expenseCount) + " giao dịch" : "—"}
             tone="expense"

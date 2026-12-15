@@ -68,13 +68,17 @@ describe("BudgetsPage compacts planning hierarchy on mobile", () => {
       "BUDGETS-MOBILE-POLISH-1: mobile keeps the same direct action access as desktop.",
     );
     expect(marker).toBeGreaterThan(-1);
-    const actionSource = source.slice(marker, marker + 1800);
+    const cardEnd = source.indexOf('{/* FINANCE-DATA-1B: "Chưa có ngân sách nào"', marker);
+    expect(cardEnd).toBeGreaterThan(marker);
+    const actionSource = source.slice(marker, cardEnd);
 
     expect(actionSource).toContain("grid grid-cols-3");
     expect(actionSource).toContain("buildTransactionsHref({");
     expect(actionSource).toContain("Giao dịch");
     expect(actionSource).toContain("openEditForm(budget)");
     expect(actionSource).toContain("handleDelete(budget.id)");
+    expect(actionSource).toContain("budgetMonths: [budget.month]");
+    expect(actionSource).toContain("onClick={() => handleDelete(budget.id)}");
   });
 
   it("retains FINANCE-DATA-1B semantics without retired allocation-only reads", () => {

@@ -73,14 +73,12 @@ import {
   formatVND,
   getGoalScore,
   getRealExpenseTransactions,
-  getTotalExpense,
-  getTotalIncome,
   type SavingAllocationMovement,
 } from "@/src/services/finance/financeCalculations";
 import { computeHealthScoreV2 } from "@/src/services/finance/analytics/healthScore";
 import { computeRiskScore } from "@/src/services/finance/analytics/riskAnalytics";
 import { computeFinancialForecast } from "@/src/services/finance/analytics/forecastEngine";
-import { computeSmartBudget } from "@/src/services/finance/analytics/smartBudget";
+import { buildBudgetPeriodRollupsFromTransactions, getExpenseBudgetRollups, summarizeBudgetRollups } from "@/src/components/budgets/budgetPeriodRollup";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 const COLORS = [
@@ -224,37 +222,6 @@ type ReportTab =
   | "goals"
   | "ai";
 
-function filterByPeriod(
-  txns: Transaction[],
-  mode: PeriodMode,
-  year: string,
-  month: string,
-  quarter: string,
-  customStart: string,
-  customEnd: string,
-): Transaction[] {
-  switch (mode) {
-    case "month":
-      return txns.filter((t) => t.date.startsWith(year + "-" + month));
-    case "quarter": {
-      const q = Number(quarter);
-      const months = [
-        String((q - 1) * 3 + 1).padStart(2, "0"),
-        String((q - 1) * 3 + 2).padStart(2, "0"),
-        String((q - 1) * 3 + 3).padStart(2, "0"),
-      ];
-      return txns.filter((t) =>
-        months.some((m) => t.date.startsWith(year + "-" + m)),
-      );
-    }
-    case "year":
-      return txns.filter((t) => t.date.startsWith(year));
-    case "custom":
-      if (!isValidCustomRange(customStart, customEnd)) return [];
-      return txns.filter((t) => t.date >= customStart && t.date <= customEnd);
-  }
-}
-
 function isValidCustomRange(customStart: string, customEnd: string) {
   return Boolean(customStart && customEnd && customStart <= customEnd);
 }
@@ -370,19 +337,13 @@ function sumTransactions(transactions: Transaction[]): number {
   return transactions.reduce((sum, transaction) => sum + transaction.amount, 0);
 }
 
-function getRealExpenseTotal(
-  transactions: Transaction[],
-  categories: Category[],
-): number {
-  return getTotalExpense(transactions, categories);
-}
-
 function getRealSpendingByCategory(
   transactions: Transaction[],
   categories: Category[],
+  forexFees: number,
 ) {
   const realExpenses = getRealExpenseTransactions(transactions, categories);
-  const total = sumTransactions(realExpenses);
+  const total = sumTransactions(realExpenses) + forexFees;
   const map = new Map<string, number>();
 
   for (const transaction of realExpenses) {
@@ -391,6 +352,10 @@ function getRealSpendingByCategory(
     map.set(name, (map.get(name) ?? 0) + transaction.amount);
   }
 
+  if (forexFees > 0) {
+    const label = "Phí Forex (sổ ngoại hối)";
+    map.set(label, (map.get(label) ?? 0) + forexFees);
+  }
   return Array.from(map.entries())
     .map(([name, value]) => ({
       name,
@@ -763,6 +728,7 @@ export default function ReportsPage() {
     return {
       income,
       expense,
+      forexFees: flow.forexFees,
       cashFlowAfterExpense,
       operatingCashIn,
       operatingCashOut,
@@ -874,8 +840,8 @@ export default function ReportsPage() {
 
   // ── Spending breakdown (preserved) ────────────────────────────────────────
   const spendingByCategory = useMemo(
-    () => getRealSpendingByCategory(filtered, categories),
-    [filtered, categories],
+    () => getRealSpendingByCategory(filtered, categories, summary.forexFees),
+    [filtered, categories, summary.forexFees],
   );
   const spendingPieData = useMemo(
     () =>
@@ -900,73 +866,13 @@ export default function ReportsPage() {
       quarter,
       customEnd,
     );
-    const anchorMonth = String(anchor.month).padStart(2, "0");
     const previousMonthNumber = anchor.month === 1 ? 12 : anchor.month - 1;
     const previousMonthYear =
       anchor.month === 1 ? anchor.year - 1 : anchor.year;
 
-    const curMonthTxns = filterByPeriod(
-      transactions,
-      "month",
-      String(anchor.year),
-      anchorMonth,
-      "1",
-      "",
-      "",
-    );
-    const prevMonthTxns = filterByPeriod(
-      transactions,
-      "month",
-      String(previousMonthYear),
-      String(previousMonthNumber).padStart(2, "0"),
-      "1",
-      "",
-      "",
-    );
-
     const curQ = Math.floor((anchor.month - 1) / 3) + 1;
     const prevQ = curQ === 1 ? 4 : curQ - 1;
     const prevQYear = curQ === 1 ? anchor.year - 1 : anchor.year;
-    const curQTxns = filterByPeriod(
-      transactions,
-      "quarter",
-      String(anchor.year),
-      "01",
-      String(curQ),
-      "",
-      "",
-    );
-    const prevQTxns = filterByPeriod(
-      transactions,
-      "quarter",
-      String(prevQYear),
-      "01",
-      String(prevQ),
-      "",
-      "",
-    );
-
-    const previousEquivalentPeriodTxns =
-      periodMode === "custom"
-        ? filterByPeriod(
-            transactions,
-            "custom",
-            year,
-            month,
-            quarter,
-            shiftIsoDateByYears(customStart, -1),
-            shiftIsoDateByYears(customEnd, -1),
-          )
-        : filterByPeriod(
-            transactions,
-            periodMode,
-            String(Number(year) - 1),
-            month,
-            quarter,
-            customStart,
-            customEnd,
-          );
-
     function delta(cur: number, prev: number) {
       if (prev === 0) return null;
       return Math.round(((cur - prev) / prev) * 1000) / 10;
@@ -1017,39 +923,24 @@ export default function ReportsPage() {
 
     return {
       mom: {
-        income: delta(
-          getTotalIncome(curMonthTxns),
-          getTotalIncome(prevMonthTxns),
-        ),
-        expense: delta(
-          getRealExpenseTotal(curMonthTxns, categories),
-          getRealExpenseTotal(prevMonthTxns, categories),
-        ),
+        income: delta(curMonthFlow.income, prevMonthFlow.income),
+        expense: delta(curMonthFlow.realExpense, prevMonthFlow.realExpense),
         cashFlow: delta(
           curMonthFlow.operatingNetCashFlow,
           prevMonthFlow.operatingNetCashFlow,
         ),
       },
       qoq: {
-        income: delta(getTotalIncome(curQTxns), getTotalIncome(prevQTxns)),
-        expense: delta(
-          getRealExpenseTotal(curQTxns, categories),
-          getRealExpenseTotal(prevQTxns, categories),
-        ),
+        income: delta(curQuarterFlow.income, prevQuarterFlow.income),
+        expense: delta(curQuarterFlow.realExpense, prevQuarterFlow.realExpense),
         cashFlow: delta(
           curQuarterFlow.operatingNetCashFlow,
           prevQuarterFlow.operatingNetCashFlow,
         ),
       },
       yoy: {
-        income: delta(
-          getTotalIncome(filtered),
-          getTotalIncome(previousEquivalentPeriodTxns),
-        ),
-        expense: delta(
-          getRealExpenseTotal(filtered, categories),
-          getRealExpenseTotal(previousEquivalentPeriodTxns, categories),
-        ),
+        income: delta(currentPeriodFlow.income, previousEquivalentFlow.income),
+        expense: delta(currentPeriodFlow.realExpense, previousEquivalentFlow.realExpense),
         cashFlow: delta(
           currentPeriodFlow.operatingNetCashFlow,
           previousEquivalentFlow.operatingNetCashFlow,
@@ -1059,7 +950,6 @@ export default function ReportsPage() {
   }, [
     transactions,
     categories,
-    filtered,
     savingMovements,
     forexCashTransactions,
     dateRange,
@@ -1129,10 +1019,25 @@ export default function ReportsPage() {
       ),
     [wallets, debts, investments, transactions, categories, savings, balanceSheet.forex],
   );
-  const smartBudget = useMemo(
-    () => computeSmartBudget(transactions, categories, budgets),
-    [transactions, categories, budgets],
-  );
+  // Selected-period budget compliance; never silently use the current calendar month.
+  const periodBudgetAnalysis = useMemo(() => {
+    const rows = getExpenseBudgetRollups(buildBudgetPeriodRollupsFromTransactions({
+      budgets, transactions, categories, dateRange,
+    }), categories);
+    const summary = summarizeBudgetRollups(rows);
+    const categoryNames = new Map(categories.map(category => [category.id, category.name]));
+    return {
+      ...summary,
+      violations: summary.violations.map(row => ({
+        categoryId: row.categoryId,
+        categoryName: categoryNames.get(row.categoryId) ?? "Danh mục không xác định",
+        budgetLimit: row.limit,
+        actualSpend: row.spent,
+        overage: row.spent - row.limit,
+        overagePercent: row.limit > 0 ? (row.spent - row.limit) / row.limit * 100 : null,
+      })).sort((a, b) => b.overage - a.overage),
+    };
+  }, [budgets, transactions, categories, dateRange]);
 
   // ── Investment analytics (NEW) ────────────────────────────────────────────
   const totalInvested = useMemo(
@@ -3172,25 +3077,20 @@ export default function ReportsPage() {
                 icon={<PieChartIcon size={18} />}
                 title="Phân tích chi tiêu"
                 tone={
-                  smartBudget.adherenceScore >= 80
-                    ? "good"
-                    : smartBudget.adherenceScore >= 60
-                      ? "warning"
-                      : "danger"
+                  periodBudgetAnalysis.adherenceScore === null ? "warning"
+                    : periodBudgetAnalysis.adherenceScore >= 80 ? "good"
+                    : periodBudgetAnalysis.adherenceScore >= 60 ? "warning" : "danger"
                 }
               >
                 <p className="text-xs leading-5 opacity-80">
-                  Điểm tuân thủ ngân sách:{" "}
-                  <strong>{smartBudget.adherenceScore}/100</strong>.{" "}
-                  {smartBudget.violations.length > 0
-                    ? "Có " +
-                      smartBudget.violations.length +
-                      " danh mục vượt ngân sách. " +
-                      smartBudget.violations
-                        .map((v) => v.categoryName)
-                        .join(", ") +
-                      "."
-                    : "Tất cả danh mục trong giới hạn ngân sách."}
+                  {periodBudgetAnalysis.adherenceScore === null ? "Chưa lập ngân sách chi tiêu cho kỳ đang xem." : <>
+                    Điểm tuân thủ ngân sách kỳ đang xem:{" "}
+                    <strong>{periodBudgetAnalysis.adherenceScore}/100</strong>.{" "}
+                    {periodBudgetAnalysis.violations.length > 0
+                      ? "Có " + periodBudgetAnalysis.violations.length + " danh mục vượt ngân sách: " +
+                        periodBudgetAnalysis.violations.map(v => v.categoryName).join(", ") + "."
+                      : "Các danh mục đã lập ngân sách đều trong hạn mức."}
+                  </>}
                 </p>
               </InsightBlock>
 
@@ -3297,19 +3197,19 @@ export default function ReportsPage() {
           </section>
 
           {/* Budget violations (conditional) */}
-          {smartBudget.violations.length > 0 && (
+          {periodBudgetAnalysis.violations.length > 0 && (
             <section className="rounded-4xl border border-rose-100 bg-rose-50/50 p-6 shadow-sm">
               <SectionHeader
                 icon={<AlertTriangle size={20} />}
                 title={
                   "Vượt ngân sách · " +
-                  smartBudget.violations.length +
+                  periodBudgetAnalysis.violations.length +
                   " danh mục"
                 }
-                subtitle="Cần điều chỉnh chi tiêu ngay"
+                subtitle="Ngân sách chi tiêu của kỳ đang xem"
               />
               <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                {smartBudget.violations.map((v) => (
+                {periodBudgetAnalysis.violations.map((v) => (
                   <div
                     key={v.categoryId}
                     className="rounded-2xl border border-rose-200 bg-white p-4"
@@ -3318,8 +3218,7 @@ export default function ReportsPage() {
                       {v.categoryName}
                     </p>
                     <p className="mt-1 text-xs text-rose-500">
-                      Vượt {formatVND(v.overage)} (+
-                      {Math.round(v.overagePercent)}%)
+                      Vượt {formatVND(v.overage)}{v.overagePercent !== null ? " (+" + Math.round(v.overagePercent) + "%)" : " · không có hạn mức khả dụng"}
                     </p>
                     <div className="mt-2 flex items-center justify-between text-xs text-slate-400">
                       <span>Hạn mức: {formatVND(v.budgetLimit)}</span>

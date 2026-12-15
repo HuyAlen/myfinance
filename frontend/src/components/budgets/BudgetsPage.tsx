@@ -55,7 +55,8 @@ import ConfirmDialog, {
 import { useToast } from "@/src/components/ui/ToastProvider";
 import { computeSmartBudget } from "@/src/services/finance/analytics";
 import {
-  buildBudgetPeriodRollups,
+  buildBudgetPeriodRollupsFromTransactions,
+  summarizeBudgetRollups,
   type BudgetPeriodRollup,
 } from "./budgetPeriodRollup";
 import { getBudgetAllocationUsage, summarizeBudgetAllocation } from "./budgetAllocationUsage";
@@ -362,18 +363,13 @@ export default function BudgetsPage() {
   // rollup before Smart Budget signals so quarter/year/custom analytics can
   // derive violations from the exact selected DateFilter period.
   const periodBudgetRollups = useMemo(() => {
-    const startMonth = dateRange.startDate.slice(0, 7);
-    const endMonth = dateRange.endDate.slice(0, 7);
-    const periodBudgets = budgets.filter(
-      (budget) => budget.month >= startMonth && budget.month <= endMonth,
-    );
-    return buildBudgetPeriodRollups({
-      budgets: periodBudgets,
-      startDate: dateRange.startDate,
-      endDate: dateRange.endDate,
-      getSpent,
+    return buildBudgetPeriodRollupsFromTransactions({
+      budgets,
+      transactions: periodTransactions,
+      categories,
+      dateRange: { startDate: dateRange.startDate, endDate: dateRange.endDate },
     });
-  }, [budgets, dateRange.endDate, dateRange.startDate, getSpent]);
+  }, [budgets, categories, dateRange.endDate, dateRange.startDate, periodTransactions]);
 
   // BUDGET-SELECTED-PERIOD-ANALYTICS-SSOT-1: monthly Smart Budget status and
   // trend are anchored to DateFilter's selected month, never the wall clock.
@@ -458,21 +454,7 @@ export default function BudgetsPage() {
     const realExpenseRollups = periodBudgetRollups.filter((rollup) =>
       isRealExpenseGroup(rollup.categoryId),
     );
-    const totalLimit = realExpenseRollups.reduce(
-      (sum, rollup) => sum + rollup.limit,
-      0,
-    );
-    const totalSpent = realExpenseRollups.reduce(
-      (sum, rollup) => sum + rollup.spent,
-      0,
-    );
-    return {
-      totalLimit,
-      totalSpent,
-      remaining: totalLimit - totalSpent,
-      percent: totalLimit > 0 ? Math.round((totalSpent / totalLimit) * 100) : 0,
-      status: deriveBudgetSpendingStatus(totalSpent, totalLimit),
-    };
+    return summarizeBudgetRollups(realExpenseRollups);
   }, [isRealExpenseGroup, periodBudgetRollups]);
   const budgetForecast = useMemo(() => {
     if (filterMode === "month") {
@@ -748,6 +730,7 @@ export default function BudgetsPage() {
         .map((rollup, index) => ({
           name: categoryById.get(rollup.categoryId)?.name ?? "Khác",
           categoryId: rollup.categoryId,
+          budgetMonths: rollup.months,
           value: rollup.limit,
           spent: rollup.spent,
           ...getBudgetAllocationUsage(rollup),
@@ -974,7 +957,7 @@ export default function BudgetsPage() {
                 Ngân sách chi tiêu
               </h1>
               <p className="mt-1 hidden text-sm text-[#61788F] sm:block">
-                Thiết lập hạn mức và theo dõi chi tiêu theo từng danh mục.
+                KPI chỉ tính chi phí cố định và biến đổi đã lập ngân sách. Phân bổ bên dưới gồm cả kế hoạch tiết kiệm và đầu tư.
               </p>
             </div>
             <button
@@ -988,7 +971,7 @@ export default function BudgetsPage() {
           {/* Executive KPI cards */}
           <div className="mt-3.5 grid grid-cols-2 gap-2.5 sm:mt-6 sm:grid-cols-2 sm:gap-3 lg:grid-cols-3 xl:grid-cols-5">
             <KpiCard
-              label="Tổng ngân sách"
+              label="Ngân sách chi tiêu"
               value={formatVND(filteredSummary.totalLimit)}
               sub={
                 filterMode === "month"
@@ -999,7 +982,7 @@ export default function BudgetsPage() {
               icon={<Target size={16} />}
             />
             <KpiCard
-              label="Đã sử dụng"
+              label="Chi trong ngân sách"
               value={formatVND(filteredSummary.totalSpent)}
               sub={filteredSummary.percent + "% hạn mức"}
               tone="violet"
@@ -1178,7 +1161,7 @@ export default function BudgetsPage() {
                 Phân bổ ngân sách
               </h2>
               <p className="text-xs text-slate-500">
-                {filterLabel} · cơ cấu hạn mức và mức sử dụng
+                {filterLabel} · tổng kế hoạch phân bổ, gồm chi tiêu, tiết kiệm và đầu tư
               </p>
             </div>
           </div>
@@ -1186,7 +1169,7 @@ export default function BudgetsPage() {
             <>
               <div className="mb-3 grid grid-cols-3 gap-1.5 rounded-xl border border-slate-100 bg-slate-50/60 p-2 sm:mb-5 sm:gap-3 sm:p-3">
                 <div className="min-w-0">
-                  <p className="text-[10px] font-bold text-slate-500 sm:text-xs">Hạn mức</p>
+                  <p className="text-[10px] font-bold text-slate-500 sm:text-xs">Tổng phân bổ</p>
                   <p className="mt-1 wrap-break-word text-xs font-black tabular-nums text-slate-700 sm:text-base">{formatVND(allocationSummary.totalLimit)}</p>
                 </div>
                 <div className="min-w-0 border-l border-slate-200 pl-2 sm:pl-3">
@@ -1227,6 +1210,7 @@ export default function BudgetsPage() {
                       totalLimit={allocationSummary.totalLimit}
                       href={buildTransactionsHref({
                         categoryId: item.categoryId,
+                        budgetMonths: item.budgetMonths,
                         dateFrom: dateRange.startDate,
                         dateTo: dateRange.endDate,
                       })}
@@ -1244,6 +1228,7 @@ export default function BudgetsPage() {
                           totalLimit={allocationSummary.totalLimit}
                           href={buildTransactionsHref({
                             categoryId: item.categoryId,
+                            budgetMonths: item.budgetMonths,
                             dateFrom: dateRange.startDate,
                             dateTo: dateRange.endDate,
                           })}
@@ -1348,11 +1333,13 @@ export default function BudgetsPage() {
                         budget.isPeriodRollup
                           ? buildTransactionsHref({
                               categoryId: budget.categoryId,
+                              budgetMonths: budget.periodBreakdown?.map(row => row.month),
                               dateFrom: dateRange.startDate,
                               dateTo: dateRange.endDate,
                             })
                           : buildTransactionsHref({
                               categoryId: budget.categoryId,
+                              budgetMonths: [budget.month],
                               month: budget.month,
                             })
                       }
@@ -1500,11 +1487,13 @@ export default function BudgetsPage() {
                         budget.isPeriodRollup
                           ? buildTransactionsHref({
                               categoryId: budget.categoryId,
+                              budgetMonths: budget.periodBreakdown?.map(row => row.month),
                               dateFrom: dateRange.startDate,
                               dateTo: dateRange.endDate,
                             })
                           : buildTransactionsHref({
                               categoryId: budget.categoryId,
+                              budgetMonths: [budget.month],
                               month: budget.month,
                             })
                       }

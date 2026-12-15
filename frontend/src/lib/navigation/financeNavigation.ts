@@ -28,7 +28,7 @@ export {
   isValidYearMonth,
 } from "@/src/lib/date/calendarDate";
 
-import { getMonthDateRange, isValidISODate } from "@/src/lib/date/calendarDate";
+import { getMonthDateRange, isValidISODate, isValidYearMonth } from "@/src/lib/date/calendarDate";
 
 function buildQuery(params: Record<string, string | undefined | null>) {
   const search = new URLSearchParams();
@@ -75,6 +75,8 @@ export type TransactionsNavigationContext = {
   dateFrom?: string;
   dateTo?: string;
   type?: TransactionsTypeFilter;
+  /** Budget evidence: only these configured months in the selected range. */
+  budgetMonths?: string[];
   /** Opens the actionable transaction review workspace. */
   review?: boolean;
   /** Focuses one exact transaction inside the review workspace. */
@@ -96,6 +98,8 @@ export function buildTransactionsHref(context: TransactionsNavigationContext) {
     dateFrom: context.dateFrom,
     dateTo: context.dateTo,
     type: context.type,
+    budgetMonths: context.categoryId && context.budgetMonths?.length
+      ? [...new Set(context.budgetMonths.filter(isValidYearMonth))].sort().join(",") : undefined,
     review: context.review ? "1" : undefined,
     transactionId: context.transactionId,
   });
@@ -107,6 +111,7 @@ export type ParsedTransactionsContext = {
   dateFrom?: string;
   dateTo?: string;
   type?: TransactionsTypeFilter;
+  budgetMonths?: string[];
   review?: boolean;
   transactionId?: string;
 };
@@ -159,6 +164,14 @@ export function parseTransactionsContext(
     }
   }
 
+  const budgetMonths = searchParams.get("budgetMonths")?.split(",");
+  const { dateFrom, dateTo } = result;
+  if (categoryId && dateFrom && dateTo && dateFrom <= dateTo &&
+      budgetMonths?.length && budgetMonths.every(isValidYearMonth)) {
+    const months = [...new Set(budgetMonths)].sort().filter(month =>
+      month >= dateFrom.slice(0, 7) && month <= dateTo.slice(0, 7));
+    if (months.length) result.budgetMonths = months;
+  }
   return result;
 }
 
@@ -171,6 +184,7 @@ export function hasTransactionsContext(searchParams: URLSearchParams) {
     searchParams.has("dateFrom") ||
     searchParams.has("dateTo") ||
     searchParams.has("type") ||
+    searchParams.has("budgetMonths") ||
     searchParams.has("review") ||
     searchParams.has("transactionId")
   );

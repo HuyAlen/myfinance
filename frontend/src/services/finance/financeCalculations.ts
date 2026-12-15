@@ -2031,7 +2031,7 @@ export type BudgetSpending = {
 
 function matchesBudgetSpending(
   transaction: Transaction,
-  budget: Budget,
+  budget: Pick<Budget, "categoryId" | "month">,
   planningGroup: CategoryPlanningGroup,
 ): boolean {
   if (
@@ -2074,22 +2074,25 @@ export function deriveBudgetSpendingStatus(
  * Canonical spend/remaining/usage/over-budget calculation for a single
  * Budget row. Pure, deterministic, no React/Supabase dependency.
  */
+export function getBudgetSpendingTransactions(input: {
+  budget: Pick<Budget, "categoryId" | "month">;
+  transactions: Transaction[];
+  categories: Category[];
+}): Transaction[] {
+  const categoryById = buildCategoryMap(input.categories);
+  const group = getCategoryPlanningGroup(categoryById.get(input.budget.categoryId));
+  return input.transactions.filter(transaction => matchesBudgetSpending(transaction, input.budget, group));
+}
+
 export function calculateBudgetSpending(input: {
   budget: Budget;
   transactions: Transaction[];
   categories: Category[];
 }): BudgetSpending {
-  const { budget, transactions, categories } = input;
-  const categoryById = buildCategoryMap(categories);
-  const planningGroup = getCategoryPlanningGroup(
-    categoryById.get(budget.categoryId),
+  const { budget } = input;
+  const spent = getBudgetSpendingTransactions(input).reduce(
+    (sum, transaction) => sum + transaction.amount, 0,
   );
-
-  const spent = transactions
-    .filter((transaction) =>
-      matchesBudgetSpending(transaction, budget, planningGroup),
-    )
-    .reduce((sum, transaction) => sum + transaction.amount, 0);
 
   const limit = budget.limitAmount;
   const remaining = limit - spent;
