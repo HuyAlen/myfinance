@@ -15,7 +15,10 @@ function evidence(): BrowserEvidence {
   }
   return { baselineSha: BASELINE_SHA, candidateSha: sha, fixtureId: "disposable-test", samples };
 }
-describe("Performance V2 browser release gate", () => {
+describe("P6 active-route browser release gate", () => {
+  it("includes active routes and excludes the retired 3D scene", () => {
+    expect(REQUIRED_CASES).toEqual(["dashboard","quick-record","transactions","wallets","savings","investments","forex","debts","goals","budgets","reports","recurring","ai-insights","settings","categories","activity","help"]);
+  });
   it("calculates nearest-rank percentiles deterministically", () => {
     expect(percentile([10,2,3,4,5,6,7,8,9,1],.95)).toBe(10);
     expect(percentile([1,2,3,4],.5)).toBe(2);
@@ -25,7 +28,7 @@ describe("Performance V2 browser release gate", () => {
     const result = evaluateBrowserEvidence(evidence(),sha);
     expect(result.status).toBe("BROWSER_PASS");
     expect(result.duplicateReduction).toBeCloseTo(2/3);
-    expect(Object.keys(result.summaries)).toHaveLength(96);
+    expect(Object.keys(result.summaries)).toHaveLength(2 * PROFILES.length * MODES.length * REQUIRED_CASES.length);
   });
   it("holds on missing runs, wrong commit, or omitted fixture", () => {
     const e = evidence();

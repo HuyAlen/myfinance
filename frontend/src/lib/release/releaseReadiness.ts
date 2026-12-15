@@ -1,12 +1,12 @@
 /**
- * P5 release decision. Accepts reviewed evidence metadata, not raw financial
+ * P6 release decision (P5 checks plus branch protection and telemetry edge-limit evidence). Accepts reviewed evidence metadata, not raw financial
  * data. A PASS means the supplied evidence inventory meets policy, not that
  * this pure evaluator authenticated an artifact or ran the underlying tests.
  */
 export const RELEASE_CHECKS = {
   ci: ["locked-install","typescript","eslint","vitest","production-build","http-smoke"],
   financial: ["income-expense-transfer","wallet-reconciliation","savings-mutations","portfolio-forex-mutations","budget-goal-parity","recurring-retry","backup-restore"],
-  security: ["owner-member-viewer","cross-owner-rls","workspace-switch","auth-expiry","ai-consent-revocation","ai-confirmation","production-acl-readonly"],
+  security: ["owner-member-viewer","cross-owner-rls","workspace-switch","auth-expiry","ai-consent-revocation","ai-confirmation","production-acl-readonly","main-branch-required-ci","telemetry-edge-limit"],
   performance: ["paired-browser-p95","database-readonly-plans","no-financial-regression"],
   device: ["desktop-browser","iphone-safari","android-browser","dark-mode","keyboard-modal-focus","pwa-reload"],
   deployment: ["exact-deployed-sha","production-readonly-smoke","rollback-target-reviewed"],

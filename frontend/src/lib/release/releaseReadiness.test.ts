@@ -5,7 +5,15 @@ function complete():ReleaseReport{
   return {candidateSha:sha,evidence:(Object.keys(RELEASE_CHECKS) as ReleaseDomain[]).flatMap(domain=>
     RELEASE_CHECKS[domain].map(check=>({domain,check,candidateSha:sha,status:"PASS" as const,evidenceId:domain+":"+check,reviewed:true})))};
 }
-describe("P5 fail-closed release evidence inventory",()=>{
+describe("P6 fail-closed release evidence inventory",()=>{
+  it("preserves P5 checks and requires branch protection and telemetry edge-limit evidence",()=>{
+    const report=complete();
+    expect(evaluateReleaseReadiness(report,sha).requiredCount).toBe(34);
+    report.evidence=report.evidence.filter(r=>r.check!=="main-branch-required-ci" && r.check!=="telemetry-edge-limit");
+    const result=evaluateReleaseReadiness(report,sha);
+    expect(result.status).toBe("HOLD");
+    expect(result.statusByDomain.security).toBe("HOLD");
+  });
   it("requires every independently reviewed exact-commit gate",()=>{
     const result=evaluateReleaseReadiness(complete(),sha);
     expect(result.status).toBe("EVIDENCE_COMPLETE");

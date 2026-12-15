@@ -3,11 +3,13 @@
  * reviewed CI, financial mutation/scope evidence and database query evidence.
  * No balances, account IDs, credentials or network URLs in the result.
  */
-export const BASELINE_SHA = "aeb3ec485f74b7177eb0f9e2f4f9b988de96e447";
+// P6 active-route gate; P5 main includes the retired route redirect.
+export const BASELINE_SHA = "cdcfbedb15205fa787902daae9bcc931f54ec03d";
 export const MIN_RUNS = 10;
 export const REQUIRED_CASES = [
   "dashboard", "quick-record", "transactions", "wallets", "savings", "investments",
-  "forex", "debts", "goals", "budgets", "reports", "financial-world",
+  "forex", "debts", "goals", "budgets", "reports", "recurring", "ai-insights",
+  "settings", "categories", "activity", "help",
 ] as const;
 export const PROFILES = ["desktop", "mobile"] as const;
 export const MODES = ["cold", "warm"] as const;

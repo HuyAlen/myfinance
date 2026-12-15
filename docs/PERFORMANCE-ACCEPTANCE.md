@@ -1,7 +1,10 @@
-# Performance Acceptance & Final Release Gate — PR #66
+# Performance Acceptance & Final Release Gate — P6 active routes
 
-This is an operator-run gate, not a release approval. Existing baseline is
-`aeb3ec485f74b7177eb0f9e2f4f9b988de96e447`. Test the exact current PR head.
+This is an operator-run gate, not a release approval. The P6 matched baseline is
+P5 main `cdcfbedb15205fa787902daae9bcc931f54ec03d`. Test the exact current candidate.
+The historical PR #66 V2 baseline `aeb3ec485f74b7177eb0f9e2f4f9b988de96e447`
+and retired 3D scene results are separate and must not be mixed with P6 evidence.
+The latency and duplicate-reduction thresholds are unchanged; if no reduction can be demonstrated, the gate stays HOLD.
 The initial application candidate `5f6f7e3238ccccfe4baf33ae28c9fa54f0374526`
 passed 3,370 unit/contract tests and production build. SDK fixtures cut 12
 identical concurrent collection requests to 4. Those results are not a live
@@ -33,7 +36,7 @@ a verified unique selector and exact visible fixture value. Each case must
 assert first authoritative data and completed data (not merely a page title).
 Configure real warm-navigation clicks (including mobile menu, quick record
 form and Forex tab); do not substitute page.goto for warm navigation. All
-12 scenarios are mandatory. The script rejects missing scenarios and wrong
+17 active scenarios are mandatory; the retired 3D route is covered by HTTP redirect smoke instead. The script rejects missing scenarios and wrong
 source SHAs and will only access explicit loopback origins in the browser.
 Ensure both builds are configured for local Supabase also on the server.
 
