@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { AI_WORKSPACE_BLOCKED, assertAIPersonalFinanceWorkspace } from "@/src/services/finance/ai-agent/server/aiWorkspacePolicy.server";
 import { requireAIUser } from "@/src/services/finance/ai-agent/server/aiServerAuth";
 import { executeAIFinanceToolCall } from "@/src/services/finance/ai-agent/tools/aiToolExecutor.server";
 import type { AIActionFormPrepareRequest } from "@/src/services/finance/ai-agent/action-form/aiActionFormTypes";
@@ -16,6 +17,7 @@ function asRecord(value: unknown): Record<string, unknown> {
 export async function POST(request: Request) {
   try {
     const { user, supabase } = await requireAIUser(request);
+    await assertAIPersonalFinanceWorkspace({ userId: user.id, supabase });
     const payload =
       (await request.json()) as Partial<AIActionFormPrepareRequest>;
     const toolName =
@@ -76,7 +78,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json(
       { ok: false, error: message },
-      { status: message === "UNAUTHORIZED" ? 401 : 400 },
+      { status: message === "UNAUTHORIZED" ? 401 : message === AI_WORKSPACE_BLOCKED ? 403 : 400 },
     );
   }
 }

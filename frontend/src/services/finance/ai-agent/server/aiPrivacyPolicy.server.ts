@@ -1,6 +1,7 @@
 import type { Database } from "@/src/lib/database.types";
 import type { AIFinanceToolContext } from "../tools/aiToolTypes";
 import { getAISettings } from "./aiSettingsRepository";
+import { AI_WORKSPACE_BLOCKED, assertAIPersonalFinanceWorkspace } from "./aiWorkspacePolicy.server";
 
 /**
  * MYFINANCE-P0.2: mixed finance prompts contain both financial context and
@@ -36,6 +37,7 @@ export async function assertFinanceEgress(context: FinanceEgressContext): Promis
   if (!context?.userId || !context?.supabase || !context.consentRevision) {
     throw new AIPrivacyBlockedError();
   }
+  await assertAIPersonalFinanceWorkspace(context);
   try {
     const { row } = await getAISettings(context.supabase, context.userId);
     const revision = financeConsentRevision(row);
@@ -55,7 +57,7 @@ export function isAIPrivacyBlocked(error: unknown): boolean {
 export function publicAIError(error: unknown, fallback = "AI_REQUEST_FAILED"): string {
   if (isAIPrivacyBlocked(error)) return AI_PRIVACY_BLOCKED;
   const message = error instanceof Error ? error.message : "";
-  if (["UNAUTHORIZED", "CONVERSATION_NOT_FOUND", "SUPABASE_SERVER_CONFIG_MISSING", "AI_API_KEY_MISSING"].includes(message)) {
+  if (["UNAUTHORIZED", "CONVERSATION_NOT_FOUND", "SUPABASE_SERVER_CONFIG_MISSING", "AI_API_KEY_MISSING", AI_WORKSPACE_BLOCKED].includes(message)) {
     return message;
   }
   return fallback;

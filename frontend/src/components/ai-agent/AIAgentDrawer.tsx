@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 
 import { useAuth } from "@/src/components/auth/AuthProvider";
+import { useHousehold } from "@/src/components/household/HouseholdProvider";
 import { measureAndReport } from "@/src/lib/performance/performanceMarks";
 import AIConversationHistory from "./AIConversationHistory";
 import { AICompanionOrb, AICompanionStatus } from "./AICompanionVisual";
@@ -503,7 +504,25 @@ function MessageBubble({
 // Unchanged prior messages do not need to render on each new stream chunk.
 const MemoizedMessageBubble = memo(MessageBubble);
 
-export default function AIAgentDrawer({ open, onClose }: AIAgentDrawerProps) {
+export default function AIAgentDrawer(props: AIAgentDrawerProps) {
+  const { session } = useAuth();
+  const { financeOwnerUserId, loading } = useHousehold();
+  if (session && (loading || financeOwnerUserId !== session.user.id)) {
+    if (!props.open) return null;
+    return (
+      <section role="dialog" aria-label="Trợ lý AI cá nhân" data-ai-companion-drawer="true" className="fixed inset-0 z-80 flex items-center justify-center bg-white p-5 shadow-xl lg:inset-auto lg:right-4 lg:top-4 lg:bottom-4 lg:w-140 lg:rounded-4xl" onKeyDown={(event) => { if (event.key === "Escape") props.onClose(); }}>
+        <div className="max-w-sm space-y-4 text-center">
+          <h2 className="text-lg font-black text-slate-900">MyFinance AI · Cá nhân</h2>
+          <p className="text-sm leading-6 text-slate-600">{loading ? "Đang xác minh không gian tài chính..." : "Trợ lý AI hiện chỉ hỗ trợ không gian tài chính cá nhân. Vui lòng chuyển về không gian của bạn để tránh phân tích hoặc cập nhật nhầm dữ liệu gia đình."}</p>
+          <button type="button" onClick={props.onClose} className="min-h-11 rounded-xl bg-blue-600 px-5 font-bold text-white">Đóng</button>
+        </div>
+      </section>
+    );
+  }
+  return <PersonalAIAgentDrawer {...props} />;
+}
+
+function PersonalAIAgentDrawer({ open, onClose }: AIAgentDrawerProps) {
   const { session, loading: authLoading } = useAuth();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
@@ -1070,7 +1089,7 @@ export default function AIAgentDrawer({ open, onClose }: AIAgentDrawerProps) {
               <AICompanionOrb size="md" state={companionState} />
               <div className="min-w-0 flex-1">
                 <h2 className="break-words text-[13px] font-black leading-tight text-[var(--finance-text)] sm:text-[15px]">
-                  MyFinance AI
+                  MyFinance AI · Cá nhân
                 </h2>
                 <AICompanionStatus state={companionState} />
               </div>

@@ -3,6 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Database } from "@/src/lib/database.types";
 import { POST as chat } from "@/app/api/ai-finance/chat/route";
 import { POST as stream } from "@/app/api/ai-finance/chat/stream/route";
+import { GET as formOptions } from "@/app/api/ai-finance/action-forms/options/route";
+import { POST as formPrepare } from "@/app/api/ai-finance/action-forms/prepare/route";
+import { POST as confirmAction } from "@/app/api/ai-finance/actions/[actionId]/confirm/route";
 import { encryptAIKey } from "./aiKeyEncryption";
 import { listExternalAIHistory } from "./aiConversationRepository";
 import { sealExternalFinanceTurn, type PrivacyHistoryRow } from "./aiPrivacyHistory.server";
@@ -32,6 +35,8 @@ type FixtureOptions = {
   fallback?: boolean;
   missingSettings?: boolean;
   settingsFailure?: boolean;
+  scopeOwner?: string | null;
+  scopeFailure?: boolean;
 };
 
 function fixture(options: FixtureOptions = {}) {
@@ -55,6 +60,7 @@ function fixture(options: FixtureOptions = {}) {
   const requests: { table: string; method: string }[] = [];
   const providerBodies: string[] = [];
   let sequence = 0;
+  let activeOwner = options.scopeOwner === undefined ? owner : options.scopeOwner;
   let failWallets = false;
   let onWalletRead: (() => void) | undefined;
   let onProvider: ((index: number) => Response) | undefined;
@@ -72,6 +78,10 @@ function fixture(options: FixtureOptions = {}) {
     const url = new URL(req.url);
     expect(url.origin).toBe("https://privacy-fixture.invalid");
     const table = url.pathname.split("/").at(-1) ?? "";
+    if (url.pathname.endsWith("/rpc/get_finance_scope_owner_user_id")) {
+      expect(req.method).toBe("POST");
+      return options.scopeFailure ? dbError(upstreamError) : Response.json(activeOwner);
+    }
     if (!Object.hasOwn(tables, table)) throw new Error("Unexpected fixture table: " + table);
     requests.push({ table, method: req.method });
     if (table === "ai_user_settings" && options.settingsFailure) return dbError(upstreamError);
@@ -141,6 +151,7 @@ function fixture(options: FixtureOptions = {}) {
   vi.stubGlobal("fetch", provider);
   return {
     client, settings, tables, requests, providerBodies, provider, revoke,
+    switchOwner(next: string | null) { activeOwner = next; },
     onProvider(callback: (index: number) => Response) { onProvider = callback; },
     onWalletRead(callback: () => void) { onWalletRead = callback; },
     failWallets() { failWallets = true; },
@@ -189,6 +200,23 @@ describe.each([["Chat", chat], ["Streaming", stream]] as const)("%s actual route
     expect(f.provider).not.toHaveBeenCalled();
     expect(f.tables.ai_messages).toHaveLength(0);
     expect(f.requests.every(r => r.table === "ai_user_settings")).toBe(true);
+  });
+  it.each([{scopeOwner:"another-owner"}, {scopeOwner:null}, {scopeFailure:true}])("rejects an unverified or non-personal workspace before finance access: %j", async (options) => {
+    const f = fixture(options);
+    const response = await call(handler);
+    expect(response.status).toBe(403);
+    expect(await read(response)).toEqual({ error: "AI_WORKSPACE_BLOCKED" });
+    expect(f.requests).toHaveLength(0);
+    expect(f.provider).not.toHaveBeenCalled();
+  });
+  it("stops before further provider processing when workspace switches during planning", async () => {
+    const f = fixture();
+    f.onProvider(() => { f.switchOwner("another-owner"); return Response.json({ output_text: JSON.stringify(validPlan) }); });
+    const response = await call(handler);
+    expect(response.status).toBe(403);
+    expect(await read(response)).toEqual({ error: "AI_WORKSPACE_BLOCKED" });
+    expect(f.providerBodies).toHaveLength(1);
+    expect(f.tables.ai_messages.filter(m => m.role === "assistant")).toHaveLength(0);
   });
   it("uses local fallback without any outbound request when one grant is off", async () => {
     const f = fixture({ finance: true, rules: false });
@@ -343,6 +371,24 @@ describe.each([["Chat", chat], ["Streaming", stream]] as const)("%s actual route
     expect(result).toMatchObject({ source: "local", pendingActions: [{ id: "pending-1" }] });
     expect(f.provider).not.toHaveBeenCalled();
   }, 15000);
+});
+
+describe("AI workspace boundary on explicit actions", () => {
+  it("blocks form options, preparation and confirmation in another workspace before any finance reads or writes", async () => {
+    const f = fixture({scopeOwner: "another-owner"});
+    const headers = { authorization: "Bearer fixture-token", "content-type": "application/json" };
+    const result = await Promise.all([
+      formOptions(new Request("https://myfinance-fixture.invalid/api/ai-finance/action-forms/options?toolName=create_goal", { headers })),
+      formPrepare(new Request("https://myfinance-fixture.invalid/api/ai-finance/action-forms/prepare", { method: "POST", headers, body: JSON.stringify({toolName:"create_goal", values:{name:"Goal",targetAmount:100,currentAmount:0}}) })),
+      confirmAction(new Request("https://myfinance-fixture.invalid/api/ai-finance/actions/pending-1/confirm", { method: "POST", headers }), { params: Promise.resolve({actionId:"pending-1"}) }),
+    ]);
+    for (const response of result) {
+      expect(response.status).toBe(403);
+      expect(await response.json()).toMatchObject({ error: "AI_WORKSPACE_BLOCKED" });
+    }
+    expect(f.requests).toHaveLength(0);
+    expect(f.provider).not.toHaveBeenCalled();
+  });
 });
 
 describe("actual stateless Tool Calling runtime", () => {

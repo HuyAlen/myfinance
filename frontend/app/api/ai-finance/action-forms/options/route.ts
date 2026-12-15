@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { AI_WORKSPACE_BLOCKED, assertAIPersonalFinanceWorkspace } from "@/src/services/finance/ai-agent/server/aiWorkspacePolicy.server";
 import { requireAIUser } from "@/src/services/finance/ai-agent/server/aiServerAuth";
 import { loadAIActionFormOptions } from "@/src/services/finance/ai-agent/action-form/aiActionFormOptions.server";
 
@@ -8,6 +9,7 @@ export const runtime = "nodejs";
 export async function GET(request: Request) {
   try {
     const { user, supabase } = await requireAIUser(request);
+    await assertAIPersonalFinanceWorkspace({ userId: user.id, supabase });
     const url = new URL(request.url);
     const toolName = url.searchParams.get("toolName")?.trim() ?? "";
 
@@ -34,7 +36,9 @@ export async function GET(request: Request) {
         status:
           message === "UNAUTHORIZED"
             ? 401
-            : message === "ACTION_FORM_NOT_SUPPORTED"
+            : message === AI_WORKSPACE_BLOCKED
+              ? 403
+              : message === "ACTION_FORM_NOT_SUPPORTED"
               ? 404
               : 400,
       },

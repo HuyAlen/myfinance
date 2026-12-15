@@ -21,6 +21,9 @@ import {
 } from "lucide-react";
 
 import { useRealtimeTable } from "@/src/components/realtime/RealtimeProvider";
+import { useAuth } from "@/src/components/auth/AuthProvider";
+import { useHousehold } from "@/src/components/household/HouseholdProvider";
+import { createRecurringOccurrenceTransactionId } from "@/src/lib/recurring/recurringOccurrenceId";
 import { useDateFilter } from "@/src/components/layout/DateFilterProvider";
 import { useSuppressGlobalFabsWhileOpen } from "@/src/components/layout/FabVisibilityProvider";
 import ConfirmDialog, { type PendingConfirm } from "@/src/components/ui/ConfirmDialog";
@@ -28,6 +31,7 @@ import { SaveError } from "@/src/components/ui/SaveError";
 import { useToast } from "@/src/components/ui/ToastProvider";
 import {
   addTransaction,
+  assertRecurringFinanceScope,
   getCategories,
   getTransactions,
   getWallets,
@@ -65,6 +69,8 @@ type FilterMode = "all" | "income" | "expense" | "paused" | "issues";
 
 type ActualDraft = {
   schedule: RecurringMoneySchedule;
+  actorId: string;
+  ownerId: string;
   dueDate: string;
   amount: string;
   walletId: string;
@@ -123,6 +129,8 @@ export default function RecurringMoneyPage({ focusScheduleId = "" }: { focusSche
   const { selectedMonth, filterMode: globalFilterMode } = useDateFilter();
   const router = useRouter();
   const { toast } = useToast();
+  const { user } = useAuth();
+  const { financeOwnerUserId } = useHousehold();
   const [categories, setCategories] = useState<Category[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [wallets, setWallets] = useState<Wallet[]>([]);
@@ -483,6 +491,10 @@ export default function RecurringMoneyPage({ focusScheduleId = "" }: { focusSche
 
   function openRecordActual(schedule: RecurringMoneySchedule, dueDate?: string) {
     if (!schedule.enabled || schedule.issues.length > 0) return;
+    if (!user?.id || !financeOwnerUserId) {
+      toast({ variant: "warning", message: "Chưa xác minh được không gian tài chính. Vui lòng thử lại." });
+      return;
+    }
     const currentPeriod = reconcileCurrentMonthlyOccurrence({
       schedule, schedules, transactions, referenceDate: viewMonth.startDate,
     });
@@ -504,6 +516,8 @@ export default function RecurringMoneyPage({ focusScheduleId = "" }: { focusSche
     setActualError(null);
     setActualDraft({
       schedule,
+      actorId: user.id,
+      ownerId: financeOwnerUserId,
       dueDate: effectiveDate,
       amount: String(schedule.amount),
       walletId: schedule.walletId,
@@ -520,6 +534,10 @@ export default function RecurringMoneyPage({ focusScheduleId = "" }: { focusSche
     if (dueAction.status !== "due-today") return;
     if (!actualDraft || actualDraft.schedule.id !== schedule.id) return;
     const draft = actualDraft;
+    if (draft.actorId !== user?.id || draft.ownerId !== financeOwnerUserId) {
+      setActualError("Không gian tài chính đã thay đổi. Vui lòng mở lại giao dịch.");
+      return;
+    }
     if (draft.dueDate.slice(0, 7) !== viewMonth.monthKey) {
       setActualError("Tháng đang xem đã thay đổi. Vui lòng mở lại giao dịch.");
       return;
@@ -552,38 +570,72 @@ export default function RecurringMoneyPage({ focusScheduleId = "" }: { focusSche
       confirmText: "Ghi giao dịch",
       variant: schedule.type === "expense" ? "danger" : "info",
       onConfirm: async () => {
-        const latestTransactions = await getTransactions();
-        const latestMatch = reconcileRecurringOccurrence({
-          schedule, schedules, transactions: latestTransactions, dueDate: draft.dueDate,
-        });
-        if (latestMatch.status !== "pending") {
-          toast({ variant: "warning", message: "Kỳ này đã được ghi nhận. Không tạo giao dịch trùng." });
-          await reloadData();
+        try {
+          await assertRecurringFinanceScope(draft);
+          const [latestTransactions, latestCategories, latestWallets] = await Promise.all([
+            getTransactions(), getCategories(), getWallets(),
+          ]);
+          const latestSchedules = buildRecurringMoneySchedules({
+            categories: latestCategories, transactions: latestTransactions, wallets: latestWallets,
+            referenceDate: viewMonth.startDate,
+          });
+          const latestSchedule = latestSchedules.find(item => item.id === schedule.id);
+          if (!latestSchedule || !latestSchedule.enabled || latestSchedule.issues.length ||
+            latestSchedule.recurrence !== schedule.recurrence ||
+            latestSchedule.nextRunDate !== schedule.nextRunDate ||
+            latestSchedule.categoryId !== schedule.categoryId || latestSchedule.type !== schedule.type ||
+            !latestWallets.some(wallet => wallet.id === draft.walletId)) {
+            toast({ variant: "warning", message: "Lịch định kỳ hoặc ví đã thay đổi. Vui lòng mở lại giao dịch." });
+            await reloadData();
+            setActualDraft(null);
+            return;
+          }
+          const latestMatch = reconcileRecurringOccurrence({
+            schedule: latestSchedule, schedules: latestSchedules, transactions: latestTransactions, dueDate: draft.dueDate,
+          });
+          if (latestMatch.status !== "pending") {
+            toast({ variant: "warning", message: "Kỳ này đã được ghi nhận hoặc cần đối chiếu. Không tạo giao dịch trùng." });
+            await reloadData();
+            setActualDraft(null);
+            return;
+          }
+          const occurrenceId = await createRecurringOccurrenceTransactionId(draft.ownerId, latestSchedule, draft.dueDate);
+          const transaction: Transaction = {
+            id: occurrenceId,
+            type: latestSchedule.type,
+            amount,
+            categoryId: latestSchedule.categoryId,
+            walletId: draft.walletId,
+            note: draft.note.trim() || latestSchedule.title,
+            date: draft.date,
+          };
+          await assertRecurringFinanceScope(draft);
+          const result = await addTransaction(transaction);
+          if (result.error) {
+            // A competing client may have committed. Read the actual row
+            // instead of claiming our requested amount won.
+            await assertRecurringFinanceScope(draft);
+            const recorded = (await getTransactions()).some(item => item.id === occurrenceId);
+            if (recorded) {
+              toast({ variant: "warning", message: "Kỳ này đã có giao dịch thực tế. Vui lòng kiểm tra số tiền đã ghi nhận." });
+              setActualDraft(null);
+            } else {
+              toast({ variant: "error", message: result.error });
+            }
+            await reloadData();
+            return;
+          }
           setActualDraft(null);
-          return;
+          await reloadData();
+          toast({
+            variant: "success",
+            message: schedule.type === "income"
+              ? "Đã ghi nhận khoản thu thực tế."
+              : "Đã ghi nhận khoản chi thực tế.",
+          });
+        } catch (error) {
+          toast({ variant: "warning", message: error instanceof Error ? error.message + " Vui lòng kiểm tra giao dịch trước khi thử lại." : "Chưa xác minh được kết quả. Vui lòng kiểm tra giao dịch trước khi thử lại." });
         }
-        const transaction: Transaction = {
-          id: crypto.randomUUID(),
-          type: schedule.type,
-          amount,
-          categoryId: schedule.categoryId,
-          walletId: draft.walletId,
-          note: draft.note.trim() || schedule.title,
-          date: draft.date,
-        };
-        const result = await addTransaction(transaction);
-        if (result.error) {
-          toast({ variant: "error", message: result.error });
-          return;
-        }
-        setActualDraft(null);
-        await reloadData();
-        toast({
-          variant: "success",
-          message: schedule.type === "income"
-            ? "Đã ghi nhận khoản thu thực tế."
-            : "Đã ghi nhận khoản chi thực tế.",
-        });
       },
     });
   }

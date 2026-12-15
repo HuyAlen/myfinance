@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { AI_WORKSPACE_BLOCKED, assertAIPersonalFinanceWorkspace } from "@/src/services/finance/ai-agent/server/aiWorkspacePolicy.server";
 import { requireAIUser } from "@/src/services/finance/ai-agent/server/aiServerAuth";
 import { confirmAndExecutePendingAction } from "@/src/services/finance/ai-agent/server/aiWriteActionExecutor.server";
 
@@ -7,6 +8,7 @@ export const runtime = "nodejs";
 
 function statusForError(message: string) {
   if (message === "UNAUTHORIZED") return 401;
+  if (message === AI_WORKSPACE_BLOCKED) return 403;
   if (message === "PENDING_ACTION_NOT_FOUND") return 404;
   if (message === "PENDING_ACTION_EXPIRED") return 409;
   if (message === "PENDING_ACTION_IN_PROGRESS") return 409;
@@ -25,6 +27,7 @@ export async function POST(
 ) {
   try {
     const { user, supabase } = await requireAIUser(request);
+    await assertAIPersonalFinanceWorkspace({ userId: user.id, supabase });
     const { actionId } = await context.params;
 
     const result = await confirmAndExecutePendingAction({
