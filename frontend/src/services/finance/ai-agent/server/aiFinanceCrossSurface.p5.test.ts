@@ -122,6 +122,19 @@ describe("P5 cross-surface fixture reconciliation (actual SDK, no live RLS claim
       .toMatchObject({income:4_000_000,expense:1_200_000,net:2_800_000});
     expect(requests.filter(t=>t==="forex_cash_transactions")).toHaveLength(2);
   });
+  it.each([
+    {instant:"2026-11-30T16:59:59.000Z",day:"2026-11-30",month:"2026-11",income:7_000_000,expense:80_000,net:6_920_000},
+    {instant:"2026-11-30T17:00:00.000Z",day:"2026-12-01",month:"2026-12",income:4_000_000,expense:0,net:4_000_000},
+  ])("keeps the actual month-to-date ledger on the Vietnam month boundary: $instant",async(row)=>{
+    vi.useFakeTimers({toFake:["Date"]});
+    vi.setSystemTime(new Date(row.instant));
+    const {client}=scopedFixtureClient();
+    const context=await buildServerFinanceContext(client,owner);
+    const summary=await getFinancialSummaryTool.execute({userId:owner,supabase:client},{});
+    expect(summary.ok).toBe(true);
+    expect(summary.data).toMatchObject({month:row.month,asOf:row.day,income:row.income,expense:row.expense,cashFlow:row.net});
+    expect(context.totals).toMatchObject({currentMonthIncome:row.income,currentMonthExpense:row.expense,currentMonthCashFlow:row.net});
+  });
   it("fails closed if a required fee ledger cannot be loaded",async()=>{
     const {client}=scopedFixtureClient("forex_cash_transactions");
     await expect(buildServerFinanceContext(client,owner)).rejects.toThrow();
