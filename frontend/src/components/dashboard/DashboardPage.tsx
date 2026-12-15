@@ -162,6 +162,7 @@ import {
   getWallets,
 } from "@/src/services/finance/financeStorage";
 
+import { buildBudgetPeriodRollupsFromTransactions, getExpenseBudgetRollups, summarizeBudgetRollups } from "@/src/components/budgets/budgetPeriodRollup";
 import {
   buildCategorySpendingData,
   buildMonthlyCashFlowData,
@@ -2810,24 +2811,17 @@ export default function DashboardPage() {
         ? daysInMonth
         : 0;
 
-    const monthTransactions = transactions.filter((transaction) => {
-      if (isInternalTransferTransaction(transaction)) return false;
-
-      const date = new Date(transaction.date);
-      return (
-        !Number.isNaN(date.getTime()) &&
-        date.getFullYear() === year &&
-        date.getMonth() === monthIndex
-      );
-    });
+    const monthRange = {
+      startDate: `${monthKey}-01`,
+      endDate: `${monthKey}-${String(daysInMonth).padStart(2, "0")}`,
+    };
+    const monthTransactions = filterTransactionsByDateRange(transactions, monthRange);
     const monthFlow = calculateFinanceFlowSnapshot({
       transactions: monthTransactions,
       categories,
+      savingMovements: savingTransactions,
       forexCashTransactions,
-      dateRange: {
-        startDate: `${monthKey}-01`,
-        endDate: `${monthKey}-${String(daysInMonth).padStart(2, "0")}`,
-      },
+      dateRange: monthRange,
     });
     const income = monthFlow.income;
     const expense = monthFlow.realExpense;
@@ -2835,20 +2829,21 @@ export default function DashboardPage() {
       isCurrentMonth && elapsedDays > 0
         ? Math.round((expense / elapsedDays) * daysInMonth)
         : expense;
-    const budgetLimit = budgets
-      .filter((budget) => budget.month.startsWith(monthKey))
-      .reduce((sum, budget) => sum + Math.max(budget.limitAmount, 0), 0);
+    const expenseBudget = summarizeBudgetRollups(getExpenseBudgetRollups(
+      buildBudgetPeriodRollupsFromTransactions({ budgets, transactions: monthTransactions, categories, dateRange: monthRange }),
+      categories,
+    ));
+    const budgetLimit = expenseBudget.totalLimit;
+    const budgetSpent = expenseBudget.totalSpent;
+    const projectedBudgetSpent = isCurrentMonth && elapsedDays > 0
+      ? Math.round((budgetSpent / elapsedDays) * daysInMonth) : budgetSpent;
     const progress =
       daysInMonth > 0 ? Math.round((elapsedDays / daysInMonth) * 100) : 0;
-    const budgetUsage =
-      budgetLimit > 0 ? Math.round((expense / budgetLimit) * 100) : 0;
+    const budgetUsage = expenseBudget.percent;
     const projectedBudgetUsage =
-      budgetLimit > 0 ? Math.round((projectedExpense / budgetLimit) * 100) : 0;
-    const budgetUsageStatus = deriveBudgetSpendingStatus(expense, budgetLimit);
-    const projectedBudgetUsageStatus = deriveBudgetSpendingStatus(
-      projectedExpense,
-      budgetLimit,
-    );
+      budgetLimit > 0 ? Math.round((projectedBudgetSpent / budgetLimit) * 100) : 0;
+    const budgetUsageStatus = expenseBudget.status;
+    const projectedBudgetUsageStatus = deriveBudgetSpendingStatus(projectedBudgetSpent, budgetLimit);
 
     return {
       year,
@@ -2859,6 +2854,7 @@ export default function DashboardPage() {
       income,
       expense,
       projectedExpense,
+      budgetSpent,
       budgetLimit,
       budgetUsage,
       projectedBudgetUsage,
@@ -2870,6 +2866,7 @@ export default function DashboardPage() {
     categories,
     dashboardMonthKey,
     forexCashTransactions,
+    savingTransactions,
     selectedMonth,
     selectedYear,
     transactions,
@@ -2888,7 +2885,7 @@ export default function DashboardPage() {
   const monthlySpendingPace = useMemo(
     () =>
       buildMonthlySpendingPace({
-        spent: monthlyPulse.expense,
+        spent: monthlyPulse.budgetSpent,
         budgetLimit: monthlyPulse.budgetLimit,
         elapsedDays: monthlyPulse.elapsedDays,
         daysInMonth: monthlyPulse.daysInMonth,
@@ -2897,7 +2894,7 @@ export default function DashboardPage() {
       monthlyPulse.budgetLimit,
       monthlyPulse.daysInMonth,
       monthlyPulse.elapsedDays,
-      monthlyPulse.expense,
+      monthlyPulse.budgetSpent,
     ],
   );
 
@@ -4984,7 +4981,7 @@ export default function DashboardPage() {
                 color="text-blue-600"
               />
               <MiniStat
-                label="Dùng ngân sách"
+                label="Dùng ngân sách chi tiêu"
                 value={
                   monthlyPulse.budgetLimit > 0
                     ? `${monthlyPulse.budgetUsage}%`
@@ -5001,7 +4998,7 @@ export default function DashboardPage() {
                 }
               />
               <MiniStat
-                label="Dự báo ngân sách"
+                label="Dự báo dùng ngân sách"
                 value={
                   monthlyPulse.budgetLimit > 0
                     ? `${monthlyPulse.projectedBudgetUsage}%`

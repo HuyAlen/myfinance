@@ -1,4 +1,5 @@
-import type { Budget } from "@/src/types/finance";
+import type { Budget, Category, Transaction } from "@/src/types/finance";
+import { calculateBudgetSpending, deriveBudgetSpendingStatus, filterTransactionsByDateRange, getCategoryPlanningGroup, type DateRangeInput } from "@/src/services/finance/financeCalculations";
 
 export type BudgetPeriodBreakdown = {
   budgetId: string;
@@ -151,4 +152,45 @@ export function buildBudgetPeriodRollups({
       };
     })
     .sort((a, b) => a.categoryId.localeCompare(b.categoryId));
+}
+
+/** One selected-period model shared by Budget, Dashboard and Reports. */
+export function buildBudgetPeriodRollupsFromTransactions(input: {
+  budgets: Budget[];
+  transactions: Transaction[];
+  categories: Category[];
+  dateRange: DateRangeInput;
+}): BudgetPeriodRollup[] {
+  const transactions = filterTransactionsByDateRange(input.transactions, input.dateRange);
+  return buildBudgetPeriodRollups({
+    budgets: input.budgets,
+    startDate: input.dateRange.startDate,
+    endDate: input.dateRange.endDate,
+    getSpent: budget => calculateBudgetSpending({ budget, transactions, categories: input.categories }).spent,
+  });
+}
+
+/** Consumption budgets are different from saving/investment plans. */
+export function getExpenseBudgetRollups(rollups: BudgetPeriodRollup[], categories: Category[]) {
+  const categoryById = new Map(categories.map(category => [category.id, category]));
+  return rollups.filter(row => {
+    const group = getCategoryPlanningGroup(categoryById.get(row.categoryId));
+    return group === "fixed" || group === "variable";
+  });
+}
+
+export function summarizeBudgetRollups(rollups: readonly BudgetPeriodRollup[]) {
+  const totalLimit = rollups.reduce((sum, row) => sum + row.limit, 0);
+  const totalSpent = rollups.reduce((sum, row) => sum + row.spent, 0);
+  const violations = rollups.filter(row => row.spent > row.limit);
+  return {
+    totalLimit,
+    totalSpent,
+    remaining: totalLimit - totalSpent,
+    percent: totalLimit > 0 ? Math.round((totalSpent / totalLimit) * 100) : 0,
+    status: deriveBudgetSpendingStatus(totalSpent, totalLimit),
+    categoryCount: rollups.length,
+    adherenceScore: rollups.length ? Math.round((rollups.length - violations.length) / rollups.length * 100) : null,
+    violations,
+  };
 }

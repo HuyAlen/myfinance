@@ -26,7 +26,7 @@ describe("ReportsPage temporal scope and metric integrity (REPORTS-CORRECTNESS-1
 
   it("validates custom ranges in filtering and keeps the date controls ordered", () => {
     expect(source).toContain("function isValidCustomRange(customStart: string, customEnd: string)");
-    expect(normalized).toContain('case "custom": if (!isValidCustomRange(customStart, customEnd)) return [];');
+    expect(source).toContain('if (!isValidCustomRange(customStart, customEnd)) return [];');
     expect(source).toContain("max={customEnd || undefined}");
     expect(source).toContain("min={customStart || undefined}");
     expect(source).toContain("setCustomRange(nextStart, nextStart > customEnd ? nextStart : customEnd)");
@@ -82,9 +82,10 @@ describe("ReportsPage temporal scope and metric integrity (REPORTS-CORRECTNESS-1
     const block = source.slice(start, end);
     expect(block).toContain("getComparisonAnchor(");
     expect(block).toContain("periodMode");
-    expect(block).toContain("previousEquivalentPeriodTxns");
-    expect(block).toContain("shiftIsoDateByYears(customStart, -1)");
-    expect(block).toContain("getTotalIncome(filtered)");
+    expect(block).toContain("previousEquivalentFlow");
+    expect(block).toContain("shiftIsoDateByYears(dateRange.startDate, -1)");
+    expect(block).toContain("delta(currentPeriodFlow.income, previousEquivalentFlow.income)");
+    expect(block).toContain("delta(currentPeriodFlow.realExpense, previousEquivalentFlow.realExpense)");
     expect(block).not.toContain("const now = new Date()");
   });
 
