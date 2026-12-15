@@ -28,7 +28,8 @@ describe("P3 shared mobile controls — real server-rendered markup and source c
     expect(html).toContain('tabindex="-1"');
     expect(html).toContain('h-(--app-height)');
     expect(html).toContain('data-finance-dialog-body="true"');
-    expect(html).toContain('overflow-y-auto');
+    expect(html).toContain('overflow-x-hidden overflow-y-hidden');
+    expect(html).toContain('overflow-x-hidden overflow-y-auto');
     expect(html).toContain('size-11');
     expect(renderToStaticMarkup(createElement(AppModal,{...props,open:false}))).toBe("");
   });
@@ -39,7 +40,8 @@ describe("P3 shared mobile controls — real server-rendered markup and source c
     expect(html).toContain("min-h-11");
     expect(html).toContain("Hủy");
     expect(html).toContain("Xác nhận");
-    expect(html).toContain("overflow-y-auto");
+    expect(html).toContain("overflow-x-hidden overflow-y-auto");
+    expect(html).toContain("z-110");
   });
   it("keeps currency digits unchanged and associates the label and error with the input", () => {
     const html = renderToStaticMarkup(createElement(CurrencyInput,{label:"Số tiền",value:"1250000",onChange:noop,error:"Không hợp lệ",required:true}));
@@ -77,21 +79,26 @@ describe("P3 shared mobile controls — real server-rendered markup and source c
     expect(saveError).toContain("[overflow-wrap:anywhere]");
     expect(saveError).toContain("size-11");
   });
-  it("scopes async feedback, keeps dialog controls and allows large exact amounts to wrap", () => {
+  it("scopes async feedback, keeps dialog controls and preserves complete amounts", () => {
     const toast = read("components/ui/ToastProvider.tsx");
     expect(toast).toContain("if (activeScopeRef.current !== scope) return;");
     expect(toast).toContain("notices.filter(notice => notice.scope === scope)");
     expect(toast).not.toContain("console.log");
     const dashboard = read("components/dashboard/DashboardPage.tsx");
-    for (const marker of ["hero-net-worth","hero-mini","daily-metric","mini-stat","kpi"]) {
+    for (const marker of ["hero-net-worth","hero-mini","daily-metric","mini-stat"]) {
       const start = dashboard.indexOf('data-dashboard-number="'+marker+'"');
       expect(start).toBeGreaterThanOrEqual(0);
       const region = dashboard.slice(start,dashboard.indexOf("title=",start));
       expect(region).toContain("[overflow-wrap:anywhere]");
       expect(region).not.toContain("whitespace-nowrap");
     }
+    const kpiStart = dashboard.indexOf('data-dashboard-number="kpi"');
+    expect(kpiStart).toBeGreaterThanOrEqual(0);
+    const kpi = dashboard.slice(kpiStart, dashboard.indexOf("title=", kpiStart));
+    expect(kpi).toContain("max-w-full overflow-x-auto whitespace-nowrap");
+    expect(kpi).toContain('data-dashboard-kpi-value="full-vnd"');
     const transaction = read("components/transactions/TransactionsPage.tsx");
-    expect(transaction).toContain("h-(--app-height) overflow-hidden z-100");
+    expect(transaction).toContain("h-(--app-height) overflow-x-hidden overflow-y-hidden z-100");
     expect(transaction).toContain("containFinanceDialogTab(event, panel)");
     expect(transaction).toContain("if (!isTopFinanceDialog(panel)) return;");
     expect(transaction).toContain("setIsFormOpen(false);");

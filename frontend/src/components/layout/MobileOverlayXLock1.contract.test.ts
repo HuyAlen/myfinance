@@ -26,9 +26,14 @@ const recurringPath = "src/components/recurring/RecurringMoneyPage.tsx";
 const recurringSource = read(recurringPath);
 
 function fixedOverlayClassNames(source: string) {
-  return [...source.matchAll(/className="([^"]*fixed inset-0[^"]*)"/g)].map(
-    (match) => match[1],
-  );
+  return [...source.matchAll(/className="([^"]*)"/g)].map(match => match[1]).filter(className => {
+    const tokens = className.split(/\s+/);
+    return tokens.includes("fixed") && (
+      tokens.includes("inset-0") ||
+      (tokens.includes("inset-x-0") && tokens.includes("top-0") &&
+        tokens.includes("h-(--app-height)"))
+    );
+  });
 }
 
 function verticalScrollerClassNames(source: string) {
@@ -47,6 +52,9 @@ describe("MOBILE-OVERLAY-X-LOCK-1", () => {
           className,
           `${relativePath} fixed overlay must clip horizontal overflow`,
         ).toContain("overflow-x-hidden");
+        if (className.includes("h-(--app-height)")) {
+          expect(className).toContain("overflow-y-hidden");
+        }
       }
     }
 

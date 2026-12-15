@@ -6337,7 +6337,7 @@ function KpiCard({
             <p
               data-dashboard-number="kpi"
               data-dashboard-kpi-value="full-vnd"
-              className={"mt-0.5 block max-w-full whitespace-normal [overflow-wrap:anywhere] text-[clamp(12px,3.4vw,17px)] font-black leading-6 tracking-[-0.04em] tabular-nums sm:mt-1 sm:text-[clamp(15px,1.3vw,20px)] " + styles.value}
+              className={"mt-0.5 block max-w-full overflow-x-auto whitespace-nowrap text-[clamp(12px,3.4vw,17px)] font-black leading-6 tracking-[-0.04em] tabular-nums [scrollbar-width:none] sm:mt-1 sm:text-[clamp(15px,1.3vw,20px)] " + styles.value}
               title={value}
             >
               {value}

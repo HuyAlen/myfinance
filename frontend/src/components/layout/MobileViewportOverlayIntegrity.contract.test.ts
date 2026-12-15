@@ -39,7 +39,7 @@ describe("cross-page viewport overlay integrity", () => {
 
   it("covers every page family that owns a full-screen fixed overlay", () => {
     for (const source of pageOverlaySources) {
-      expect(source).toContain("fixed inset-0");
+      expect(source).toMatch(/className="[^"]*\bfixed\s+(?:inset-0\b|inset-x-0\s+top-0\b[^"]*h-\(--app-height\))[^"]*"/);
     }
 
     expect(recurring).toContain('data-recurring-mobile-viewport="true"');
@@ -51,12 +51,12 @@ describe("cross-page viewport overlay integrity", () => {
   it("keeps the Transactions editor above the shared header and bottom navigation", () => {
     expect(header).toContain("sticky top-0 z-30");
     expect(bottomNav).toContain("fixed inset-x-0 bottom-0 z-50");
-    expect(transactions).toMatch(/fixed\s+inset-0[^"]*\bz-100\b/);
+    expect(transactions).toMatch(/fixed\s+inset-x-0\s+top-0\b[^"]*h-\(--app-height\)[^"]*\boverflow-x-hidden\b[^"]*\bz-100\b/);
   });
 
   it("standardizes reusable and Dashboard dialogs above global mobile chrome", () => {
-    expect(appModal).toMatch(/fixed\s+inset-0[^"]*\bz-100\b/);
-    expect(confirmDialog).toMatch(/fixed\s+inset-0[^"]*\bz-100\b/);
+    expect(appModal).toMatch(/fixed\s+inset-x-0\s+top-0\b[^"]*\bz-100\b[^"]*h-\(--app-height\)[^"]*\boverflow-x-hidden\b/);
+    expect(confirmDialog).toMatch(/fixed\s+inset-x-0\s+top-0\b[^"]*\bz-110\b[^"]*h-\(--app-height\)[^"]*\boverflow-x-hidden\b/);
     expect(dashboard).toMatch(/fixed\s+inset-0[^"]*\bz-100\b/);
   });
 

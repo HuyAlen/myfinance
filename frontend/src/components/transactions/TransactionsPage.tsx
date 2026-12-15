@@ -3968,7 +3968,7 @@ export default function TransactionsPage() {
 
       {/* ── CRUD Form Modal ─────────────────────────────────────────────── */}
       {isFormOpen && (
-        <div className="fixed inset-x-0 top-0 h-(--app-height) overflow-hidden z-100 flex items-stretch justify-center bg-slate-950/55 p-0 sm:backdrop-blur-[2px] sm:items-center sm:p-4">
+        <div className="fixed inset-x-0 top-0 h-(--app-height) overflow-x-hidden overflow-y-hidden z-100 flex items-stretch justify-center bg-slate-950/55 p-0 sm:backdrop-blur-[2px] sm:items-center sm:p-4">
           <div
             ref={modalPanelRef}
             role="dialog"

@@ -50,7 +50,7 @@ export default function AppModal({ open, onClose, title, description, icon, size
   if (!open) return null;
   return (
     <div data-finance-dialog-layer="true"
-      className="fixed inset-x-0 top-0 z-100 flex h-(--app-height) items-end justify-center overflow-hidden bg-slate-950/35 px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:items-center sm:p-4 sm:backdrop-blur-sm"
+      className="fixed inset-x-0 top-0 z-100 flex h-(--app-height) items-end justify-center overflow-x-hidden overflow-y-hidden bg-slate-950/35 px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:items-center sm:p-4 sm:backdrop-blur-sm"
     >
       <div className="absolute inset-0" aria-hidden="true" onClick={onClose} />
       <div ref={panelRef} role="dialog" aria-modal="true" aria-labelledby={titleId}

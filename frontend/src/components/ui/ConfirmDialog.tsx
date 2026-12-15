@@ -89,7 +89,7 @@ export default function ConfirmDialog({
   }
 
   return (
-    <div data-finance-dialog-layer="true" className="fixed inset-x-0 top-0 z-110 flex h-(--app-height) items-center justify-center overflow-hidden bg-slate-950/40 px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]">
+    <div data-finance-dialog-layer="true" className="fixed inset-x-0 top-0 z-110 flex h-(--app-height) items-center justify-center overflow-x-hidden overflow-y-hidden bg-slate-950/40 px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]">
       <div
         ref={panelRef}
         role="dialog"
@@ -98,7 +98,7 @@ export default function ConfirmDialog({
         aria-describedby={descriptionId}
         aria-busy={isConfirming}
         tabIndex={-1}
-        className="max-h-full w-full min-w-0 max-w-md touch-pan-y overflow-y-auto overscroll-contain rounded-3xl bg-white p-4 shadow-2xl outline-none sm:p-6"
+        className="max-h-full w-full min-w-0 max-w-md touch-pan-y overflow-x-hidden overflow-y-auto overscroll-contain rounded-3xl bg-white p-4 shadow-2xl outline-none sm:p-6"
       >
         <h3 id={titleId} className="text-lg font-bold text-slate-900">
           {action.title || "Xác nhận"}
