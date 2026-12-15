@@ -109,6 +109,8 @@ import {
   type NotificationReadFilter,
 } from "@/src/lib/notifications/notificationReadState";
 import { runWhenIdle } from "@/src/lib/performance/runWhenIdle";
+import { getFinanceScopeRevision } from "@/src/services/finance/householdService";
+import { loadHeaderInvestmentSearch, takeHeaderSearchMatches } from "@/src/lib/performance/headerInvestmentSearch";
 import {
   buildDebtsHref,
   buildGoalsHref,
@@ -245,9 +247,7 @@ function buildSearchResults(query: string, data: AppData): SearchResult[] {
   const q = query.toLowerCase();
   const out: SearchResult[] = [];
 
-  data.transactions
-    .filter((t) => t.note?.toLowerCase().includes(q))
-    .slice(0, 2)
+  takeHeaderSearchMatches(data.transactions, (t) => Boolean(t.note?.toLowerCase().includes(q)), 2)
     .forEach((t) =>
       out.push({
         id: "tx-" + t.id,
@@ -651,6 +651,12 @@ export default function Header({
   // reconciliation, so there is exactly one place that can ever mutate
   // appData/notifList/hasHeaderDataLoaded.
   const [appData, setAppData] = useState<AppData>(EMPTY);
+  const [investmentSearchRevision, setInvestmentSearchRevision] = useState(0);
+  const [investmentSearch, setInvestmentSearch] = useState<{
+    scope: string;
+    revision: number;
+    data: Pick<AppData, "investments" | "forexAccounts"> | null;
+  } | null>(null);
   const [notifList, setNotifList] = useState<NotificationItem[]>([]);
   const [notifDataScope, setNotifDataScope] = useState<string | null>(notificationScope);
   const [notificationReadRevision, setNotificationReadRevision] = useState(0);
@@ -753,8 +759,45 @@ export default function Header({
   const actionRequiredCount = visibleNotifList.filter(
     (n) => !n.read && isActionRequiredPriority(n.priority),
   ).length;
-  const searchResults = buildSearchResults(searchQuery, appData);
   const showDrop = searchFocus && searchQuery.trim().length > 0;
+  const searchInvestmentReady = !!notificationScope &&
+    investmentSearch?.scope === notificationScope &&
+    investmentSearch.revision === investmentSearchRevision &&
+    investmentSearch.data !== null;
+  const searchDataReady = hasHeaderDataLoaded && !!notificationScope &&
+    notifDataScope === notificationScope && searchInvestmentReady;
+  const searchInvestmentError = showDrop && investmentSearch?.scope === notificationScope &&
+    investmentSearch?.revision === investmentSearchRevision && investmentSearch?.data === null;
+  const searchResults = useMemo(() => {
+    if (!showDrop || !searchDataReady || !investmentSearch?.data) return [];
+    return buildSearchResults(searchQuery, { ...appData, ...investmentSearch.data });
+  }, [showDrop, searchDataReady, searchQuery, appData, investmentSearch]);
+
+  // Portfolio/Forex records are search-only. Load on demand, not for every
+  // notification refresh. Never publish results from an old workspace or
+  // a search request invalidated while it was in flight.
+  useEffect(() => {
+    if (!showDrop || !notificationScope) return;
+    let active = true;
+    const scopeRevision = getFinanceScopeRevision();
+    const requestedScope = notificationScope;
+    void loadHeaderInvestmentSearch(getInvestments, getForexAccounts).then(data => {
+      if (active && requestedScope === notificationScopeRef.current &&
+          scopeRevision === getFinanceScopeRevision()) {
+        setInvestmentSearch({ scope: requestedScope, revision: investmentSearchRevision, data });
+      }
+    }, () => {
+      if (active && requestedScope === notificationScopeRef.current &&
+          scopeRevision === getFinanceScopeRevision()) {
+        setInvestmentSearch({ scope: requestedScope, revision: investmentSearchRevision, data: null });
+      }
+    });
+    return () => { active = false; };
+  }, [showDrop, notificationScope, investmentSearchRevision]);
+
+  const requestSearchRefresh = useCallback(() => {
+    setInvestmentSearchRevision(value => value + 1);
+  }, []);
 
   // NOTIF-FRESHNESS-1: the one canonical fetch+build+commit function.
   // FINANCE-DATA-1's readers reject on a genuine query failure instead of
@@ -767,6 +810,8 @@ export default function Header({
   // per field — never a partial/hybrid snapshot.
   const reloadHeaderData = useCallback(async () => {
     const requestedScope = notificationScopeRef.current;
+    if (!requestedScope) return;
+    const scopeRevision = getFinanceScopeRevision();
     try {
       const [
         transactions,
@@ -775,8 +820,6 @@ export default function Header({
         goals,
         budgets,
         debts,
-        investments,
-        forexAccounts,
         savings,
       ] = await Promise.all([
         getTransactions(),
@@ -785,8 +828,6 @@ export default function Header({
         getGoals(),
         getBudgets(),
         getDebts(),
-        getInvestments(),
-        getForexAccounts(),
         getSavings(),
       ]);
       const data: AppData = {
@@ -796,11 +837,12 @@ export default function Header({
         goals,
         budgets,
         debts,
-        investments,
-        forexAccounts,
+        investments: [],
+        forexAccounts: [],
         savings,
       };
       if (requestedScope !== notificationScopeRef.current) return;
+      if (scopeRevision !== getFinanceScopeRevision()) return;
       setAppData(data);
 
       // NOTIFICATION ORDERING FIX: newest-first, deterministic, and
@@ -896,11 +938,26 @@ export default function Header({
     };
   }, []);
 
-  // Threshold changes reuse the existing single-flight reload path rather
-  // than recomputing finance math during React render.
+  // On initial mount use the idle path below, not a second eager timer.
+  const previousThresholdsRef = useRef({
+    budget: notificationThresholds.budgetAlert,
+    debt: notificationThresholds.debtAlert,
+  });
   useEffect(() => {
-    if (notificationScope) requestHeaderRefresh();
+    const previous = previousThresholdsRef.current;
+    previousThresholdsRef.current = {
+      budget: notificationThresholds.budgetAlert,
+      debt: notificationThresholds.debtAlert,
+    };
+    if (notificationScope && (previous.budget !== notificationThresholds.budgetAlert ||
+        previous.debt !== notificationThresholds.debtAlert)) requestHeaderRefresh();
   }, [notificationScope, notificationThresholds.budgetAlert, notificationThresholds.debtAlert, requestHeaderRefresh]);
+
+  // Prioritize interactive requests over the background load.
+  useEffect(() => {
+    if ((showDrop || notifOpen) && notificationScope &&
+        (!hasHeaderDataLoaded || notifDataScope !== notificationScope)) requestHeaderRefresh();
+  }, [showDrop, notifOpen, notificationScope, hasHeaderDataLoaded, notifDataScope, requestHeaderRefresh]);
 
   // Cloud settings are account-owned Supabase Auth metadata. Remote wins when
   // present; an account without cloud data retains local P0 preferences until
@@ -962,16 +1019,15 @@ export default function Header({
     return () => window.clearTimeout(timer);
   }, [notificationScope, requestHeaderRefresh]);
 
-  // Notification dependencies and search-only entity dependencies both reuse
-  // the app-level RealtimeProvider channel. Wallet/Investment/Forex edits must
-  // refresh the global search index even when they do not create alerts.
+  // Wallets are a recurring-alert dependency. Portfolio and Forex accounts
+  // are search-only and must not cause a full notification/history reload.
   useRealtimeTable(
-    ["transactions", "budgets", "categories", "goals", "debts", "savings"],
+    ["transactions", "budgets", "categories", "goals", "debts", "savings", "wallets"],
     requestHeaderRefresh,
   );
   useRealtimeTable(
-    ["wallets", "investments", "forex_accounts"],
-    requestHeaderRefresh,
+    ["investments", "forex_accounts"],
+    requestSearchRefresh,
   );
 
   // Review acknowledgements are device UX state, not database rows, so a
@@ -1024,24 +1080,26 @@ export default function Header({
       document.removeEventListener("visibilitychange", handleVisibilityChange);
   }, [requestHeaderRefresh]);
 
-  // Load all data once on mount — feeds the global search index and the
-  // notification bell only, neither of which is above-the-fold critical
-  // content. Deferred to an idle moment so these 9 parallel full-table
-  // reads don't compete with the current route's own critical data fetch
-  // (e.g. Dashboard's Promise.all) for network/CPU right at startup.
+  // Load all data once on mount — the notification dependencies only.
+  // Portfolio and Forex search reads are independently demand-loaded.
+  // Defer the seven notification collections until idle.
   useEffect(() => {
     if (loadedRef.current) return;
     loadedRef.current = true;
+    let cancelled = false;
 
     runWhenIdle(() => {
+      if (cancelled) return;
       // A realtime event can arrive and complete its own reload before
       // this idle callback ever fires (e.g. a throttled/slow
       // requestIdleCallback) — skip the redundant fetch if so; any
       // still-in-flight realtime reload is already coalescing correctly
       // via runHeaderReload's own single-flight guard regardless.
       if (hasHeaderDataLoadedRef.current) return;
+      if (isReloadingHeaderDataRef.current) return;
       void runHeaderReload();
     });
+    return () => { cancelled = true; loadedRef.current = false; };
   }, [runHeaderReload]);
 
   // Handlers
@@ -1453,10 +1511,12 @@ export default function Header({
                     Enter — mở kết quả đầu tiên · Esc — đóng
                   </div>
                 </>
-              ) : !hasHeaderDataLoaded ? (
+              ) : !searchDataReady ? (
                 <div className="flex flex-col items-center py-8 text-sm">
                   <Search size={24} className="mb-2 text-slate-200" />
-                  <p className="text-slate-400">Đang tải dữ liệu tìm kiếm...</p>
+                  {searchInvestmentError ? (
+                    <button type="button" onClick={requestSearchRefresh} className="text-blue-600 font-semibold">Không tải được dữ liệu tìm kiếm. Thử lại</button>
+                  ) : <p className="text-slate-400">Đang tải dữ liệu tìm kiếm...</p>}
                 </div>
               ) : (
                 <div className="flex flex-col items-center py-8 text-sm">

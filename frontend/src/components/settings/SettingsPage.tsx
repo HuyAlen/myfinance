@@ -66,6 +66,7 @@ import {
 } from "@/src/lib/seasonalThemeSkins";
 import { useRealtime } from "@/src/components/realtime/RealtimeProvider";
 import { useHousehold } from "@/src/components/household/HouseholdProvider";
+import { getFinanceScopeRevision } from "@/src/services/finance/householdService";
 import { resolveBackupWorkspaceAccess } from "@/src/lib/settings/financeDataWorkspaceGuard";
 import { notifyFinancialTargetsSaved } from "@/src/lib/settings/useAccountFinancialTargets";
 import { SETTINGS_START_PAGES } from "@/src/lib/settings/effectivePreferences";
@@ -76,15 +77,7 @@ import {
   clearAllUserData,
   exportFinanceBackup,
   FINANCE_BACKUP_VERSION,
-  getBudgets,
-  getCategories,
-  getDebts,
-  getForexAccounts,
-  getGoals,
-  getInvestments,
-  getSavings,
-  getTransactions,
-  getWallets,
+  getFinanceRowCount,
   resetFinanceDemoData,
   restoreFinanceBackup,
   validateFinanceBackup,
@@ -202,6 +195,12 @@ function withSettingsTimeout<T>(request: Promise<T>, label: string): Promise<T> 
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
 export default function SettingsPage() {
+  const { user } = useAuth();
+  const { financeOwnerUserId, context } = useHousehold();
+  return <SettingsWorkspacePage key={JSON.stringify([user?.id, financeOwnerUserId, context?.activeHouseholdId])} />;
+}
+
+function SettingsWorkspacePage() {
   const { user, session } = useAuth();
   const { status, lastSync } = useRealtime();
   const { activeWorkspace, context: householdContext, loading: householdLoading } = useHousehold();
@@ -402,6 +401,7 @@ export default function SettingsPage() {
   // confirm dialog can still close after the reset/clear itself already
   // succeeded.
   const reloadStats = useCallback(async (): Promise<boolean> => {
+    const scopeRevision = getFinanceScopeRevision();
     try {
       const [
         wallets,
@@ -414,27 +414,28 @@ export default function SettingsPage() {
         savings,
         forexAccounts,
       ] = await Promise.all([
-        withSettingsTimeout(getWallets(), "wallets"),
-        withSettingsTimeout(getCategories(), "categories"),
-        withSettingsTimeout(getTransactions(), "transactions"),
-        withSettingsTimeout(getDebts(), "debts"),
-        withSettingsTimeout(getGoals(), "goals"),
-        withSettingsTimeout(getBudgets(), "budgets"),
-        withSettingsTimeout(getInvestments(), "investments"),
-        withSettingsTimeout(getSavings(), "savings"),
-        withSettingsTimeout(getForexAccounts(), "forex accounts"),
+        withSettingsTimeout(getFinanceRowCount("wallets"), "wallets"),
+        withSettingsTimeout(getFinanceRowCount("categories"), "categories"),
+        withSettingsTimeout(getFinanceRowCount("transactions"), "transactions"),
+        withSettingsTimeout(getFinanceRowCount("debts"), "debts"),
+        withSettingsTimeout(getFinanceRowCount("goals"), "goals"),
+        withSettingsTimeout(getFinanceRowCount("budgets"), "budgets"),
+        withSettingsTimeout(getFinanceRowCount("investments"), "investments"),
+        withSettingsTimeout(getFinanceRowCount("savings"), "savings"),
+        withSettingsTimeout(getFinanceRowCount("forex_accounts"), "forex accounts"),
       ]);
 
+      if (scopeRevision !== getFinanceScopeRevision()) return false;
       setStats({
-        wallets: wallets.length,
-        categories: categories.length,
-        transactions: transactions.length,
-        debts: debts.length,
-        goals: goals.length,
-        budgets: budgets.length,
-        investments: investments.length,
-        savings: savings.length,
-        forex: forexAccounts.length,
+        wallets,
+        categories,
+        transactions,
+        debts,
+        goals,
+        budgets,
+        investments,
+        savings,
+        forex: forexAccounts,
       });
       statsLoadedRef.current = true;
       setStatsLoadError(null);

@@ -71,7 +71,9 @@ describe("50/30/20 is retired from active MyFinance behavior", () => {
 
     expect(budgets).toContain("getBudgets()");
     expect(budgets).toContain("getCategories()");
-    expect(budgets).toContain("getTransactions()");
+    expect(budgets).toContain("resolveBudgetReadRange(dateRange, activeMonth)");
+    expect(budgets).toContain("getTransactionsInRange(readStart, readEnd)");
+    expect(budgets).not.toMatch(/\bgetTransactions\s*\(/);
     expect(budgets).toContain(
       "computeSmartBudget(transactions, categories, budgets, 3, activeMonth)",
     );

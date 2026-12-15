@@ -47,7 +47,7 @@ describe("Header distinguishes an unloaded search index/notification list from a
     expect(normalized).toContain(
       "searchResults.length > 0 ? ( <>",
     );
-    expect(normalized).toContain(": !hasHeaderDataLoaded ? (");
+    expect(normalized).toContain(": !searchDataReady ? (");
     expect(source).toContain("Đang tải dữ liệu tìm kiếm...");
   });
 

@@ -6,8 +6,8 @@ describe("Header unified investment-domain search", () => {
   const source = readFileSync(path.resolve(__dirname, "Header.tsx"), "utf8");
 
   it("loads both Portfolio and Forex entities into the global search index", () => {
-    expect(source).toContain("getInvestments()");
-    expect(source).toContain("getForexAccounts()");
+    expect(source).toContain("loadHeaderInvestmentSearch(getInvestments, getForexAccounts)");
+    expect(source).toContain("if (!showDrop || !notificationScope) return;");
     expect(source).toContain("forexAccounts: ForexAccount[]");
   });
 
@@ -24,8 +24,8 @@ describe("Header unified investment-domain search", () => {
 
   it("refreshes the search index when either investment owner changes", () => {
     expect(source).toContain(
-      '["wallets", "investments", "forex_accounts"]',
+      '["investments", "forex_accounts"]',
     );
-    expect(source).toContain("requestHeaderRefresh");
+    expect(source).toContain("requestSearchRefresh");
   });
 });
