@@ -9,14 +9,15 @@ const revision = "2026-11-28T10:00:00Z";
 const valid = { provider: "openai" as const, send_finance_context: true, send_rule_insights: true, updated_at: revision };
 let row: unknown;
 let readError: unknown;
+let activeOwner: string | null;
 const fetchMock = vi.fn();
-const supabase = { from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: row, error: readError }) }) }) }) } as unknown as AIFinanceToolContext["supabase"];
+const supabase = { rpc: async () => ({ data: activeOwner, error: null }), from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: row, error: readError }) }) }) }) } as unknown as AIFinanceToolContext["supabase"];
 const privacy = { userId: "fixture-owner", supabase, consentRevision: revision };
 const apiKey = "sk-fixture-secret-123456";
 const request = () => postFinanceOpenAI({ privacy, apiKey, body: { model: "gpt-4.1-mini", input: "fixture financial amount" } });
 beforeEach(() => {
   vi.stubEnv("AI_SETTINGS_ENCRYPTION_KEY", "ab".repeat(32));
-  row = { ...valid }; readError = null;
+  row = { ...valid }; readError = null; activeOwner = "fixture-owner";
   fetchMock.mockReset().mockImplementation(async () => Response.json({ output_text: "OK" }));
   vi.stubGlobal("fetch", fetchMock);
 });
@@ -42,6 +43,15 @@ describe("MYFINANCE-P0.2 external finance privacy", () => {
     await request();
     row = { ...valid, send_rule_insights: false };
     await expect(request()).rejects.toThrow("AI_PRIVACY_BLOCKED");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+  it("blocks external processing when the server resolves another finance owner", async () => {
+    await request();
+    activeOwner = "another-owner";
+    await expect(request()).rejects.toThrow("AI_WORKSPACE_BLOCKED");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    activeOwner = null;
+    await expect(request()).rejects.toThrow("AI_WORKSPACE_BLOCKED");
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
   it("blocks stale revision even when both flags are enabled again", async () => {

@@ -2,6 +2,7 @@ import { sealExternalFinanceTurn } from "@/src/services/finance/ai-agent/server/
 import { AI_PRIVACY_BLOCKED, AI_PRIVACY_LOCAL_REASON, assertFinanceEgress, financeConsentRevision, isAIPrivacyBlocked, publicAIError } from "@/src/services/finance/ai-agent/server/aiPrivacyPolicy.server";
 import { NextResponse } from "next/server";
 
+import { assertAIPersonalFinanceWorkspace, isAIWorkspaceBlocked } from "@/src/services/finance/ai-agent/server/aiWorkspacePolicy.server";
 import { requireAIUser } from "@/src/services/finance/ai-agent/server/aiServerAuth";
 import {
   getAISettings,
@@ -47,7 +48,7 @@ function statusForError(error: unknown) {
 
   if (message === "UNAUTHORIZED") return 401;
   if (message === "CONVERSATION_NOT_FOUND") return 404;
-  if (isAIPrivacyBlocked(error)) return 403;
+  if (isAIPrivacyBlocked(error) || isAIWorkspaceBlocked(error)) return 403;
   if (message === "SUPABASE_SERVER_CONFIG_MISSING") return 500;
 
   return 500;
@@ -96,6 +97,7 @@ export async function POST(request: Request) {
 
   try {
     const { supabase, user } = await requireAIUser(request);
+    await assertAIPersonalFinanceWorkspace({ userId: user.id, supabase });
     const payload = (await request.json()) as ChatRequestPayload;
     const debugEnabled = process.env.NODE_ENV === "development";
 
@@ -207,6 +209,7 @@ export async function POST(request: Request) {
           : undefined,
       };
 
+      await assertAIPersonalFinanceWorkspace({ userId: user.id, supabase });
       await saveAIMessage({
         supabase,
         userId: user.id,
@@ -245,6 +248,7 @@ export async function POST(request: Request) {
       const context = await buildServerFinanceContext(supabase, user.id);
       const result = buildLocalFinanceAnswer(question, context, privacyLocal ? AI_PRIVACY_LOCAL_REASON : undefined);
 
+      await assertAIPersonalFinanceWorkspace({ userId: user.id, supabase });
       await saveAIMessage({
         supabase,
         userId: user.id,
@@ -290,6 +294,7 @@ export async function POST(request: Request) {
         "Chưa cấu hình OpenAI API Key; đã dùng Local AI.",
       );
 
+      await assertAIPersonalFinanceWorkspace({ userId: user.id, supabase });
       await saveAIMessage({
         supabase,
         userId: user.id,
@@ -395,6 +400,7 @@ export async function POST(request: Request) {
         },
       };
 
+      await assertAIPersonalFinanceWorkspace({ userId: user.id, supabase });
       await saveAIMessage({
         supabase,
         userId: user.id,
@@ -435,6 +441,8 @@ export async function POST(request: Request) {
 
       return privateJson(result);
     } catch (error) {
+      if (isAIWorkspaceBlocked(error)) throw error;
+      await assertAIPersonalFinanceWorkspace({ userId: user.id, supabase });
       if (!settings.fallbackLocal) {
         await recordAIUsage({
           supabase,
@@ -458,6 +466,7 @@ export async function POST(request: Request) {
       const context = await buildServerFinanceContext(supabase, user.id);
       const result = buildLocalFinanceAnswer(question, context, reason);
 
+      await assertAIPersonalFinanceWorkspace({ userId: user.id, supabase });
       await saveAIMessage({
         supabase,
         userId: user.id,

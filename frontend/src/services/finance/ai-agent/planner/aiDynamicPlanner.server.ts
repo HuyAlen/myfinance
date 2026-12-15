@@ -32,6 +32,7 @@ import type {
 
 import { postFinanceOpenAI, safeProviderToolData } from "../server/aiOpenAITransport.server";
 import { AIPrivacyBlockedError, assertFinanceEgress, isAIPrivacyBlocked, type FinanceEgressContext } from "../server/aiPrivacyPolicy.server";
+import { isAIWorkspaceBlocked } from "../server/aiWorkspacePolicy.server";
 
 type OpenAIOutputTextContent = {
   type?: string;
@@ -458,6 +459,7 @@ async function createPlan(input: RunPlannerInput) {
       }
     } catch (error) {
       if (isAIPrivacyBlocked(error)) throw error;
+      if (isAIWorkspaceBlocked(error)) throw error;
       lastError = new Error("AI_PLANNER_REQUEST_FAILED");
       retryErrors.push(`Attempt ${attempt}: ${sanitizeDebugError(lastError)}`);
     }
@@ -544,6 +546,7 @@ async function executePlan(input: {
       });
     } catch (error) {
       if (isAIPrivacyBlocked(error)) throw error;
+      if (isAIWorkspaceBlocked(error)) throw error;
       resultMap.set(step.id, {
         stepId: step.id,
         toolName: step.toolName,

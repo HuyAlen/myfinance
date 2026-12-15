@@ -1062,6 +1062,16 @@ function toTransactionInsertRow(
   };
 }
 
+/** Verify the confirmed recurring draft against the live server scope. */
+export async function assertRecurringFinanceScope(expected: { actorId: string; ownerId: string }): Promise<void> {
+  const message = "Không gian tài chính đã thay đổi hoặc chưa được xác minh. Vui lòng mở lại giao dịch định kỳ.";
+  const { data: before, error: beforeError } = await supabase.auth.getSession();
+  if (beforeError || before.session?.user.id !== expected.actorId || await getAuthUserId() !== expected.ownerId) throw new Error(message);
+  const { data: owner, error } = await supabase.rpc("get_finance_scope_owner_user_id");
+  const { data: after, error: afterError } = await supabase.auth.getSession();
+  if (error || owner !== expected.ownerId || afterError || after.session?.user.id !== expected.actorId || await getAuthUserId() !== expected.ownerId) throw new Error(message);
+}
+
 // ─── Readers ─────────────────────────────────────────────────────────────────
 
 export async function getWallets(): Promise<Wallet[]> {
