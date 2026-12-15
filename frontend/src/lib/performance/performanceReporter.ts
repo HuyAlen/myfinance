@@ -1,12 +1,10 @@
 import type {
-  DeviceContext,
   PerformanceMetricName,
   PerformanceMetricPayload,
   WebVitalRating,
 } from "./performanceTypes";
 
 const ENDPOINT = "/api/perf";
-const SESSION_STORAGE_KEY = "myfinance_perf_session_id";
 
 const isProduction = process.env.NODE_ENV === "production";
 
@@ -27,56 +25,6 @@ const sampleRate = (() => {
   if (!Number.isFinite(raw) || raw < 0 || raw > 1) return 1;
   return raw;
 })();
-
-let cachedSessionId: string | null = null;
-
-function getSessionId(): string | undefined {
-  if (typeof window === "undefined") return undefined;
-  if (cachedSessionId) return cachedSessionId;
-
-  try {
-    const existing = window.sessionStorage.getItem(SESSION_STORAGE_KEY);
-    if (existing) {
-      cachedSessionId = existing;
-      return existing;
-    }
-
-    const generated =
-      typeof crypto !== "undefined" && "randomUUID" in crypto
-        ? crypto.randomUUID()
-        : `perf-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-
-    window.sessionStorage.setItem(SESSION_STORAGE_KEY, generated);
-    cachedSessionId = generated;
-    return generated;
-  } catch {
-    // Private browsing / storage disabled — telemetry still works, just
-    // without cross-event correlation for this tab.
-    return undefined;
-  }
-}
-
-function getDeviceContext(): DeviceContext | undefined {
-  if (typeof window === "undefined") return undefined;
-
-  const context: DeviceContext = {
-    viewportWidth: window.innerWidth,
-    viewportHeight: window.innerHeight,
-    devicePixelRatio: window.devicePixelRatio,
-  };
-
-  // navigator.connection is not standard and Safari/iOS does not expose it —
-  // feature-detect rather than assume.
-  const nav = navigator as Navigator & {
-    connection?: { effectiveType?: string; saveData?: boolean };
-  };
-  if ("connection" in navigator && nav.connection) {
-    context.connectionType = nav.connection.effectiveType;
-    context.saveData = nav.connection.saveData;
-  }
-
-  return context;
-}
 
 function currentPathname(): string {
   if (typeof window === "undefined") return "unknown";
@@ -113,9 +61,8 @@ export function reportPerformanceMetric(
       pathname: currentPathname(),
       timestamp: Date.now(),
       env: isProduction ? "production" : "development",
-      sessionId: getSessionId(),
-      device: getDeviceContext(),
-      ...options,
+      rating: options.rating,
+      status: options.status,
     };
 
     if (!isProduction) {

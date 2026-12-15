@@ -86,6 +86,13 @@ try {
     }
     console.log("PASS unauthenticated boundary",method,path);
   }
+  for (const body of [JSON.stringify({name:"app_shell_visible",value:12,pathname:"/"}), "{invalid", JSON.stringify({padding:"x".repeat(5000)})]) {
+    const res=await request("/api/perf",{method:"POST",headers:{"content-type":"application/json",origin},body});
+    assert.equal(res.status,204,"Performance beacon must be non-blocking");
+    assert.match(res.headers.get("cache-control")??"",/no-store/i);
+    assert.equal(await res.text(),"");
+  }
+  console.log("PASS bounded telemetry HTTP boundary");
   console.log("P5_HTTP_SMOKE_PASS: "+pages.length+" HTML routes, legacy redirect, manifest, worker, "+api.length+" unauthorized API checks.");
   console.log("Scope: HTTP startup/route contracts only; not browser rendering, RLS or financial mutation acceptance.");
 }finally{

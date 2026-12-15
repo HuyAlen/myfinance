@@ -1,7 +1,7 @@
 {
   "baseline": {
     "origin": "http://127.0.0.1:3100",
-    "sha": "aeb3ec485f74b7177eb0f9e2f4f9b988de96e447",
+    "sha": "cdcfbedb15205fa787902daae9bcc931f54ec03d",
     "repoPath": "REPLACE_BASELINE_WORKTREE"
   },
   "candidate": {
@@ -307,12 +307,12 @@
       }
     },
     {
-      "id": "financial-world",
-      "path": "/financial-world",
+      "id": "recurring",
+      "path": "/recurring",
       "warmStart": "/",
       "first": [
         {
-          "selector": "[data-financial-world=\"true\"]",
+          "selector": "REPLACE_UNIQUE_AUTHORITATIVE_DATA_SELECTOR",
           "expected": "REPLACE_EXACT_FIXTURE_VALUE"
         }
       ],
@@ -324,7 +324,132 @@
       ],
       "warmActions": {
         "desktop": [
-          "a[href=\"/financial-world\"]"
+          "a[href=\"/recurring\"]"
+        ],
+        "mobile": [
+          "REPLACE_MOBILE_NAV_ACTION"
+        ]
+      }
+    },
+    {
+      "id": "ai-insights",
+      "path": "/ai-insights",
+      "warmStart": "/",
+      "first": [
+        {
+          "selector": "REPLACE_UNIQUE_AUTHORITATIVE_DATA_SELECTOR",
+          "expected": "REPLACE_EXACT_FIXTURE_VALUE"
+        }
+      ],
+      "complete": [
+        {
+          "selector": "REPLACE_UNIQUE_DATA_READY_SELECTOR",
+          "expected": "REPLACE_EXACT_COMPLETED_FIXTURE_VALUE"
+        }
+      ],
+      "warmActions": {
+        "desktop": [
+          "a[href=\"/ai-insights\"]"
+        ],
+        "mobile": [
+          "REPLACE_MOBILE_NAV_ACTION"
+        ]
+      }
+    },
+    {
+      "id": "settings",
+      "path": "/settings",
+      "warmStart": "/",
+      "first": [
+        {
+          "selector": "REPLACE_UNIQUE_AUTHORITATIVE_DATA_SELECTOR",
+          "expected": "REPLACE_EXACT_FIXTURE_VALUE"
+        }
+      ],
+      "complete": [
+        {
+          "selector": "REPLACE_UNIQUE_DATA_READY_SELECTOR",
+          "expected": "REPLACE_EXACT_COMPLETED_FIXTURE_VALUE"
+        }
+      ],
+      "warmActions": {
+        "desktop": [
+          "a[href=\"/settings\"]"
+        ],
+        "mobile": [
+          "REPLACE_MOBILE_NAV_ACTION"
+        ]
+      }
+    },
+    {
+      "id": "categories",
+      "path": "/categories",
+      "warmStart": "/",
+      "first": [
+        {
+          "selector": "REPLACE_UNIQUE_AUTHORITATIVE_DATA_SELECTOR",
+          "expected": "REPLACE_EXACT_FIXTURE_VALUE"
+        }
+      ],
+      "complete": [
+        {
+          "selector": "REPLACE_UNIQUE_DATA_READY_SELECTOR",
+          "expected": "REPLACE_EXACT_COMPLETED_FIXTURE_VALUE"
+        }
+      ],
+      "warmActions": {
+        "desktop": [
+          "a[href=\"/categories\"]"
+        ],
+        "mobile": [
+          "REPLACE_MOBILE_NAV_ACTION"
+        ]
+      }
+    },
+    {
+      "id": "activity",
+      "path": "/activity",
+      "warmStart": "/",
+      "first": [
+        {
+          "selector": "REPLACE_UNIQUE_AUTHORITATIVE_DATA_SELECTOR",
+          "expected": "REPLACE_EXACT_FIXTURE_VALUE"
+        }
+      ],
+      "complete": [
+        {
+          "selector": "REPLACE_UNIQUE_DATA_READY_SELECTOR",
+          "expected": "REPLACE_EXACT_COMPLETED_FIXTURE_VALUE"
+        }
+      ],
+      "warmActions": {
+        "desktop": [
+          "a[href=\"/activity\"]"
+        ],
+        "mobile": [
+          "REPLACE_MOBILE_NAV_ACTION"
+        ]
+      }
+    },
+    {
+      "id": "help",
+      "path": "/help",
+      "warmStart": "/",
+      "first": [
+        {
+          "selector": "REPLACE_UNIQUE_AUTHORITATIVE_DATA_SELECTOR",
+          "expected": "REPLACE_EXACT_FIXTURE_VALUE"
+        }
+      ],
+      "complete": [
+        {
+          "selector": "REPLACE_UNIQUE_DATA_READY_SELECTOR",
+          "expected": "REPLACE_EXACT_COMPLETED_FIXTURE_VALUE"
+        }
+      ],
+      "warmActions": {
+        "desktop": [
+          "a[href=\"/help\"]"
         ],
         "mobile": [
           "REPLACE_MOBILE_NAV_ACTION"
