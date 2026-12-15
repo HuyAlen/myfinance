@@ -6,6 +6,7 @@
  */
 
 import type { Transaction } from "@/src/types/finance";
+import { formatLocalYearMonth, isValidISODate } from "@/src/lib/date/calendarDate";
 
 // ─── Statistics ───────────────────────────────────────────────────────────────
 
@@ -53,6 +54,14 @@ export function lastNMonths(n: number): string[] {
     result.push(`${year}-${month}`);
   }
   return result;
+}
+
+/** Newest first, excluding the current (unfinished) calendar month. */
+export function lastCompletedMonths(count: number, asOf: string): string[] {
+  if (!isValidISODate(asOf)) throw new Error("Invalid analytics reference date");
+  const [year, month] = asOf.split("-").map(Number);
+  return Array.from({length: count}, (_, index) =>
+    formatLocalYearMonth(new Date(year, month - 2 - index, 1)));
 }
 
 // ─── Linear Regression ────────────────────────────────────────────────────────

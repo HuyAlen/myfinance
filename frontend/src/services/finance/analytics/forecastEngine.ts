@@ -1,3 +1,4 @@
+import { getMonthDateRange } from "@/src/lib/date/calendarDate";
 /**
  * analytics/forecastEngine.ts
  *
@@ -19,6 +20,7 @@
 import type {
   Category,
   Debt,
+  ForexCashTransaction,
   Investment,
   SavingAccount,
   Transaction,
@@ -27,13 +29,13 @@ import type {
 
 import {
   calculateBalanceSheetSnapshot,
-  getTotalExpense,
-  getTotalIncome,
+  calculateFinanceFlowSnapshot,
 } from "@/src/services/finance/financeCalculations";
 
 import {
   groupByMonth,
   lastNMonths,
+  lastCompletedMonths,
   linearRegression,
   mean,
   stddev,
@@ -55,6 +57,8 @@ export type ForecastScenario = {
   /**
    * Projected liquid-cash balance at end of month.
    * = current liquid balance (cash + bank + ewallet wallets) + projectedSaving
+   * Conditional one-month illustration, not a dated future balance: it does
+   * not model the remainder of the current calendar month.
    */
   endOfMonthBalance: number;
   /**
@@ -134,7 +138,8 @@ function makeScenario(
   netWorth: number,
 ): ForecastScenario {
   const projectedSaving = projectedIncome - projectedExpense;
-  const endOfMonthBalance = Math.max(0, liquidBalance + projectedSaving);
+  // A negative projected balance is an important shortfall, not zero.
+  const endOfMonthBalance = liquidBalance + projectedSaving;
   const netWorthGrowthPercent =
     netWorth > 0
       ? Math.round((projectedSaving / netWorth) * 100 * 10) / 10
@@ -174,6 +179,8 @@ export function computeFinancialForecast(
   categories: Category[] = [],
   savings: SavingAccount[] = [],
   forexAssetValue = 0,
+  asOf?: string,
+  forexCashTransactions: ForexCashTransaction[] = [],
 ): FinancialForecast {
   // ── Balance sheet snapshot ───────────────────────────────────────────────
   // currentLiquidBalance is the canonical spendable Wallet balance (see
@@ -191,18 +198,23 @@ export function computeFinancialForecast(
   const currentNetWorth = balanceSheet.netWorth;
 
   // ── Historical series (oldest → newest for correct regression direction) ──
-  const months = lastNMonths(lookbackMonths).reverse();
+  const months = (asOf ? lastCompletedMonths(lookbackMonths, asOf) : lastNMonths(lookbackMonths)).reverse();
   const byMonth = groupByMonth(transactions);
 
-  const incomeSeries = months.map((m) => getTotalIncome(byMonth.get(m) ?? []));
-  const expenseSeries = months.map((m) =>
-    getTotalExpense(byMonth.get(m) ?? [], categories),
-  );
+  const monthlyFlows = months.map(m => {
+    const range = getMonthDateRange(m)!;
+    return calculateFinanceFlowSnapshot({transactions:byMonth.get(m) ?? [],categories,forexCashTransactions,
+      dateRange:{startDate:range.dateFrom,endDate:range.dateTo}});
+  });
+  const incomeSeries = monthlyFlows.map(flow => flow.income);
+  const expenseSeries = monthlyFlows.map(flow => flow.realExpense);
 
   // ── OLS regression projections ────────────────────────────────────────────
   const incomeReg = linearRegression(incomeSeries);
   const expenseReg = linearRegression(expenseSeries);
-  const nextX = months.length;
+  // With closed-month history, next calendar month is two steps after
+  // the last observed month (skip the unfinished current month).
+  const nextX = months.length + (asOf ? 1 : 0);
 
   const baseIncome = Math.max(0, incomeReg.slope * nextX + incomeReg.intercept);
   const baseExpense = Math.max(
@@ -240,7 +252,7 @@ export function computeFinancialForecast(
       : 1;
 
   // ── Forecast month ────────────────────────────────────────────────────────
-  const now = new Date();
+  const now = asOf ? new Date(Number(asOf.slice(0,4)), Number(asOf.slice(5,7)) - 1, 1) : new Date();
   const next = new Date(now.getFullYear(), now.getMonth() + 1, 1);
   const forecastMonth = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, "0")}`;
 
@@ -277,7 +289,7 @@ export function computeFinancialForecast(
       key: "forecast-positive",
       title: `Dự báo tháng ${forecastMonth}: tích cực`,
       text:
-        `Tiết kiệm dự kiến ${fmtVND(expected.projectedSaving)} — số dư cuối tháng ước tính ${fmtVND(expected.endOfMonthBalance)}.` +
+        `Tiết kiệm dự kiến ${fmtVND(expected.projectedSaving)} — số dư giả định sau một tháng ${fmtVND(expected.endOfMonthBalance)}.` +
         (confidenceScore >= 70
           ? ` Độ tin cậy dự báo cao (${confidenceScore}/100).`
           : ` Độ tin cậy dự báo ${confidenceLabel.toLowerCase()} (${confidenceScore}/100) — dữ liệu lịch sử chưa đủ ổn định.`),
@@ -288,7 +300,7 @@ export function computeFinancialForecast(
     insight = {
       key: "forecast-negative",
       title: `Dự báo tháng ${forecastMonth}: cần chú ý`,
-      text: `Chi vượt thu dự kiến ${fmtVND(Math.abs(expected.projectedSaving))}. Kịch bản thận trọng: số dư cuối tháng ${fmtVND(worst.endOfMonthBalance)}.`,
+      text: `Chi vượt thu dự kiến ${fmtVND(Math.abs(expected.projectedSaving))}. Kịch bản thận trọng: số dư giả định sau một tháng ${fmtVND(worst.endOfMonthBalance)}.`,
       tone: "warning",
       iconType: "trending-down",
     };

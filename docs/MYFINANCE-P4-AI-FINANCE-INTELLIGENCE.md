@@ -1,0 +1,9 @@
+# P4 — AI Finance Intelligence
+
+- Evidence-backed read-only decision panel uses canonical finance flow, balance sheet, budget spending, goal funding and recurring reconciliation. Actions are review/navigation links, not mutations.
+- Month-to-date recorded cash flow and six closed calendar months of operating transaction coverage. Recorded activity does not prove complete accounting. Historical scores require three closed months of activity; six-month statistical projections require six.
+- Scheduled liquidity at 30, 60 and 90 days uses spendable wallets and unrecorded valid recurring occurrences. A separate metadata reader includes older legacy schedules. Invalid and nonspendable-wallet schedules are excluded. No guaranteed future cash, unscheduled obligations or market pricing.
+- Statistical projections use six completed months with an explicit as-of date and skip the unfinished month in extrapolation, include canonical Forex fees and preserve negative hypothetical cash. The hypothetical one-month balance is not a dated liquidity projection.
+- Spending flags compare the last closed month to three previous months, require two positive category baseline months and both 50%/100,000 VND increases. Goals use canonical funded amounts and hypothetical equal allocation of positive surplus. Portfolio/Forex exposure threshold is a review signal, not trading advice.
+- Up to five prioritized review actions with evidence. Actor/owner/workspace-keyed UI rejects late cross-scope responses. AI synthesis prompts distinguish facts, schedules, scenarios, missing evidence and confirmation-protected writes.
+- No migrations, secrets, new AI model, live market feed, background agent or automated financial writes. Existing additional analytics retain historical heuristics and are labelled estimates. Multi-read snapshot is not a database transaction. Full CI and production acceptance are separate.

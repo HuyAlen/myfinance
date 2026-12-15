@@ -116,15 +116,21 @@ describe("FINANCE-FLOW-SSOT-1 cross-page adoption", () => {
     expect(realtimeRegion).toContain('"wallet_reconciliations"');
   });
 
-  it("AI monthly forecast receives Categories so saving/investment allocations cannot leak into projected expense", () => {
-    const forecast = read("analytics/forecastAnalytics.ts");
+  it("both forecast models consume canonical monthly real expense with Categories and scoped Forex fees", () => {
     const advisor = read("analytics/aiAdvisorEngine.ts");
-    expect(forecast).toContain("categories: Category[] = []");
-    expect(forecast).toContain(
-      "getTotalExpense(byMonth.get(m) ?? [], categories)",
-    );
+    for (const [file, series] of [
+      ["analytics/forecastAnalytics.ts", "expenseValues"],
+      ["analytics/forecastEngine.ts", "expenseSeries"],
+    ]) {
+      const forecast = read(file).replace(/\s+/g, "");
+      expect(forecast).toContain("categories:Category[]=[]");
+      expect(forecast).toContain("calculateFinanceFlowSnapshot({transactions:byMonth.get(m)??[],categories,forexCashTransactions,");
+      expect(forecast).toContain("dateRange:{startDate:range.dateFrom,endDate:range.dateTo}");
+      expect(forecast).toContain(series + "=monthlyFlows.map(flow=>flow.realExpense)");
+    }
     expect(advisor).toContain(
-      "forecast: computeMonthlyForecast(transactions, 6, categories)",
+      "forecast: computeMonthlyForecast(transactions, 6, categories, input.asOf, forexCashTransactions)",
     );
+    expect(advisor).toMatch(/computeFinancialForecast\([\s\S]*?input\.asOf,\s*forexCashTransactions,\s*\)/);
   });
 });
