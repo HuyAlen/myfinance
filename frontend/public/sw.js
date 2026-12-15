@@ -1,80 +1,32 @@
-// MyFinance Service Worker — v2
-// Strategies:
-//   • Navigation: network-first, no HTML runtime caching
-//   • /_next/static/**: cache-first
-//   • Images/SVG/fonts: cache-first
-//   • API, Supabase, SSE and non-GET: pass-through
+// MyFinance legacy Service Worker v3. Registration remains disabled.
+// Cache immutable app assets only. Never cache HTML, API or finance data.
+const CACHE = "myfinance-v3";
+const OWN_CACHE = /^myfinance-v\d+$/;
+const MAX_ENTRIES = 96;
+let cacheWrites = Promise.resolve();
 
-const CACHE = "myfinance-v2";
-
-const PRECACHE_URLS = ["/icon-192.svg", "/icon-512.svg"];
-
-// ─── Install ────────────────────────────────────────────────────────────────
-
-self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches
-      .open(CACHE)
-      .then((cache) =>
-        Promise.allSettled(PRECACHE_URLS.map((url) => cache.add(url))),
-      ),
-  );
-
-  self.skipWaiting();
+self.addEventListener("install", event => {
+  event.waitUntil(self.skipWaiting());
 });
 
-// ─── Activate ───────────────────────────────────────────────────────────────
-
-self.addEventListener("activate", (event) => {
-  event.waitUntil(
-    caches
-      .keys()
-      .then((keys) =>
-        Promise.all(
-          keys.filter((key) => key !== CACHE).map((key) => caches.delete(key)),
-        ),
-      ),
-  );
-
-  self.clients.claim();
+self.addEventListener("activate", event => {
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter(key => OWN_CACHE.test(key) && key !== CACHE).map(key => caches.delete(key)));
+    await self.clients.claim();
+  })());
 });
 
-// ─── Fetch ──────────────────────────────────────────────────────────────────
-
-self.addEventListener("fetch", (event) => {
-  const { request } = event;
+self.addEventListener("fetch", event => {
+  const {request} = event;
   const url = new URL(request.url);
+  if (request.method !== "GET" || url.origin !== self.location.origin ||
+      url.pathname.startsWith("/api/") || url.hostname.includes("supabase.co")) return;
 
-  // Never intercept unsupported or sensitive requests.
-  if (
-    request.method !== "GET" ||
-    url.protocol === "chrome-extension:" ||
-    url.origin !== self.location.origin ||
-    url.hostname.includes("supabase.co") ||
-    url.pathname.startsWith("/api/")
-  ) {
-    return;
-  }
-
-  // Next.js immutable hashed assets.
-  if (url.pathname.startsWith("/_next/static/")) {
-    event.respondWith(cacheFirst(request));
-    return;
-  }
-
-  // Images, icons and fonts.
-  if (/\.(svg|png|ico|webp|jpg|jpeg|woff2?|ttf|otf)$/i.test(url.pathname)) {
-    event.respondWith(cacheFirst(request));
-    return;
-  }
-
-  // Navigation must always fetch fresh HTML.
+  // Navigation takes precedence over asset classification (including /foo.svg).
   if (request.mode === "navigate") {
-    event.respondWith(
-      fetch(request).catch(
-        () =>
-          new Response(
-            `<!DOCTYPE html>
+    event.respondWith(fetch(request).catch(() => new Response(
+      `<!DOCTYPE html>
 <html lang="vi">
 <head>
   <meta charset="utf-8">
@@ -102,45 +54,41 @@ self.addEventListener("fetch", (event) => {
   </div>
 </body>
 </html>`,
-            {
-              status: 503,
-              headers: {
-                "Content-Type": "text/html; charset=utf-8",
-                "Cache-Control": "no-store",
-              },
-            },
-          ),
-      ),
-    );
+      {status:503,headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store"}}
+    )));
+    return;
   }
+  // Mutable images/fonts and user-controlled paths use ordinary HTTP caching.
+  if (!url.pathname.startsWith("/_next/static/") || request.headers.has("authorization") ||
+      request.headers.has("range") || request.cache === "no-store" ||
+      request.cache === "reload" || request.cache === "no-cache") return;
+
+  let finishWrite;
+  const writing = new Promise(resolve => { finishWrite = resolve; });
+  event.waitUntil(writing);
+  event.respondWith((async () => {
+    try {
+      const cache = await caches.open(CACHE);
+      const cached = await cache.match(request);
+      if (cached) { finishWrite(); return cached; }
+      const response = await fetch(request);
+      const control = response.headers.get("cache-control") || "";
+      if (!response.ok || response.redirected || /private|no-store|no-cache/i.test(control) ||
+          response.headers.has("set-cookie") || response.headers.get("vary") === "*") {
+        finishWrite(); return response;
+      }
+      const copy = response.clone();
+      // Serialize writes/pruning so concurrent asset requests cannot grow the cache unbounded.
+      cacheWrites = cacheWrites.catch(() => {}).then(async () => {
+        await cache.put(request, copy);
+        const keys = await cache.keys();
+        for (const key of keys.slice(0, Math.max(0, keys.length - MAX_ENTRIES))) await cache.delete(key);
+      });
+      void cacheWrites.then(finishWrite, finishWrite);
+      return response;
+    } catch {
+      finishWrite();
+      return fetch(request);
+    }
+  })());
 });
-
-async function cacheFirst(request) {
-  const cached = await caches.match(request);
-
-  if (cached) {
-    return cached;
-  }
-
-  const response = await fetch(request);
-
-  if (!response.ok) {
-    return response;
-  }
-
-  // Clone immediately, before returning/consuming the original response.
-  const responseForCache = response.clone();
-
-  eventSafeCachePut(request, responseForCache);
-
-  return response;
-}
-
-function eventSafeCachePut(request, response) {
-  caches
-    .open(CACHE)
-    .then((cache) => cache.put(request, response))
-    .catch((error) => {
-      console.warn("[Service Worker] Cache write failed:", error);
-    });
-}

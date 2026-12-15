@@ -47,7 +47,10 @@ describe("ReportsPage temporal scope and metric integrity (REPORTS-CORRECTNESS-1
   it("uses the canonical finance-flow snapshot for real expense and Savings/Forex allocation", () => {
     expect(source).toContain("calculateFinanceFlowSnapshot({");
     expect(source).toContain("savingMovements");
-    expect(source).toContain('from("saving_transactions")');
+    expect(source).toContain("readScopedSavingsMovements(scope)");
+    const readers = readFileSync(path.resolve(__dirname, "../../services/finance/scopedSavingsReads.ts"), "utf8");
+    expect(readers).toContain('from("saving_transactions")');
+    expect(readers).toContain('.eq("user_id", scope.ownerId)');
     expect(source).toContain("forexCashTransactions");
     expect(source).toContain("const savingAllocation = flow.savingAllocation;");
     expect(source).toContain(
@@ -92,7 +95,7 @@ describe("ReportsPage temporal scope and metric integrity (REPORTS-CORRECTNESS-1
   it("computes period monthly averages and strongest month from the selected scope using canonical Savings/Forex ledgers", () => {
     expect(source).toContain("const periodMonthKeys = useMemo(");
     expect(normalized).toContain(
-      "buildMonthlyReportRow( monthKey, filtered, categories, periodSavingMovements, periodForexCashTransactions,",
+      "buildMonthlyReportRows( periodMonthKeys, filtered, categories, periodSavingMovements, periodForexCashTransactions,",
     );
     expect(source).not.toContain("const periodSavings = useMemo(");
     expect(source).toContain("const periodSavingMovements = useMemo(");

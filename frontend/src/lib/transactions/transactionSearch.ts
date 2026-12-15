@@ -33,8 +33,12 @@ export function normalizeSearchText(value: string): string {
  * normalization so accents/case on either side never prevent a match —
  * e.g. a plain-ASCII query "rut tien" matches "Rút tiền mặt tại ATM".
  */
-export function matchesSearchQuery(searchText: string, query: string): boolean {
+export function compileSearchMatcher(query: string): (searchText: () => string) => boolean {
   const normalizedQuery = normalizeSearchText(query);
-  if (!normalizedQuery) return true;
-  return normalizeSearchText(searchText).includes(normalizedQuery);
+  if (!normalizedQuery) return () => true;
+  return searchText => normalizeSearchText(searchText()).includes(normalizedQuery);
+}
+
+export function matchesSearchQuery(searchText: string, query: string): boolean {
+  return compileSearchMatcher(query)(() => searchText);
 }
