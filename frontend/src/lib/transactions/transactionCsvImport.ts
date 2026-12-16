@@ -140,7 +140,7 @@ function detectDelimiter(input: string): "," | ";" | "\t" {
   return ",";
 }
 
-function parseCsvRecords(input: string): CsvParseResult {
+export function parseCsvRecords(input: string): CsvParseResult {
   const source = input.replace(/^\uFEFF/, "");
   if (!source.trim()) {
     return { records: [], fatalError: "File CSV đang trống." };
@@ -279,13 +279,13 @@ export function parseTransactionCsvAmount(raw: string): number | null {
 
   if (/^\d+$/.test(value)) {
     const amount = Number(value);
-    return Number.isFinite(amount) && amount > 0 ? amount : null;
+    return Number.isSafeInteger(amount) && amount > 0 ? amount : null;
   }
 
   // VND files commonly use either 1.234.567 or 1,234,567 grouping.
-  if (/^\d{1,3}([.,]\d{3})+$/.test(value)) {
+  if (/^(?:\d{1,3}(?:\.\d{3})+|\d{1,3}(?:,\d{3})+)$/.test(value)) {
     const amount = Number(value.replace(/[.,]/g, ""));
-    return Number.isFinite(amount) && amount > 0 ? amount : null;
+    return Number.isSafeInteger(amount) && amount > 0 ? amount : null;
   }
 
   return null;
@@ -617,6 +617,17 @@ export function buildTransactionCsvImportPreviewWithRules(input: {
     );
     if (changed) ruleAppliedCount += 1;
 
+    // A stale or misconfigured rule cannot redirect an import into an
+    // unknown wallet, a mismatched category, or a managed allocation ledger.
+    if (nextDraft.type !== "transfer") {
+      const category = input.categories.find(c => c.id === nextDraft.categoryId);
+      const wallet = input.wallets.find(w => w.id === nextDraft.walletId);
+      const group = category ? getCategoryPlanningGroup(category) : null;
+      if (!wallet || !category || category.type !== nextDraft.type ||
+          (nextDraft.type === "income" ? group !== "income" : group !== "fixed" && group !== "variable")) {
+        return {...row,status:"error",errors:["Quy tắc giao dịch không còn phù hợp với ví hoặc danh mục."],draft:null,fingerprint:null};
+      }
+    }
     const fingerprint = buildTransactionCsvFingerprint(nextDraft);
     const duplicate =
       existingFingerprints.has(fingerprint) || fileFingerprints.has(fingerprint);

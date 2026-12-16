@@ -23,7 +23,7 @@ describe("TRANSACTION-CSV-IMPORT-1 — import modal contract", () => {
   });
 
   it("writes every accepted row through the canonical addTransaction Finance Engine boundary", () => {
-    expect(source).toContain("const result = await addTransaction(row.transaction);");
+    expect(source).toContain("const result = await addTransaction(row.transaction,accepted.scope);");
     expect(source).not.toContain("updateWallet(");
     expect(source).not.toContain('.from("transactions")');
     expect(source).not.toContain("supabase.rpc");
@@ -54,6 +54,9 @@ describe("TRANSACTION-CSV-IMPORT-1 — import modal contract", () => {
 
   it("does not claim browser-level all-or-nothing behavior for a multi-row import", () => {
     expect(source).toContain("earlier successful rows remain real");
+    expect(source).toContain("createImportTransactionId(scope.ownerId,row.draft!)");
+    expect(source).toContain("if(JSON.stringify(nextPreview)!==JSON.stringify(preview))");
+    expect(source).toContain("if(!isCurrent())break;");
     expect(source).toContain("failures.push({ rowNumber: row.rowNumber, error: result.error })");
   });
 

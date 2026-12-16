@@ -1,6 +1,12 @@
 "use client";
 
-import { useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import { useAuth } from "@/src/components/auth/AuthProvider";
+import { useHousehold } from "@/src/components/household/HouseholdProvider";
+import { captureFinanceReadScope, isFinanceReadScopeCurrent, type FinanceReadScope } from "@/src/services/finance/scopedSavingsReads";
+import { getTransactionRules } from "@/src/services/finance/transactionRulesStorage";
+import { appendImportReceipt, readImportReceipts, type DeviceLedgerScope } from "@/src/lib/finance/deviceLedgerJournal";
+import { convertBankStatement, createImportTransactionId, flagImportReview, type StatementMapping, type StatementProfile } from "@/src/lib/transactions/bankStatementImport";
 import {
   AlertCircle,
   CheckCircle2,
@@ -13,13 +19,15 @@ import type { Category, Wallet } from "@/src/types/finance";
 import type { TransactionRule } from "@/src/lib/transactions/transactionRules";
 import {
   buildTransactionCsvImportPreviewWithRules,
-  materializeTransactionCsvImportRows,
+  buildTransactionCsvFingerprint,
   TRANSACTION_CSV_IMPORT_MAX_ROWS,
   type TransactionCsvImportPreview,
 } from "@/src/lib/transactions/transactionCsvImport";
 import {
   addTransaction,
   getTransactions,
+  getWallets,
+  getCategories,
 } from "@/src/services/finance/financeStorage";
 import { formatVND } from "@/src/services/finance/financeCalculations";
 
@@ -29,6 +37,7 @@ type ImportRunResult = {
   importedCount: number;
   duplicateCount: number;
   failures: Array<{ rowNumber: number; error: string }>;
+  unprocessedCount: number;
 };
 
 export default function TransactionCsvImportModal({
@@ -44,6 +53,20 @@ export default function TransactionCsvImportModal({
   onClose: () => void;
   onImported: (result: ImportRunResult) => Promise<void> | void;
 }) {
+  const {user}=useAuth();
+  const {financeOwnerUserId,context,role,loading}=useHousehold();
+  const scope:DeviceLedgerScope|null=user&&financeOwnerUserId&&context?.activeHouseholdId&&!loading
+    ? {actorId:user.id,ownerId:financeOwnerUserId,workspaceId:context.activeHouseholdId}:null;
+  const scopeKey=scope?JSON.stringify(scope):"";
+  const currentScopeKey=useRef(scopeKey);
+  const mounted=useRef(false);
+  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
+  useEffect(()=>{currentScopeKey.current=scopeKey;},[scopeKey]);
+  const busy=useRef(false);
+  const previewSource=useRef<{text:string;scope:FinanceReadScope;key:string;profile:StatementProfile}|null>(null);
+  const [mapping,setMapping]=useState<StatementMapping>({profile:"myfinance",walletId:"",incomeCategoryId:"",expenseCategoryId:""});
+  const [showAll,setShowAll]=useState(false);
+  const [historyVersion,setHistoryVersion]=useState(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [fileName, setFileName] = useState("");
   const [preview, setPreview] = useState<TransactionCsvImportPreview | null>(
@@ -56,6 +79,7 @@ export default function TransactionCsvImportModal({
   const [runResult, setRunResult] = useState<ImportRunResult | null>(null);
 
   const canImport = Boolean(
+    scope && role !== "viewer" && previewSource.current?.key === scopeKey &&
     preview &&
       !preview.fatalError &&
       preview.readyCount > 0 &&
@@ -69,8 +93,10 @@ export default function TransactionCsvImportModal({
     const input = event.currentTarget;
     const file = input.files?.[0];
     input.value = "";
-    if (!file) return;
+    if (!file || busy.current || !scope || role==="viewer") return;
 
+    previewSource.current=null;
+    setShowAll(false);
     setFileName(file.name);
     setPreview(null);
     setLoadError(null);
@@ -82,22 +108,28 @@ export default function TransactionCsvImportModal({
       return;
     }
 
+    busy.current=true;
     setIsReading(true);
     try {
+      const readScope=await captureFinanceReadScope();
+      if(readScope.ownerId!==scope.ownerId||!isFinanceReadScopeCurrent(readScope)||!mounted.current||currentScopeKey.current!==scopeKey)throw new Error("Không gian tài chính đã thay đổi.");
       // Duplicate detection is intentionally all-time, not limited to the
       // currently visible date filter. This makes re-importing an exported
       // file idempotent across month/quarter/year views.
-      const [csvText, existingTransactions] = await Promise.all([
+      const [rawText, existingTransactions] = await Promise.all([
         file.text(),
         getTransactions(),
       ]);
-      const nextPreview = buildTransactionCsvImportPreviewWithRules({
+      if(!mounted.current||currentScopeKey.current!==scopeKey||!isFinanceReadScopeCurrent(readScope))throw new Error("Không gian tài chính đã thay đổi.");
+      const csvText=convertBankStatement(rawText,mapping);
+      const nextPreview = flagImportReview(buildTransactionCsvImportPreviewWithRules({
         csvText,
         wallets,
         categories,
-        rules,
+        rules:mapping.profile==="myfinance"?rules:rules.filter(rule=>!rule.actionWalletId),
         existingTransactions,
-      });
+      }),existingTransactions);
+      previewSource.current={text:csvText,scope:readScope,key:scopeKey,profile:mapping.profile};
       setPreview(nextPreview);
       if (nextPreview.fatalError) setLoadError(nextPreview.fatalError);
     } catch (error) {
@@ -108,48 +140,87 @@ export default function TransactionCsvImportModal({
           : "Không thể đọc hoặc đối chiếu file CSV. Vui lòng thử lại.",
       );
     } finally {
+      busy.current=false;
       setIsReading(false);
     }
   }
 
   async function handleImport() {
-    if (!preview || !canImport) return;
-
-    const rows = materializeTransactionCsvImportRows(preview, () =>
-      crypto.randomUUID(),
-    );
-    if (rows.length === 0) return;
-
+    const accepted=previewSource.current;
+    if (!preview || !canImport || !accepted || !scope || busy.current) return;
+    busy.current=true;
     setIsImporting(true);
     setProcessedCount(0);
+    setLoadError(null);
     const failures: Array<{ rowNumber: number; error: string }> = [];
     let importedCount = 0;
-
+    let attempted=0;
+    const isCurrent=()=>mounted.current&&currentScopeKey.current===accepted.key&&isFinanceReadScopeCurrent(accepted.scope);
     try {
-      // Each row goes through the canonical Finance Engine mutation boundary.
-      // A row is atomic with its Wallet effects; if a later row fails, earlier successful rows remain real
-      // and are reported explicitly instead of being hidden behind a fake all-or-nothing browser transaction.
+      if(!isCurrent())throw new Error("Không gian tài chính đã thay đổi. Chọn lại sao kê.");
+      // Revalidate the entire approved preview against authoritative inputs.
+      // Any changed draft or status requires explicit confirmation again.
+      const [existingTransactions,latestWallets,latestCategories,latestRules]=await Promise.all([getTransactions(),getWallets(),getCategories(),getTransactionRules()]);
+      if(!isCurrent())throw new Error("Không gian tài chính đã thay đổi.");
+      const nextPreview=flagImportReview(buildTransactionCsvImportPreviewWithRules({
+        csvText:accepted.text,wallets:latestWallets,categories:latestCategories,
+        rules:accepted.profile==="myfinance"?latestRules:latestRules.filter(rule=>!rule.actionWalletId),
+        existingTransactions,
+      }),existingTransactions);
+      if(JSON.stringify(nextPreview)!==JSON.stringify(preview)){
+        setPreview(nextPreview);
+        setLoadError("Dữ liệu hoặc quy tắc đã thay đổi. Kiểm tra bản xem trước mới rồi xác nhận lại.");
+        return;
+      }
+      const rows=await Promise.all(preview.rows.filter(row=>row.status==="ready"&&row.draft).map(async row=>({
+        rowNumber:row.rowNumber,transaction:{...row.draft!,id:await createImportTransactionId(scope.ownerId,row.draft!)}
+      })));
+      if(!isCurrent())throw new Error("Không gian tài chính đã thay đổi.");
+      // Each row is atomic with wallet effects; earlier successful rows remain real.
+      // A failed/ambiguous response stops the batch. Stable IDs prevent a
+      // retry from reapplying the same exact row while its PK remains present.
       for (let index = 0; index < rows.length; index += 1) {
+        if(!isCurrent())break;
         const row = rows[index];
-        const result = await addTransaction(row.transaction);
-        if (result.error) {
-          failures.push({ rowNumber: row.rowNumber, error: result.error });
-        } else {
+        attempted++;
+        try{
+          const result = await addTransaction(row.transaction,accepted.scope);
+          if (result.error) {
+            // Do not classify an ambiguous response as a successful write.
+            // Confirm only an exact persisted ID+fingerprint in the same scope.
+            if(isCurrent()){
+              const ledger=await getTransactions();
+              const match=isCurrent()&&ledger.some(tx=>tx.id===row.transaction.id&&buildTransactionCsvFingerprint(tx)===buildTransactionCsvFingerprint(row.transaction));
+              if(match){importedCount++;setProcessedCount(index+1);continue;}
+            }
+            failures.push({ rowNumber: row.rowNumber, error: result.error });
+            break;
+          }
           importedCount += 1;
+        }catch{
+          failures.push({rowNumber:row.rowNumber,error:"Chưa xác minh kết quả ghi. Chọn lại file để đối chiếu trước khi thử lại."});
+          break;
         }
         setProcessedCount(index + 1);
       }
-
-      const result: ImportRunResult = {
-        importedCount,
-        duplicateCount: preview.duplicateCount,
-        failures,
-      };
+      if(!isCurrent())return;
+      const result:ImportRunResult={importedCount,duplicateCount: preview.duplicateCount,failures,unprocessedCount:rows.length-attempted};
       setRunResult(result);
-      if (importedCount > 0) await onImported(result);
-    } finally {
+      if(!appendImportReceipt(scope,{id:crypto.randomUUID(),savedAt:new Date().toISOString(),imported:importedCount,duplicates:preview.duplicateCount,failed:failures.length,unprocessed:result.unprocessedCount}))setLoadError("Không lưu được lịch sử trên thiết bị. Kết quả ghi giao dịch không bị thay đổi.");
+      setHistoryVersion(v=>v+1);
+      if(importedCount>0||attempted>0)await onImported(result);
+    }catch(error){
+      if(isCurrent())setLoadError(error instanceof Error?error.message:"Không thể kiểm tra sao kê. Chưa xác nhận thêm giao dịch.");
+    }finally{
+      busy.current=false;
       setIsImporting(false);
     }
+  }
+
+  const history=scope?readImportReceipts(scope):[];
+  function changeMapping(patch:Partial<StatementMapping>){
+    previewSource.current=null;setPreview(null);setRunResult(null);setFileName("");setLoadError(null);
+    setMapping(previous=>({...previous,...patch}));
   }
 
   return (
@@ -200,6 +271,21 @@ export default function TransactionCsvImportModal({
             aria-label="Chọn file CSV"
           />
 
+          <div className="mb-3 rounded-2xl border border-slate-200 p-3">
+            <label className="block text-xs font-bold text-slate-700">Mẫu nhập sao kê
+              <select value={mapping.profile} disabled={isReading||isImporting} onChange={event=>changeMapping({profile:event.target.value as StatementProfile})} className="mt-1 min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm">
+                <option value="myfinance">CSV MyFinance (đầy đủ cột)</option>
+                <option value="signed-vnd">Sao kê VND · Date, Description, Amount (+ thu / − chi)</option>
+                <option value="debit-credit-vnd">Sao kê VND · Date, Description, Debit, Credit</option>
+              </select>
+            </label>
+            {mapping.profile!=="myfinance"&&<div className="mt-3 grid gap-2 sm:grid-cols-3">
+              <label className="text-xs font-bold text-slate-700">Ví sao kê<select value={mapping.walletId} disabled={isReading||isImporting} onChange={e=>changeMapping({walletId:e.target.value})} className="mt-1 min-h-11 w-full rounded-xl border border-slate-200 px-2"><option value="">Chọn ví</option>{wallets.filter(w=>w.type!=="investment").map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
+              <label className="text-xs font-bold text-slate-700">Danh mục thu<select value={mapping.incomeCategoryId} disabled={isReading||isImporting} onChange={e=>changeMapping({incomeCategoryId:e.target.value})} className="mt-1 min-h-11 w-full rounded-xl border border-slate-200 px-2"><option value="">Chọn danh mục</option>{categories.filter(c=>c.type==="income").map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+              <label className="text-xs font-bold text-slate-700">Danh mục chi<select value={mapping.expenseCategoryId} disabled={isReading||isImporting} onChange={e=>changeMapping({expenseCategoryId:e.target.value})} className="mt-1 min-h-11 w-full rounded-xl border border-slate-200 px-2"><option value="">Chọn danh mục</option>{categories.filter(c=>c.type==="expense").map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+              <p className="text-[11px] leading-5 text-slate-500 sm:col-span-3">Chỉ hỗ trợ mẫu cột đã chọn, số nguyên VND. Chuyển tiền nội bộ cần dùng mẫu MyFinance, không suy đoán loại giao dịch. Quy tắc đổi ví bị loại khỏi sao kê. Kiểm tra danh mục và các giao dịch trùng trước khi xác nhận.</p>
+            </div>}
+          </div>
           <div className="rounded-3xl border border-dashed border-blue-200 bg-blue-50/40 p-4 sm:p-5">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0">
@@ -207,13 +293,13 @@ export default function TransactionCsvImportModal({
                   {fileName || "Chọn file giao dịch"}
                 </p>
                 <p className="mt-1 text-[11px] leading-5 text-slate-500">
-                  Tối đa {TRANSACTION_CSV_IMPORT_MAX_ROWS} dòng/lần, 2 MB. Cột bắt buộc: Ngày, Loại, Danh mục, Ví, Số tiền.
+                  Tối đa {TRANSACTION_CSV_IMPORT_MAX_ROWS} dòng/lần, 2 MB. {mapping.profile==="myfinance"?"Cột bắt buộc: Ngày, Loại, Danh mục, Ví, Số tiền.":"Chuẩn hóa tiêu đề theo mẫu sao kê đã chọn."}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => inputRef.current?.click()}
-                disabled={isReading || isImporting}
+                disabled={isReading || isImporting || !scope || role==="viewer"}
                 className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-2xl bg-blue-600 px-4 py-2.5 text-sm font-black text-white shadow-lg shadow-blue-200 transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {isReading ? (
@@ -256,9 +342,7 @@ export default function TransactionCsvImportModal({
                 <div className="flex items-center justify-between gap-3 border-b border-slate-100 bg-slate-50 px-4 py-2.5">
                   <p className="text-xs font-black text-slate-700">Xem trước</p>
                   <p className="text-[10px] font-bold text-slate-400">
-                    {preview.rows.length > 20
-                      ? `20/${preview.rows.length} dòng đầu`
-                      : `${preview.rows.length} dòng`}
+                    {preview.rows.length>20?<button type="button" onClick={()=>setShowAll(v=>!v)} className="min-h-10 font-bold text-blue-700">{showAll?"Thu gọn":`Xem toàn bộ ${preview.rows.length} dòng`}</button>:`${preview.rows.length} dòng`}
                   </p>
                 </div>
                 <div className="overflow-x-auto">
@@ -274,7 +358,7 @@ export default function TransactionCsvImportModal({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 bg-white">
-                      {preview.rows.slice(0, 20).map((row) => (
+                      {preview.rows.slice(0, showAll?preview.rows.length:20).map((row) => (
                         <tr key={`${row.rowNumber}-${row.fingerprint ?? "error"}`}>
                           <td className="px-3 py-2 font-black text-slate-500">
                             {row.rowNumber}
@@ -305,6 +389,7 @@ export default function TransactionCsvImportModal({
                                 : row.appliedRuleName
                                   ? `Quy tắc: ${row.appliedRuleName}${row.draft?.note ? ` · ${row.draft.note}` : ""}`
                                   : row.draft?.note || "Sẵn sàng nhập"}
+                            {row.draft&&<p className="mt-1 font-bold text-slate-700">Ví: {wallets.find(w=>w.id===row.draft?.walletId)?.name??row.draft.walletId} · Danh mục: {categories.find(c=>c.id===row.draft?.categoryId)?.name??(row.draft.type==="transfer"?"Chuyển ví":row.draft.categoryId)}</p>}
                           </td>
                         </tr>
                       ))}
@@ -357,7 +442,7 @@ export default function TransactionCsvImportModal({
                     Đã nhập {runResult.importedCount} giao dịch
                   </p>
                   <p className="mt-1 text-xs leading-5 text-slate-600">
-                    Bỏ qua {runResult.duplicateCount} dòng trùng. {runResult.failures.length > 0 ? `${runResult.failures.length} dòng không thể ghi.` : "Không có lỗi ghi dữ liệu."}
+                    Bỏ qua {runResult.duplicateCount} dòng trùng. {runResult.failures.length > 0 ? `${runResult.failures.length} dòng chưa xác minh ghi thành công.` : "Không có lỗi ghi dữ liệu."} {runResult.unprocessedCount>0?`Còn ${runResult.unprocessedCount} dòng chưa xử lý.`:""}
                   </p>
                   {runResult.failures.length > 0 ? (
                     <div className="mt-2 space-y-1 text-[11px] font-bold text-amber-800">
@@ -372,6 +457,7 @@ export default function TransactionCsvImportModal({
               </div>
             </div>
           ) : null}
+          {history.length>0&&<section key={historyVersion} className="mt-4 rounded-2xl border border-slate-200 p-3"><h3 className="text-sm font-bold text-slate-800">Lịch sử nhập trên thiết bị</h3><p className="mt-1 text-[11px] text-slate-500">Theo tài khoản và workspace hiện tại. Không lưu file sao kê hoặc nội dung giao dịch.</p>{history.slice(0,5).map(r=><p key={r.id} className="mt-2 text-xs text-slate-600">{new Date(r.savedAt).toLocaleString("vi-VN")} · {r.imported} đã ghi/đã xác nhận · {r.duplicates} trùng · {r.failed} chưa xác minh · {r.unprocessed} chưa xử lý</p>)}</section>}
         </div>
 
         <div className="shrink-0 border-t border-slate-100 bg-white px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 sm:px-6 sm:pb-5">

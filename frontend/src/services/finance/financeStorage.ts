@@ -1971,9 +1971,13 @@ function mapFinanceEngineError(error: { code?: string; message: string }) {
 
 export async function addTransaction(
   transaction: Transaction,
+  expectedScope?: {ownerId:string;revision:number},
 ): Promise<{ error: string | null }> {
   const userId = await getAuthUserId();
   if (!userId) return { error: ERR_NO_AUTH };
+  if (expectedScope && (expectedScope.ownerId !== userId || expectedScope.revision !== getFinanceScopeRevision())) {
+    return {error:"Không gian tài chính đã thay đổi. Không ghi giao dịch."};
+  }
 
   // CROSS-DOMAIN-INTEGRITY-1: Savings Engine mirror rows are not generic
   // transaction mutations. The Savings RPC owns wallet + savings.balance +

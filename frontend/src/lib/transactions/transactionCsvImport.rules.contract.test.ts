@@ -23,6 +23,6 @@ describe("TRANSACTION-RULES-1 CSV integration", () => {
     expect(modal).toContain("buildTransactionCsvImportPreviewWithRules");
     expect(modal).toContain("ruleAppliedCount");
     expect(modal).toContain("Quy tắc:");
-    expect(modal).toContain("addTransaction(row.transaction)");
+    expect(modal).toContain("addTransaction(row.transaction,accepted.scope)");
   });
 });
