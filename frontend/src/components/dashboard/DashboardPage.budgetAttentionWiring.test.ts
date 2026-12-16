@@ -178,8 +178,11 @@ describe("DashboardPage Budget Attention wiring (UI-DASH-2)", () => {
       "// Secondary content (Budget recommendation) resolves and paints",
     );
     expect(budgetsFetchStart).toBeGreaterThan(-1);
+    // The P8 command finalizer follows the budget group and awaits its
+    // independently started recurring-metadata result. That is not a
+    // second budget request.
     const budgetsFetchEnd = source.indexOf(
-      "// PERF-3 + NETWORTH-HISTORY-1:",
+      "const legacyResult = await legacyScheduleResult;",
       budgetsFetchStart,
     );
     expect(budgetsFetchEnd).toBeGreaterThan(budgetsFetchStart);
@@ -189,5 +192,14 @@ describe("DashboardPage Budget Attention wiring (UI-DASH-2)", () => {
     expect(budgetsFetchSource).toContain("await budgetsPromise");
     // No second fetch call introduced alongside the readiness bookkeeping.
     expect(budgetsFetchSource.split("await ").length - 1).toBe(1);
+    expect(budgetsFetchSource).toContain("commandBudgetValidated = true;");
+    expect(budgetsFetchSource.indexOf("await budgetsPromise"))
+      .toBeLessThan(budgetsFetchSource.indexOf("commandBudgetValidated = true;"));
+    const catchStart = budgetsFetchSource.indexOf("} catch (error) {");
+    expect(catchStart).toBeGreaterThan(-1);
+    expect(budgetsFetchSource.slice(catchStart)).not.toContain("commandBudgetValidated = true;");
+    expect(source.split("getBudgets(").length - 1).toBe(1);
+    expect(source.split("getRecurringScheduleTransactions(").length - 1).toBe(1);
+    expect(source.split("await legacyScheduleResult").length - 1).toBe(1);
   });
 });

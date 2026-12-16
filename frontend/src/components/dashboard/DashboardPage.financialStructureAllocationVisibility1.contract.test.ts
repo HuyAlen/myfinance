@@ -103,7 +103,25 @@ describe("DASHBOARD-FINANCIAL-STRUCTURE-ALLOCATION-VISIBILITY-1", () => {
   it("adds no new Dashboard fetch and keeps the current snapshot sourced from already-loaded state", () => {
     expect(source.split("getInvestments(").length - 1).toBe(1);
     expect(source.split("getTransactionsInRange(").length - 1).toBe(2);
-    expect(source.split('from("savings")').length - 1).toBe(1);
+    expect(source.split("readScopedSavingsAccounts(await scopePromise)").length - 1).toBe(1);
+    expect(source).not.toContain('from("savings")');
+    const reader = readFileSync(path.resolve(__dirname, "../../services/finance/scopedSavingsReads.ts"), "utf8");
+    const start = reader.indexOf("export async function readScopedSavingsAccounts");
+    const end = reader.indexOf("export async function readScopedSavingsMovements", start);
+    expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
+    const accounts = reader.slice(start, end);
+    expect(accounts.split('from("savings")').length - 1).toBe(1);
+    expect(accounts).toContain("readCompleteRows(");
+    expect(accounts).toContain('count: "exact"');
+    expect(accounts).toContain('.eq("user_id", scope.ownerId)');
+    expect(accounts).toContain('.order("id", { ascending: true })');
+    expect(accounts.split("ensureScope(scope)").length - 1).toBe(2);
     expect(source.split('from("forex_accounts")').length - 1).toBe(1);
+    const forexStart = source.indexOf('from("forex_accounts")');
+    const forexRead = source.slice(forexStart, forexStart + 450);
+    expect(forexRead).toContain('count:"exact"');
+    expect(forexRead).toContain('.eq("user_id",scope.ownerId)');
+    expect(forexRead).toContain('isFinanceReadScopeCurrent(scope)');
   });
 });

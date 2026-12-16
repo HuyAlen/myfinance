@@ -66,7 +66,19 @@ describe("DASHBOARD-RECENT-ACTIVITY-PERIOD-INTEGRITY-1", () => {
   });
 
   it("adds no Savings or Forex finance read", () => {
-    expect(source.split('from("saving_transactions")').length - 1).toBe(1);
+    expect(source.split("readScopedSavingsMovements(await scopePromise)").length - 1).toBe(1);
+    expect(source).not.toContain('from("saving_transactions")');
+    const reader = readFileSync(path.resolve(__dirname, "../../services/finance/scopedSavingsReads.ts"), "utf8");
+    const start = reader.indexOf("export async function readScopedSavingsMovements");
+    expect(start).toBeGreaterThan(-1);
+    const movements = reader.slice(start);
+    expect(movements.split('from("saving_transactions")').length - 1).toBe(1);
+    expect(movements).toContain("readCompleteRows(");
+    expect(movements).toContain('count: "exact"');
+    expect(movements).toContain('.eq("user_id", scope.ownerId)');
+    expect(movements).toContain("wallet_id,transaction_date");
+    expect(movements).toContain('.order("id", { ascending: false })');
+    expect(movements.split("ensureScope(scope)").length - 1).toBe(2);
     expect(source.split("getForexCashTransactions(").length - 1).toBe(1);
   });
 });
