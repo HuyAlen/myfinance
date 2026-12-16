@@ -22,7 +22,7 @@ describe("CASHFLOW-FORECAST-1 Dashboard P0 contract", () => {
 
   it("forecasts the requested 7/30/90 horizons from spendable Wallet cash", () => {
     expect(dashboard).toContain("startingBalance: summary.liquidBalance");
-    expect(dashboard).toContain("events: recurringOccurrences");
+    expect(dashboard).toContain("events: liquidRecurringOccurrences");
     expect(dashboard).toContain("horizonDays: 90");
     expect(dashboard).toContain("checkpointDays: [7, 30, 90]");
   });
@@ -50,8 +50,11 @@ describe("CASHFLOW-FORECAST-1 Dashboard P0 contract", () => {
   });
 
   it("makes excluded recurring schedules visible instead of silently under-forecasting", () => {
-    expect(dashboard).toContain("const forecastExcludedRecurringCount = useMemo(");
-    expect(dashboard).toContain("schedule.enabled && schedule.issues.length > 0");
+    expect(dashboard).toContain("const forecastExcludedRecurringCount = liquidRecurringSelection.excludedScheduleCount;");
+    const policy = readFileSync(path.resolve(__dirname,"../../lib/finance/commandSnapshot.ts"),"utf8");
+    expect(dashboard).toContain("selectLiquidRecurringSchedules(recurringMoneySchedules,wallets)");
+    expect(policy).toContain('s.enabled && s.issues.length === 0 && liquidWalletIds.has(s.walletId)');
+    expect(policy).toContain("schedules.filter(s => s.enabled).length - cashSchedules.length");
     expect(dashboard).toContain("lịch định kỳ chưa đủ cấu hình");
     expect(dashboard).toContain('router.push("/recurring")');
   });
