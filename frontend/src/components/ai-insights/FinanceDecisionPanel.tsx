@@ -5,6 +5,7 @@ import { formatVND } from "@/src/services/finance/financeCalculations";
 import type { FinanceDecisionPlan } from "@/src/services/finance/analytics/decisionIntelligence";
 import { formatISODateForDisplay } from "@/src/lib/date/dateDisplay";
 import { useAccountDateFormat } from "@/src/lib/date/dateFormatPreference";
+import { resolveCommandForecast } from "@/src/lib/finance/commandSnapshot";
 
 const money=(n:number)=>formatVND(n);
 const month=(s:string)=>s.slice(5,7)+"/"+s.slice(0,4);
@@ -13,7 +14,7 @@ export default function FinanceDecisionPanel({plan,stale}:{plan:FinanceDecisionP
   const dateDisplayFormat = useAccountDateFormat();
   const day = (s: string) => formatISODateForDisplay(s, dateDisplayFormat);
   const {coverage,forecast}=plan;
-  const forecastsAvailable=plan.validScheduleCount>0 || forecast.startingBalance<0;
+  const forecastsAvailable=resolveCommandForecast({validation:stale?"unverified":"verified",forecast,validScheduleCount:plan.validScheduleCount,excludedScheduleCount:plan.excludedScheduleCount}).available;
   return <section data-finance-decision-plan="true" className="space-y-4">
     <div className="rounded-3xl border border-blue-100 bg-white p-4 shadow-sm sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -51,7 +52,7 @@ export default function FinanceDecisionPanel({plan,stale}:{plan:FinanceDecisionP
       <p className="mt-1 text-xs leading-5 text-slate-600">Số dư ví khả dụng cộng thu/trừ chi định kỳ chưa ghi nhận. Không gồm chi ngoài lịch, khoản nợ chưa có lịch định kỳ, biến động thị trường hoặc giả định lợi suất; các khoản tương lai không được bảo đảm.</p>
       <p className="mt-2 text-xs font-bold text-slate-600">{plan.validScheduleCount} lịch hợp lệ · {forecast.eventCount} lần phát sinh dự kiến · {plan.excludedScheduleCount} lịch bị loại</p>
       {plan.excludedScheduleCount>0&&<p className="mt-2 rounded-xl bg-amber-50 p-2 text-xs text-amber-800">Dự báo không đầy đủ vì có lịch không hợp lệ, không thể đối soát hoặc nằm ngoài ví khả dụng.</p>}
-      {!forecastsAvailable?<p className="mt-3 rounded-xl bg-slate-50 p-3 text-sm text-slate-600">Chưa có lịch định kỳ hợp lệ để dự báo. Không coi số dư không đổi là dự báo an toàn.</p>:<>
+      {!forecastsAvailable?<p className="mt-3 rounded-xl bg-slate-50 p-3 text-sm text-slate-600">{stale?"Chưa xác minh lần đồng bộ mới; tạm ẩn dự báo.":"Chưa có lịch định kỳ hợp lệ để dự báo. Không coi số dư không đổi là dự báo an toàn."}</p>:<>
         {forecast.firstNegativeDate&&<p className="mt-3 rounded-xl bg-rose-50 p-3 text-sm font-semibold text-rose-700">Nguy cơ âm thanh khoản từ {day(forecast.firstNegativeDate)} theo lịch hiện có.</p>}
         <div className="mt-3 grid gap-2 sm:grid-cols-3">{forecast.checkpoints.map(point=><div key={point.days} className="min-w-0 rounded-2xl border border-slate-200 p-3"><p className="text-xs font-bold text-slate-600">{point.days} ngày · {day(point.date)}</p><p className={"mt-1 text-lg font-black tabular-nums [overflow-wrap:anywhere] "+(point.projectedBalance<0?"text-rose-700":"text-blue-700")}>{money(point.projectedBalance)}</p><p className="mt-2 text-xs text-slate-600 [overflow-wrap:anywhere]">Thu theo lịch: {money(point.scheduledIncome)} · Chi theo lịch: {money(point.scheduledExpense)}</p></div>)}</div>
       </>}
