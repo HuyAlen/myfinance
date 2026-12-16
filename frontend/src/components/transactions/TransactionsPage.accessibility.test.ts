@@ -163,7 +163,8 @@ describe("CRUD modal dialog semantics (F-12)", () => {
     const panelTagEnd = source.indexOf(">", panelStart);
     const panelOpenTag = source.slice(panelStart, panelTagEnd + 1);
     expect(panelOpenTag).toContain("tabIndex={-1}");
-    expect(source).toContain("modalPanelRef.current?.focus();");
+    expect(source).toContain("const panel = modalPanelRef.current;");
+    expect(source).toContain("panel?.focus({ preventScroll: true });");
   });
 
   it("focus restoration checks the trigger element is still in the document before restoring (a reload can remove/reorder rows)", () => {
