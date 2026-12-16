@@ -2,7 +2,8 @@ import type { AdvisorInput } from "./aiAdvisorEngine";
 import type { Transaction } from "@/src/types/finance";
 import { calculateBalanceSheetSnapshot, calculateBudgetSpending, calculateFinanceFlowSnapshot, calculateGoalFundingSnapshot, formatVND, getRealExpenseTransactions } from "@/src/services/finance/financeCalculations";
 import { formatLocalISODate, getMonthDateRange, isValidISODate } from "@/src/lib/date/calendarDate";
-import { lastCompletedMonths, mean } from "./shared";
+import { mean } from "./shared";
+import { buildCommandHistoryCoverage, mergeCommandRecurringLedger, selectLiquidRecurringSchedules } from "@/src/lib/finance/commandSnapshot";
 import { buildCashFlowForecast } from "@/src/lib/finance/cashFlowForecast";
 import { expandRecurringScheduleOccurrences } from "@/src/lib/dashboard/dashboardIntelligence";
 import { buildRecurringMoneySchedules, excludeRecordedRecurringOccurrences, toRecurringScheduleInputs } from "@/src/lib/recurring/recurringMoney";
@@ -41,15 +42,9 @@ export function buildFinanceDecisionPlan(input: DecisionInput) {
   if (!isValidISODate(asOf)) throw new Error("Invalid finance snapshot date");
   const actuals = input.transactions.filter(t => isValidISODate(t.date.slice(0,10)) && t.date.slice(0,10) <= asOf);
   const expenses = getRealExpenseTransactions(actuals, categories);
-  // A transfer-only or principal-only month is not evidence of operating
-  // income/expense history; a missing month is unknown, not a confirmed zero.
-  const observed = new Set([...actuals.filter(t => t.type === "income"), ...expenses]
-    .filter(t => Number.isFinite(t.amount) && t.amount > 0).map(t => t.date.slice(0,7)));
-  const months = lastCompletedMonths(6,asOf);
-  const observedMonths = months.filter(month => observed.has(month));
-  const recentThreeReady = months.slice(0,3).every(month => observed.has(month));
-  const coverage = { months, observedMonths, missingMonths: months.filter(month => !observed.has(month)), monthCount: observedMonths.length,
-    hasForecastHistory: observedMonths.length === months.length, recentThreeReady };
+  const coverage = buildCommandHistoryCoverage(actuals, categories, asOf);
+  const { months, recentThreeReady } = coverage;
+  const observed = new Set(coverage.observedMonths);
   const month = asOf.slice(0,7);
   const currentFlow = calculateFinanceFlowSnapshot({
     transactions: actuals, categories, forexCashTransactions: input.forexCashTransactions,
@@ -57,18 +52,9 @@ export function buildFinanceDecisionPlan(input: DecisionInput) {
   });
   const sheet = calculateBalanceSheetSnapshot(input);
 
-  // Same recurring and recorded-occurrence reconciliation as Dashboard.
-  // The bounded ledger takes precedence over older duplicate metadata.
-  const combined = new Map<string, Transaction>();
-  for (const row of input.legacyScheduleTransactions) combined.set(row.id,row);
-  for (const row of input.forecastTransactions) combined.set(row.id,row);
-  const reconciliation = [...combined.values()];
+  const reconciliation = mergeCommandRecurringLedger(input.legacyScheduleTransactions,input.forecastTransactions);
   const schedules = buildRecurringMoneySchedules({ categories, transactions: reconciliation, wallets, referenceDate: asOf });
-  // Reconcile every schedule before limiting events to spendable wallets.
-  const liquidWalletIds = new Set(wallets.filter(w => w.type !== "investment").map(w => w.id));
-  const cashSchedules = schedules.filter(s => s.enabled && s.issues.length === 0 && liquidWalletIds.has(s.walletId));
-  const validScheduleCount = cashSchedules.length;
-  const excludedScheduleCount = schedules.filter(s => s.enabled).length - validScheduleCount;
+  const { cashSchedules, validScheduleCount, excludedScheduleCount } = selectLiquidRecurringSchedules(schedules, wallets);
   const events = excludeRecordedRecurringOccurrences({
     occurrences: expandRecurringScheduleOccurrences(toRecurringScheduleInputs(cashSchedules), asOf, 90),
     schedules, transactions: reconciliation,

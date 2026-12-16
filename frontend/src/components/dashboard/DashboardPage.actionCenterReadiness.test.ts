@@ -44,7 +44,23 @@ describe("FINANCE-ACTION-CENTER-1 Dashboard canonical wiring", () => {
     expect(normalized).toContain(
       "const financeActionCenterReady = isDashboardReady && cashFlowReady && budgetsLoaded;",
     );
-    expect(source).toContain("!financeActionCenterReady ? (");
+    const start = source.indexOf('data-dashboard-action-center="true"');
+    const end = source.indexOf('data-dashboard-view-switch="true"', start);
+    expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
+    const section = source.slice(start, end);
+    // Both the count and the empty/priority-card branches need a fresh
+    // command validation, in addition to the legacy readiness conditions.
+    expect(section).toContain('financeActionCenterReady && commandValidation==="verified" ? (');
+    expect(section).toContain('!financeActionCenterReady || commandValidation !== "verified" ? (');
+    expect(section.indexOf('!financeActionCenterReady || commandValidation !== "verified" ? ('))
+      .toBeLessThan(section.indexOf("financeActionCenter.items.length === 0 ? ("));
+    expect(section.indexOf('!financeActionCenterReady || commandValidation !== "verified" ? ('))
+      .toBeLessThan(section.indexOf("financeActionCenter.items.map((item) => {"));
+    expect(normalized).toContain('commandFullValidation.status === "verified" && commandFullValidation.asOf === recurringReferenceDate');
+    expect(normalized).toContain('commandPeriodValidation.status === "verified" && commandPeriodValidation.key === commandPeriodKey');
+    expect(normalized).toContain('financeActionCenterReady && savingInvestmentReady && goalsReady && forexReady && emergencyFundReady');
+    expect(normalized).toContain('commandAllocationValidated && commandGoalsValidated && commandBudgetValidated && legacyResult.ok');
   });
 
   it("adds zero finance queries — it reuses the Dashboard snapshot already loaded in memory", () => {

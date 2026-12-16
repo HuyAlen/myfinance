@@ -11,6 +11,15 @@ import { createPortal } from "react-dom";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/src/lib/supabase";
+import { useAuth } from "@/src/components/auth/AuthProvider";
+import { useHousehold } from "@/src/components/household/HouseholdProvider";
+import { getFinanceScopeRevision } from "@/src/services/finance/householdService";
+import { captureFinanceReadScope, isFinanceReadScopeCurrent, readScopedSavingsAccounts, readScopedSavingsMovements } from "@/src/services/finance/scopedSavingsReads";
+import { readCompleteRows } from "@/src/lib/finance/readCompleteRows";
+import { buildCommandSnapshot, buildCommandHistoryCoverage, getCommandAnalyticsRange, mergeCommandRecurringLedger, selectLiquidRecurringSchedules, type CommandValidation } from "@/src/lib/finance/commandSnapshot";
+import { getForecastWindowEnd } from "@/src/services/finance/analytics/decisionIntelligence";
+import { computeHealthScoreV2 } from "@/src/services/finance/analytics/healthScore";
+import FinancialCommandOverview from "./FinancialCommandOverview";
 import { useRealtimeTable } from "@/src/components/realtime/RealtimeProvider";
 import { useDateFilter } from "@/src/components/layout/DateFilterProvider";
 import { useSuppressGlobalFabsWhileOpen } from "@/src/components/layout/FabVisibilityProvider";
@@ -158,6 +167,7 @@ import {
   getForexAccounts,
   getForexCashTransactions,
   getGoalFundingTransactions,
+  getRecurringScheduleTransactions,
   getTransactionsInRange,
   getWallets,
 } from "@/src/services/finance/financeStorage";
@@ -565,9 +575,13 @@ function getDashboardFetchRange(
   const currentYear = new Date().getFullYear();
   const minYear = Math.min(selectedYear, selectedEndYear, currentYear) - 1;
   const maxYear = Math.max(selectedYear, selectedEndYear, currentYear);
+  const analytics = getCommandAnalyticsRange(new Date());
+  const forecastEnd = getForecastWindowEnd(analytics.endDate);
+  const startDate = `${minYear}-01-01`;
+  const endDate = `${maxYear}-12-31`;
   return {
-    startDate: `${minYear}-01-01`,
-    endDate: `${maxYear}-12-31`,
+    startDate: startDate < analytics.startDate ? startDate : analytics.startDate,
+    endDate: endDate > forecastEnd ? endDate : forecastEnd,
   };
 }
 
@@ -620,6 +634,15 @@ function waitForDashboardRetry(delayMs: number): Promise<void> {
 }
 
 export default function DashboardPage() {
+  const { user } = useAuth();
+  const { loading, financeOwnerUserId, context } = useHousehold();
+  if (loading || !user || !financeOwnerUserId) {
+    return <div role="status" className="rounded-3xl border border-slate-200 bg-white p-6 text-sm font-semibold text-slate-600">Đang xác minh không gian tài chính...</div>;
+  }
+  return <DashboardWorkspace key={JSON.stringify([user.id,financeOwnerUserId,context?.activeHouseholdId])} />;
+}
+
+function DashboardWorkspace() {
   const dateDisplayFormat = useAccountDateFormat();
   const financialTargets = useAccountFinancialTargets();
   const router = useRouter();
@@ -714,6 +737,9 @@ export default function DashboardPage() {
   // isDashboardReady/cashFlowReady — budgets stay secondary/non-blocking
   // per PERF-1.
   const [budgetsLoaded, setBudgetsLoaded] = useState(false);
+  const [legacyScheduleTransactions, setLegacyScheduleTransactions] = useState<Transaction[]>([]);
+  const [commandFullValidation, setCommandFullValidation] = useState<{status:CommandValidation;asOf:string}>({status:"checking",asOf:""});
+  const [commandPeriodValidation, setCommandPeriodValidation] = useState<{status:CommandValidation;key:string}>({status:"checking",key:""});
   const [dashboardRecoveryError, setDashboardRecoveryError] = useState<string | null>(
     null,
   );
@@ -931,6 +957,14 @@ export default function DashboardPage() {
   const reloadData = useCallback(async (trigger: DashboardOperationTrigger) => {
     markInstant("dashboard:reload:start");
     const fetchRange = getDashboardFetchRange(selectedYear, selectedPeriodEndYear);
+    const commandAsOf = toLocalDateKey(new Date());
+    const commandPeriodKey = JSON.stringify([selectedYear, selectedPeriodEndYear]);
+    const commandRevision = getFinanceScopeRevision();
+    setCommandFullValidation({status:"checking",asOf:commandAsOf});
+    setCommandPeriodValidation({status:"checking",key:commandPeriodKey});
+    let commandAllocationValidated = false;
+    let commandGoalsValidated = false;
+    let commandBudgetValidated = false;
 
     // PERF-4: this logical operation's id/trigger, shared via closure by
     // every query wrapper and milestone emission below — one operation id
@@ -1041,6 +1075,11 @@ export default function DashboardPage() {
     const bounded = <T,>(label: string, promise: PromiseLike<T>) =>
       withDashboardTimeout(promise, label);
 
+    // Explicit scope for direct table reads. Start independently of core reads.
+    const scopePromise = captureFinanceReadScope();
+    const legacyScheduleResult = bounded("recurring-schedules", getRecurringScheduleTransactions())
+      .then(data=>({ok:true as const,data}),()=>({ok:false as const,data:[] as Transaction[]}));
+
     // Every dataset is fetched exactly ONCE per reload cycle via these named
     // promises, all started concurrently below. Each readiness group further
     // down awaits only the subset it actually needs — a shared dataset
@@ -1071,9 +1110,13 @@ export default function DashboardPage() {
       async () => {
         if (LOCAL_UI_MODE) return { data: [], error: null };
 
-        const { data, error } = await supabase
+        const scope = await scopePromise;
+        const { data, error } = await readCompleteRows(supabase
           .from("forex_accounts")
-          .select("id,current_equity");
+          .select("id,current_equity", {count:"exact"})
+          .eq("user_id",scope.ownerId)
+          .order("id",{ascending:true}));
+        if (!isFinanceReadScopeCurrent(scope)) throw new Error("Finance scope changed");
 
         return {
           data: (data ?? []) as ForexEquityRow[],
@@ -1152,10 +1195,7 @@ export default function DashboardPage() {
       async () => {
         if (LOCAL_UI_MODE) return { data: [], error: null };
 
-        const { data, error } = await supabase
-          .from("savings")
-          .select("*")
-          .order("created_at", { ascending: false });
+        const { data, error } = await readScopedSavingsAccounts(await scopePromise);
 
         return {
           data: (data ?? []) as SavingRow[],
@@ -1179,13 +1219,7 @@ export default function DashboardPage() {
       async () => {
         if (LOCAL_UI_MODE) return { data: [], error: null };
 
-        const { data, error } = await supabase
-          .from("saving_transactions")
-          .select(
-            "id,saving_id,type,amount,wallet_id,transaction_date,created_at,note",
-          )
-          .order("transaction_date", { ascending: false })
-          .order("created_at", { ascending: false });
+        const { data, error } = await readScopedSavingsMovements(await scopePromise);
 
         return {
           data: (data ?? []) as SavingTransactionRow[],
@@ -1313,6 +1347,7 @@ export default function DashboardPage() {
         const savingsOk = applySavingsResult(
           savingRows as { data: unknown; error: { message: string } | null },
         );
+        commandGoalsValidated = savingsOk;
         if (shouldMarkReady(savingsOk, hasLoadedGoalsRef.current)) {
           setGoalsReady(true);
           hasLoadedGoalsRef.current = true;
@@ -1399,6 +1434,7 @@ export default function DashboardPage() {
           // Leave the previous `savingTransactions` snapshot untouched —
           // never overwrite a prior successful load with a fake empty one.
         }
+        commandAllocationValidated = savingsOk && ledgerOk;
         if (
           shouldMarkReady(
             savingsOk && ledgerOk,
@@ -1609,6 +1645,7 @@ export default function DashboardPage() {
     try {
       const bdg = await budgetsPromise;
       setBudgets(bdg ?? []);
+      commandBudgetValidated = true;
       // UI-DASH-2: a genuine successful resolve — including a legitimate
       // empty array — is what "loaded" means. Never inferred from
       // `budgets.length`, which is indistinguishable from "not fetched
@@ -1624,6 +1661,16 @@ export default function DashboardPage() {
       if (hasLoadedBudgetsRef.current) setBudgetsLoaded(true);
     }
 
+    const legacyResult = await legacyScheduleResult;
+    const currentScope = commandRevision === getFinanceScopeRevision();
+    if (currentScope && legacyResult.ok) setLegacyScheduleTransactions(legacyResult.data);
+    const fresh = currentScope && networthFreshlyValidated && cashFlowFreshlyValidated &&
+      commandAllocationValidated && commandGoalsValidated && commandBudgetValidated && legacyResult.ok;
+    setCommandFullValidation({status:fresh?"verified":"unverified",asOf:commandAsOf});
+    if (!isStalePeriodGeneration(periodRequestIdRef, periodGeneration)) {
+      setCommandPeriodValidation({status:currentScope&&cashFlowFreshlyValidated?"verified":"unverified",key:commandPeriodKey});
+    }
+
     // Recovery success is based on whether both Hero-critical domains have
     // ever been validated for this context. They may succeed in different
     // retry cycles (e.g. Cash Flow succeeds while Net Worth times out, then
@@ -1635,6 +1682,9 @@ export default function DashboardPage() {
   // year-dependent datasets: transactions and persisted Net Worth snapshots.
   // Current asset/liability datasets remain snapshot-like and are not refetched.
   const reloadPeriod = useCallback(async (year: number) => {
+    const commandPeriodKey = JSON.stringify([year, selectedPeriodEndYear]);
+    const commandRevision = getFinanceScopeRevision();
+    setCommandPeriodValidation({status:"checking",key:commandPeriodKey});
     const operationId = nextDashboardOperationId("period");
     const ctx: DashboardOperationContext = {
       operationId,
@@ -1687,6 +1737,9 @@ export default function DashboardPage() {
 
     if (isStalePeriodGeneration(periodRequestIdRef, periodGeneration)) return;
 
+    const sameScope = commandRevision === getFinanceScopeRevision();
+    setCommandPeriodValidation({status:sameScope&&transactionsResult.status==="fulfilled"?"verified":"unverified",key:commandPeriodKey});
+    if (!sameScope) return;
     if (transactionsResult.status === "fulfilled") {
       setTransactions(transactionsResult.value ?? []);
       loadedPeriodYearRef.current = year;
@@ -1816,6 +1869,7 @@ export default function DashboardPage() {
   // bypass this and call runReload() directly so they stay immediate.
   const realtimeRefreshTimerRef = useRef<number | null>(null);
   const requestDashboardRefresh = useCallback(() => {
+    setCommandFullValidation(previous=>({...previous,status:"checking"}));
     if (realtimeRefreshTimerRef.current !== null) {
       window.clearTimeout(realtimeRefreshTimerRef.current);
     }
@@ -2988,23 +3042,30 @@ export default function DashboardPage() {
   // Safe-to-Spend, Runway, upcoming cash projections and the Action Center
   // consume them.
   const recurringReferenceDate = toLocalDateKey(new Date());
+  const commandActualTransactions = useMemo(() => {
+    const {startDate,endDate}=getCommandAnalyticsRange(new Date());
+    return transactions.filter(t=>t.date.slice(0,10)>=startDate&&t.date.slice(0,10)<=endDate);
+  },[transactions,recurringReferenceDate]);
+  const commandRecurringLedger = useMemo(() => {
+    const {startDate,endDate}=getCommandAnalyticsRange(new Date());
+    const forecastEnd=getForecastWindowEnd(endDate);
+    return mergeCommandRecurringLedger(legacyScheduleTransactions,transactions.filter(t=>t.date.slice(0,10)>=startDate&&t.date.slice(0,10)<=forecastEnd));
+  },[legacyScheduleTransactions,transactions,recurringReferenceDate]);
   const recurringMoneySchedules = useMemo(
     () =>
       buildRecurringMoneySchedules({
         categories,
-        transactions,
+        transactions: commandRecurringLedger,
         wallets,
         referenceDate: recurringReferenceDate,
       }),
-    [categories, recurringReferenceDate, transactions, wallets],
+    [categories, recurringReferenceDate, commandRecurringLedger, wallets],
   );
-  const forecastExcludedRecurringCount = useMemo(
-    () =>
-      recurringMoneySchedules.filter(
-        (schedule) => schedule.enabled && schedule.issues.length > 0,
-      ).length,
-    [recurringMoneySchedules],
+  const liquidRecurringSelection = useMemo(
+    () => selectLiquidRecurringSchedules(recurringMoneySchedules,wallets),
+    [recurringMoneySchedules,wallets],
   );
+  const forecastExcludedRecurringCount = liquidRecurringSelection.excludedScheduleCount;
   const recurringSchedules = useMemo(() => {
     return toRecurringScheduleInputs(recurringMoneySchedules);
   }, [recurringMoneySchedules]);
@@ -3014,12 +3075,12 @@ export default function DashboardPage() {
       summarizeRecurringDueActions(
         buildRecurringDueActions({
           schedules: recurringMoneySchedules,
-          transactions,
+          transactions: commandRecurringLedger,
           referenceDate: recurringReferenceDate,
           upcomingDays: 3,
         }),
       ),
-    [recurringMoneySchedules, recurringReferenceDate, transactions],
+    [recurringMoneySchedules, recurringReferenceDate, commandRecurringLedger],
   );
 
   const recurringOccurrences = useMemo(
@@ -3030,10 +3091,14 @@ export default function DashboardPage() {
         90,
       ),
       schedules: recurringMoneySchedules,
-      transactions,
+      transactions: commandRecurringLedger,
     }),
-    [recurringReferenceDate, recurringSchedules, recurringMoneySchedules, transactions],
+    [recurringReferenceDate, recurringSchedules, recurringMoneySchedules, commandRecurringLedger],
   );
+  const liquidRecurringOccurrences = useMemo(() => {
+    const ids=new Set(liquidRecurringSelection.cashSchedules.map(schedule=>schedule.id));
+    return recurringOccurrences.filter(event=>ids.has(event.scheduleId));
+  },[liquidRecurringSelection,recurringOccurrences]);
 
   const allUpcomingMoneyEvents = useMemo(() => {
     const today = new Date();
@@ -3077,14 +3142,14 @@ export default function DashboardPage() {
         budgetConfigured: budgetSpendingSnapshot.some((item) => item.limit > 0),
         budgetRemaining,
         budgetedCategoryIds,
-        occurrences: recurringOccurrences,
+        occurrences: liquidRecurringOccurrences,
       }),
     [
       budgetRemaining,
       budgetSpendingSnapshot,
       budgetedCategoryIds,
       dashboardMonthKey,
-      recurringOccurrences,
+      liquidRecurringOccurrences,
       summary.liquidBalance,
     ],
   );
@@ -3093,18 +3158,18 @@ export default function DashboardPage() {
     () =>
       buildCashFlowForecast({
         startingBalance: summary.liquidBalance,
-        events: recurringOccurrences,
+        events: liquidRecurringOccurrences,
         today: recurringReferenceDate,
         horizonDays: 90,
         checkpointDays: [7, 30, 90],
       }),
-    [recurringOccurrences, recurringReferenceDate, summary.liquidBalance],
+    [liquidRecurringOccurrences, recurringReferenceDate, summary.liquidBalance],
   );
   const cashFlowForecastReady = isDashboardReady && cashFlowReady;
 
   const invalidRecurringScheduleCount = useMemo(
-    () => countInvalidRecurringSchedules({ categories, transactions }),
-    [categories, transactions],
+    () => countInvalidRecurringSchedules({ categories, transactions:commandRecurringLedger }),
+    [categories, commandRecurringLedger],
   );
 
   const topSpendingCategories = useMemo(
@@ -3250,6 +3315,27 @@ export default function DashboardPage() {
   );
   const financeActionCenterReady =
     isDashboardReady && cashFlowReady && budgetsLoaded;
+  const commandPeriodKey = JSON.stringify([selectedYear,selectedPeriodEndYear]);
+  const commandValidation:CommandValidation =
+    commandFullValidation.status === "unverified" || commandPeriodValidation.status === "unverified"
+      ? "unverified"
+      : commandFullValidation.status === "verified" && commandFullValidation.asOf === recurringReferenceDate &&
+        commandPeriodValidation.status === "verified" && commandPeriodValidation.key === commandPeriodKey &&
+        financeActionCenterReady && savingInvestmentReady && goalsReady && forexReady && emergencyFundReady
+        ? "verified" : "checking";
+  const commandCoverage = useMemo(
+    ()=>buildCommandHistoryCoverage(commandActualTransactions,categories,recurringReferenceDate),
+    [commandActualTransactions,categories,recurringReferenceDate],
+  );
+  const commandHealth = useMemo(()=>commandValidation==="verified"&&commandCoverage.recentThreeReady
+    ? computeHealthScoreV2(wallets,debts,goals,investments,commandActualTransactions,budgets,categories,3,forexCashTransactions,savings,forexAccounts,goalFundingTransactions)
+    : null,[commandValidation,commandCoverage.recentThreeReady,wallets,debts,goals,investments,commandActualTransactions,budgets,categories,forexCashTransactions,savings,forexAccounts,goalFundingTransactions]);
+  const commandSnapshot = buildCommandSnapshot({
+    validation:commandValidation,asOf:recurringReferenceDate,period:dateRange,monthMode:isDashboardMonthMode,
+    safeToSpend,forecast:cashFlowForecast,validScheduleCount:liquidRecurringSelection.validScheduleCount,
+    excludedScheduleCount:forecastExcludedRecurringCount,income:periodFinanceFlow.income,expense:periodFinanceFlow.realExpense,
+    liquid:summary.liquidBalance,actionCount:financeActionCenter.actionRequiredCount,health:commandHealth,
+  });
 
   const investmentAllocationOverview = useMemo(
     () =>
@@ -4002,6 +4088,8 @@ export default function DashboardPage() {
         </div>
       </section>
 
+      <FinancialCommandOverview snapshot={commandSnapshot} dateDisplayFormat={dateDisplayFormat} onRetry={retryDashboardLoad} onDetails={()=>setDashboardDisplayMode("details")} />
+
       {/* Operating KPIs */}
       {/* Operating KPIs · REAL-IPHONE-DASHBOARD-SCROLL-2: keep horizontal swipe, remove scroll-snap arbitration on touch */}
       <section>
@@ -4016,31 +4104,6 @@ export default function DashboardPage() {
           ))}
         </div>
       </section>
-
-      <div data-dashboard-view-switch="true" className="flex items-center justify-between gap-3">
-        <span className="text-sm font-extrabold text-[#294A66]">Tổng quan tài chính</span>
-        <div role="group" aria-label="Chế độ hiển thị Tổng quan" className="inline-flex rounded-xl border border-[#D7E5F1] bg-[#F4F8FC] p-1">
-          <button type="button" aria-pressed={dashboardDisplayMode === "charts"} onClick={() => setDashboardDisplayMode("charts")} className={`rounded-lg px-3 py-2 text-xs font-extrabold transition ${dashboardDisplayMode === "charts" ? "bg-white text-[#2F80ED] shadow-sm" : "text-[#688097]"}`}>Biểu đồ</button>
-          <button type="button" aria-pressed={dashboardDisplayMode === "details"} onClick={() => setDashboardDisplayMode("details")} className={`rounded-lg px-3 py-2 text-xs font-extrabold transition ${dashboardDisplayMode === "details" ? "bg-white text-[#2F80ED] shadow-sm" : "text-[#688097]"}`}>Chi tiết</button>
-        </div>
-      </div>
-      {dashboardDisplayMode === "charts" && (
-        <DashboardVisualOverview
-          cashFlowChart={<CashFlowChart data={cashFlowData} />}
-          cashFlowData={cashFlowData}
-          cashFlowReady={cashMovementReady}
-          spendingReady={cashFlowReady}
-          budgetReady={budgetAttentionReady}
-          walletsReady={isDashboardReady}
-          monthMode={isDashboardMonthMode}
-          year={selectedYear}
-          month={selectedMonth}
-          categories={categories}
-          transactions={nonTransferFilteredTransactions}
-          budgetSpending={budgetSpendingSnapshot}
-          wallets={snapshotWallets}
-        />
-      )}
 
       {/* Finance action center — pinned decision surface, not a customizable
           supporting section. It consumes the same canonical finance rules as
@@ -4066,7 +4129,7 @@ export default function DashboardPage() {
                 Tối đa 3 việc tài chính cần xử lý trước, lấy từ cùng quy tắc với thông báo của MyFinance.
               </p>
             </div>
-            {financeActionCenterReady ? (
+            {financeActionCenterReady && commandValidation==="verified" ? (
               <span
                 className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-black ${
                   financeActionCenter.actionRequiredCount > 0
@@ -4076,14 +4139,14 @@ export default function DashboardPage() {
               >
                 {financeActionCenter.actionRequiredCount > 0
                   ? `${financeActionCenter.actionRequiredCount} cần xử lý`
-                  : "Đang ổn"}
+                  : "Chưa có tín hiệu"}
               </span>
             ) : (
               <div className="h-6 w-20 animate-pulse rounded-full bg-slate-100" />
             )}
           </div>
 
-          {!financeActionCenterReady ? (
+          {!financeActionCenterReady || commandValidation !== "verified" ? (
             <div className="relative mt-4 grid gap-2.5 md:grid-cols-3">
               <div className="h-32 animate-pulse rounded-2xl bg-slate-100" />
               <div className="h-32 animate-pulse rounded-2xl bg-slate-100" />
@@ -4177,6 +4240,31 @@ export default function DashboardPage() {
           )}
         </div>
       </section>
+
+      <div data-dashboard-view-switch="true" className="flex items-center justify-between gap-3">
+        <span className="text-sm font-extrabold text-[#294A66]">Tổng quan tài chính</span>
+        <div role="group" aria-label="Chế độ hiển thị Tổng quan" className="inline-flex rounded-xl border border-[#D7E5F1] bg-[#F4F8FC] p-1">
+          <button type="button" aria-pressed={dashboardDisplayMode === "charts"} onClick={() => setDashboardDisplayMode("charts")} className={`rounded-lg px-3 py-2 text-xs font-extrabold transition ${dashboardDisplayMode === "charts" ? "bg-white text-[#2F80ED] shadow-sm" : "text-[#688097]"}`}>Biểu đồ</button>
+          <button type="button" aria-pressed={dashboardDisplayMode === "details"} onClick={() => setDashboardDisplayMode("details")} className={`rounded-lg px-3 py-2 text-xs font-extrabold transition ${dashboardDisplayMode === "details" ? "bg-white text-[#2F80ED] shadow-sm" : "text-[#688097]"}`}>Chi tiết</button>
+        </div>
+      </div>
+      {dashboardDisplayMode === "charts" && (
+        <DashboardVisualOverview
+          cashFlowChart={<CashFlowChart data={cashFlowData} />}
+          cashFlowData={cashFlowData}
+          cashFlowReady={cashMovementReady}
+          spendingReady={cashFlowReady}
+          budgetReady={budgetAttentionReady}
+          walletsReady={isDashboardReady}
+          monthMode={isDashboardMonthMode}
+          year={selectedYear}
+          month={selectedMonth}
+          categories={categories}
+          transactions={nonTransferFilteredTransactions}
+          budgetSpending={budgetSpendingSnapshot}
+          wallets={snapshotWallets}
+        />
+      )}
 
       <div data-dashboard-detail-mode="true" className={dashboardDisplayMode === "details" ? "contents" : "hidden"}>
       {/* DASHBOARD-MOBILE-CUSTOMIZATION-COMPACT-1: mobile keeps the same customization semantics with denser presentation. */}
@@ -4460,6 +4548,8 @@ export default function DashboardPage() {
             </div>
           ) : !isDashboardReady || !budgetAttentionReady ? (
             <div className="mt-4 h-36 animate-pulse rounded-2xl bg-slate-100" />
+          ) : commandValidation !== "verified" || forecastExcludedRecurringCount > 0 ? (
+            <div role="status" className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">Chưa đủ xác minh để tính mức chi. Kiểm tra dữ liệu và lịch định kỳ trước khi sử dụng.</div>
           ) : !safeToSpend.available ? (
             <div data-dashboard-decision="safe-to-spend" className="mt-4 rounded-2xl border border-dashed border-[#DCE8F1] bg-[#F8FBFE] p-4">
               <p className="text-sm font-black text-[#294A66]">
@@ -4503,6 +4593,8 @@ export default function DashboardPage() {
         >
           {!cashFlowForecastReady ? (
             <div className="mt-4 h-52 animate-pulse rounded-2xl bg-slate-100" />
+          ) : !commandSnapshot.forecast.available ? (
+            <div role="status" className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">Chưa có dự báo đủ điều kiện hiển thị. Kiểm tra lần đồng bộ và các lịch định kỳ.</div>
           ) : (
             <div
               data-dashboard-decision="cash-runway"
@@ -4531,7 +4623,7 @@ export default function DashboardPage() {
                     <ShieldCheck size={18} className="mt-0.5 shrink-0 text-emerald-600" />
                     <div className="min-w-0">
                       <p className="text-sm font-black text-emerald-700">
-                        Chưa dự kiến âm thanh khoản trong 90 ngày
+                        Chưa thấy âm thanh khoản theo lịch đã đưa vào
                       </p>
                       <p className="mt-1 text-[11px] leading-4 text-[#60778D]">
                         {cashFlowForecast.eventCount > 0
@@ -4608,7 +4700,7 @@ export default function DashboardPage() {
               {forecastExcludedRecurringCount > 0 ? (
                 <div className="mt-3 rounded-2xl border border-amber-200 bg-amber-50/70 p-3.5">
                   <p className="text-xs font-black text-amber-700">
-                    {forecastExcludedRecurringCount} lịch định kỳ chưa đủ cấu hình
+                    {forecastExcludedRecurringCount} lịch định kỳ chưa đủ cấu hình hoặc ngoài ví khả dụng
                   </p>
                   <p className="mt-1 text-[11px] leading-4 text-[#60778D]">
                     Các lịch này không được đưa vào dự báo cho đến khi có đủ số tiền, ví, tần suất và ngày chạy tiếp theo hợp lệ.
