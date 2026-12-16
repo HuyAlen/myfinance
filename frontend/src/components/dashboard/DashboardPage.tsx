@@ -16,10 +16,8 @@ import { useHousehold } from "@/src/components/household/HouseholdProvider";
 import { getFinanceScopeRevision } from "@/src/services/finance/householdService";
 import { captureFinanceReadScope, isFinanceReadScopeCurrent, readScopedSavingsAccounts, readScopedSavingsMovements } from "@/src/services/finance/scopedSavingsReads";
 import { readCompleteRows } from "@/src/lib/finance/readCompleteRows";
-import { buildCommandSnapshot, buildCommandHistoryCoverage, getCommandAnalyticsRange, mergeCommandRecurringLedger, selectLiquidRecurringSchedules, type CommandValidation } from "@/src/lib/finance/commandSnapshot";
+import { getCommandAnalyticsRange, mergeCommandRecurringLedger, resolveCommandForecast, selectLiquidRecurringSchedules, type CommandValidation } from "@/src/lib/finance/commandSnapshot";
 import { getForecastWindowEnd } from "@/src/services/finance/analytics/decisionIntelligence";
-import { computeHealthScoreV2 } from "@/src/services/finance/analytics/healthScore";
-import FinancialCommandOverview from "./FinancialCommandOverview";
 import { useRealtimeTable } from "@/src/components/realtime/RealtimeProvider";
 import { useDateFilter } from "@/src/components/layout/DateFilterProvider";
 import { useSuppressGlobalFabsWhileOpen } from "@/src/components/layout/FabVisibilityProvider";
@@ -3042,10 +3040,6 @@ function DashboardWorkspace() {
   // Safe-to-Spend, Runway, upcoming cash projections and the Action Center
   // consume them.
   const recurringReferenceDate = toLocalDateKey(new Date());
-  const commandActualTransactions = useMemo(() => {
-    const {startDate,endDate}=getCommandAnalyticsRange(new Date());
-    return transactions.filter(t=>t.date.slice(0,10)>=startDate&&t.date.slice(0,10)<=endDate);
-  },[transactions,recurringReferenceDate]);
   const commandRecurringLedger = useMemo(() => {
     const {startDate,endDate}=getCommandAnalyticsRange(new Date());
     const forecastEnd=getForecastWindowEnd(endDate);
@@ -3323,18 +3317,13 @@ function DashboardWorkspace() {
         commandPeriodValidation.status === "verified" && commandPeriodValidation.key === commandPeriodKey &&
         financeActionCenterReady && savingInvestmentReady && goalsReady && forexReady && emergencyFundReady
         ? "verified" : "checking";
-  const commandCoverage = useMemo(
-    ()=>buildCommandHistoryCoverage(commandActualTransactions,categories,recurringReferenceDate),
-    [commandActualTransactions,categories,recurringReferenceDate],
-  );
-  const commandHealth = useMemo(()=>commandValidation==="verified"&&commandCoverage.recentThreeReady
-    ? computeHealthScoreV2(wallets,debts,goals,investments,commandActualTransactions,budgets,categories,3,forexCashTransactions,savings,forexAccounts,goalFundingTransactions)
-    : null,[commandValidation,commandCoverage.recentThreeReady,wallets,debts,goals,investments,commandActualTransactions,budgets,categories,forexCashTransactions,savings,forexAccounts,goalFundingTransactions]);
-  const commandSnapshot = buildCommandSnapshot({
-    validation:commandValidation,asOf:recurringReferenceDate,period:dateRange,monthMode:isDashboardMonthMode,
-    safeToSpend,forecast:cashFlowForecast,validScheduleCount:liquidRecurringSelection.validScheduleCount,
-    excludedScheduleCount:forecastExcludedRecurringCount,income:periodFinanceFlow.income,expense:periodFinanceFlow.realExpense,
-    liquid:summary.liquidBalance,actionCount:financeActionCenter.actionRequiredCount,health:commandHealth,
+  // The standalone decision panel still uses the P8 evidence gate.
+  // Do not calculate the removed overview's health score or presentation snapshot.
+  const commandForecast = resolveCommandForecast({
+    validation: commandValidation,
+    forecast: cashFlowForecast,
+    validScheduleCount: liquidRecurringSelection.validScheduleCount,
+    excludedScheduleCount: forecastExcludedRecurringCount,
   });
 
   const investmentAllocationOverview = useMemo(
@@ -4088,8 +4077,6 @@ function DashboardWorkspace() {
         </div>
       </section>
 
-      <FinancialCommandOverview snapshot={commandSnapshot} dateDisplayFormat={dateDisplayFormat} onRetry={retryDashboardLoad} onDetails={()=>setDashboardDisplayMode("details")} />
-
       {/* Operating KPIs */}
       {/* Operating KPIs · REAL-IPHONE-DASHBOARD-SCROLL-2: keep horizontal swipe, remove scroll-snap arbitration on touch */}
       <section>
@@ -4147,11 +4134,18 @@ function DashboardWorkspace() {
           </div>
 
           {!financeActionCenterReady || commandValidation !== "verified" ? (
-            <div className="relative mt-4 grid gap-2.5 md:grid-cols-3">
-              <div className="h-32 animate-pulse rounded-2xl bg-slate-100" />
-              <div className="h-32 animate-pulse rounded-2xl bg-slate-100" />
-              <div className="h-32 animate-pulse rounded-2xl bg-slate-100" />
-            </div>
+            commandValidation === "unverified" ? (
+              <div role="status" className="relative mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-3.5">
+                <p className="text-xs leading-5 text-amber-900">Chưa xác minh được lần đồng bộ mới. Các việc cần làm được tạm ẩn.</p>
+                <button type="button" onClick={retryDashboardLoad} disabled={isDashboardRecoveryRetrying} className="min-h-11 shrink-0 rounded-xl border border-amber-300 bg-white px-3 text-xs font-bold text-amber-900 disabled:opacity-50">Đồng bộ lại</button>
+              </div>
+            ) : (
+              <div className="relative mt-4 grid gap-2.5 md:grid-cols-3">
+                <div className="h-32 animate-pulse rounded-2xl bg-slate-100" />
+                <div className="h-32 animate-pulse rounded-2xl bg-slate-100" />
+                <div className="h-32 animate-pulse rounded-2xl bg-slate-100" />
+              </div>
+            )
           ) : financeActionCenter.items.length === 0 ? (
             <div className="relative mt-4 flex items-start gap-3 rounded-2xl border border-emerald-100 bg-[#F6FCF9] p-4">
               <ShieldCheck size={20} className="mt-0.5 shrink-0 text-emerald-600" />
@@ -4593,7 +4587,7 @@ function DashboardWorkspace() {
         >
           {!cashFlowForecastReady ? (
             <div className="mt-4 h-52 animate-pulse rounded-2xl bg-slate-100" />
-          ) : !commandSnapshot.forecast.available ? (
+          ) : !commandForecast.available ? (
             <div role="status" className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">Chưa có dự báo đủ điều kiện hiển thị. Kiểm tra lần đồng bộ và các lịch định kỳ.</div>
           ) : (
             <div
