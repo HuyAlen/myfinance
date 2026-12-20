@@ -72,7 +72,7 @@ describe("FOREX-BALANCE-ASOF-1C — Period UI Adoption", () => {
   it("keeps the combined Portfolio headline explicitly current instead of mixing current Portfolio with historical Forex", () => {
     expect(page).toContain('label="Tổng giá trị hiện tại"');
     expect(page).toContain("currentExposure: currentForexPerformance.assetValue");
-    expect(page).toContain('note="Danh mục đầu tư + Ngoại hối hiện tại · không theo bộ lọc kỳ"');
+    expect(page).toContain('sub="Danh mục đầu tư + Ngoại hối hiện tại · không theo bộ lọc kỳ"');
   });
 
   it("keeps realtime refresh on Forex atomic writes plus the Portfolio capital-ledger boundary", () => {
