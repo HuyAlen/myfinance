@@ -87,7 +87,7 @@ describe("FINANCE-ACTION-CENTER-1 Dashboard canonical wiring", () => {
     expect(actionIndex).toBeGreaterThan(kpiIndex);
     expect(toolbarIndex).toBeGreaterThan(actionIndex);
     expect(source).toContain("Việc cần làm");
-    expect(source).toContain("Tối đa 3 việc tài chính cần xử lý trước");
+    expect(source).toContain("Hôm nay · Tối đa 3 việc ưu tiên");
     expect(source).toContain("financeActionCenter.items.map((item) => {");
   });
 
@@ -104,5 +104,26 @@ describe("FINANCE-ACTION-CENTER-1 Dashboard canonical wiring", () => {
     const end = source.indexOf("}),", start);
     const region = source.slice(start, end);
     expect(region).toContain("goals: []");
+  });
+
+  it("uses compact alert rows without fixed-height cards and retains every action label", () => {
+    const start = source.indexOf('data-dashboard-action-center="true"');
+    const end = source.indexOf('data-dashboard-view-switch="true"', start);
+    const section = source.slice(start, end);
+
+    expect(section).toContain("grid-cols-[32px_minmax(0,1fr)]");
+    expect(section).toContain("min-h-11");
+    expect(section).toContain("mt-3 grid gap-2 xl:grid-cols-3");
+    expect(section).toContain("text-base font-extrabold leading-5");
+    expect(section).toContain("flex flex-wrap items-center justify-between gap-x-2 gap-y-1");
+    expect(section).not.toContain("min-h-32");
+    expect(section).not.toContain("h-32");
+    expect(section).not.toContain("line-clamp-2");
+    expect(section).toContain("{item.title}");
+    expect(section).toContain("{item.body}");
+    expect(section).toContain("{item.actionLabel}");
+    expect(section).toContain("getActionableAlertPriorityLabel(item.priority)");
+    expect(section).toContain("router.push(item.href)");
+    expect(section).toContain("+{financeActionCenter.hiddenCount} việc khác trong thông báo.");
   });
 });

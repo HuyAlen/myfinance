@@ -4096,26 +4096,22 @@ function DashboardWorkspace() {
         data-dashboard-action-center="true"
         aria-labelledby="finance-action-center-title"
       >
-        <div className="relative overflow-hidden rounded-3xl border border-[#CFE0ED] bg-linear-to-br from-white via-[#F9FCFF] to-[#F2F8FD] p-4 shadow-[0_8px_24px_rgba(45,76,102,0.08)] sm:rounded-4xl sm:p-5">
-          <div className="pointer-events-none absolute -right-16 -top-20 hidden size-44 rounded-full bg-blue-100/45 blur-3xl sm:block" />
-          <div className="relative flex items-start justify-between gap-3">
+        <div className="rounded-2xl border border-[#CFE0ED] bg-white p-3 shadow-[0_4px_16px_rgba(45,76,102,0.05)] sm:p-4">
+          <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
-              <p className="text-[10px] font-black uppercase tracking-[0.16em] text-[#2F80ED]">
-                Hôm nay
-              </p>
               <h2
                 id="finance-action-center-title"
-                className="mt-1 text-xl font-black tracking-tight text-[#23466F]"
+                className="text-base font-extrabold leading-5 tracking-tight text-[#23466F] sm:text-lg sm:leading-6"
               >
                 Việc cần làm
               </h2>
-              <p className="mt-1 max-w-2xl text-xs leading-5 text-[#60778D] sm:text-sm">
-                Tối đa 3 việc tài chính cần xử lý trước, lấy từ cùng quy tắc với thông báo của MyFinance.
+              <p className="mt-0.5 text-[11px] leading-4 text-[#60778D]">
+                Hôm nay · Tối đa 3 việc ưu tiên
               </p>
             </div>
             {financeActionCenterReady && commandValidation==="verified" ? (
               <span
-                className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-black ${
+                className={`shrink-0 rounded-full px-2 py-1 text-[11px] font-bold tabular-nums ${
                   financeActionCenter.actionRequiredCount > 0
                     ? "bg-amber-50 text-amber-700"
                     : "bg-emerald-50 text-emerald-700"
@@ -4126,38 +4122,38 @@ function DashboardWorkspace() {
                   : "Chưa có tín hiệu"}
               </span>
             ) : (
-              <div className="h-6 w-20 animate-pulse rounded-full bg-slate-100" />
+              <div className="h-5 w-20 animate-pulse rounded-full bg-slate-100" />
             )}
           </div>
 
           {!financeActionCenterReady || commandValidation !== "verified" ? (
             commandValidation === "unverified" ? (
-              <div role="status" className="relative mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-3.5">
+              <div role="status" className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 p-2.5">
                 <p className="text-xs leading-5 text-amber-900">Chưa xác minh được lần đồng bộ mới. Các việc cần làm được tạm ẩn.</p>
                 <button type="button" onClick={retryDashboardLoad} disabled={isDashboardRecoveryRetrying} className="min-h-11 shrink-0 rounded-xl border border-amber-300 bg-white px-3 text-xs font-bold text-amber-900 disabled:opacity-50">Đồng bộ lại</button>
               </div>
             ) : (
-              <div className="relative mt-4 grid gap-2.5 md:grid-cols-3">
-                <div className="h-32 animate-pulse rounded-2xl bg-slate-100" />
-                <div className="h-32 animate-pulse rounded-2xl bg-slate-100" />
-                <div className="h-32 animate-pulse rounded-2xl bg-slate-100" />
+              <div className="mt-3 grid gap-2 xl:grid-cols-3">
+                <div className="h-[76px] animate-pulse rounded-xl bg-slate-100" />
+                <div className="h-[76px] animate-pulse rounded-xl bg-slate-100" />
+                <div className="h-[76px] animate-pulse rounded-xl bg-slate-100" />
               </div>
             )
           ) : financeActionCenter.items.length === 0 ? (
-            <div className="relative mt-4 flex items-start gap-3 rounded-2xl border border-emerald-100 bg-[#F6FCF9] p-4">
-              <ShieldCheck size={20} className="mt-0.5 shrink-0 text-emerald-600" />
+            <div className="mt-3 flex items-start gap-2 rounded-xl border border-emerald-100 bg-[#F6FCF9] p-2.5">
+              <ShieldCheck size={16} className="mt-0.5 shrink-0 text-emerald-600" />
               <div>
-                <p className="text-sm font-black text-emerald-700">
+                <p className="text-[13px] font-bold leading-4 text-emerald-700">
                   Không có việc tài chính cần xử lý ngay
                 </p>
-                <p className="mt-1 text-xs leading-5 text-[#60778D]">
-                  Không có cảnh báo mức cần xử lý về rà soát giao dịch, lịch định kỳ, ngân sách, dòng tiền hoặc nợ theo dữ liệu hiện tại.
+                <p className="mt-0.5 text-xs leading-4 text-[#60778D]">
+                  Giao dịch, lịch định kỳ, ngân sách, dòng tiền và nợ chưa có cảnh báo cần xử lý.
                 </p>
               </div>
             </div>
           ) : (
             <>
-              <div className="relative mt-4 grid gap-2.5 md:grid-cols-3">
+              <div className="mt-3 grid gap-2 xl:grid-cols-3">
                 {financeActionCenter.items.map((item) => {
                   const ActionIcon =
                     item.kind === "transaction-review"
@@ -4181,50 +4177,52 @@ function DashboardWorkspace() {
                       onClick={() => router.push(item.href)}
                       data-dashboard-action-kind={item.kind}
                       data-dashboard-action-priority={item.priority}
-                      className={`group flex min-h-32 min-w-0 flex-col rounded-2xl border p-3.5 text-left transition-[transform,border-color,box-shadow] duration-150 active:scale-[0.99] focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-2 ${
+                      className={`group grid min-h-11 w-full min-w-0 grid-cols-[32px_minmax(0,1fr)] items-start gap-2 rounded-xl border bg-[#FCFEFF] p-2.5 text-left transition-colors active:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-2 ${
                         urgent
-                          ? "border-rose-200 bg-rose-50/55 hover:border-rose-300 hover:shadow-sm"
-                          : "border-amber-200 bg-amber-50/45 hover:border-amber-300 hover:shadow-sm"
+                          ? "border-rose-100 hover:border-rose-300 hover:bg-rose-50/40"
+                          : "border-amber-100 hover:border-amber-300 hover:bg-amber-50/40"
                       }`}
                     >
-                      <div className="flex items-start justify-between gap-2">
-                        <span
-                          className={`flex size-9 shrink-0 items-center justify-center rounded-xl ${
-                            urgent
-                              ? "bg-rose-100 text-rose-600"
-                              : "bg-amber-100 text-amber-700"
-                          }`}
-                        >
-                          <ActionIcon size={17} aria-hidden="true" />
-                        </span>
-                        <span
-                          className={`rounded-full px-2 py-1 text-[10px] font-black ${
-                            urgent
-                              ? "bg-white/85 text-rose-700"
-                              : "bg-white/85 text-amber-700"
-                          }`}
-                        >
-                          {getActionableAlertPriorityLabel(item.priority)}
-                        </span>
-                      </div>
-                      <p className="mt-3 line-clamp-2 text-sm font-black leading-5 text-[#294A66]">
-                        {item.title}
-                      </p>
-                      <p className="mt-1 line-clamp-2 text-[11px] leading-4 text-[#60778D]">
-                        {item.body}
-                      </p>
-                      <span className="mt-auto inline-flex items-center gap-1.5 pt-3 text-xs font-black text-[#1F6FCA]">
-                        {item.actionLabel}
-                        <ArrowUpRight size={14} aria-hidden="true" />
+                      <span
+                        className={`flex size-8 shrink-0 items-center justify-center rounded-lg ${
+                          urgent
+                            ? "bg-rose-100 text-rose-600"
+                            : "bg-amber-100 text-amber-700"
+                        }`}
+                      >
+                        <ActionIcon size={16} aria-hidden="true" />
                       </span>
+                      <div className="min-w-0">
+                        <p className="text-[13px] font-bold leading-[18px] text-[#294A66] [overflow-wrap:anywhere]">
+                          {item.title}
+                        </p>
+                        <p className="mt-0.5 text-xs leading-4 text-[#60778D] [overflow-wrap:anywhere]">
+                          {item.body}
+                        </p>
+                        <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                          <span
+                            className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold leading-3 ${
+                              urgent
+                                ? "bg-rose-50 text-rose-700"
+                                : "bg-amber-50 text-amber-700"
+                            }`}
+                          >
+                            {getActionableAlertPriorityLabel(item.priority)}
+                          </span>
+                          <span className="inline-flex items-center gap-1 text-[11px] font-bold leading-4 text-[#1F6FCA]">
+                            {item.actionLabel}
+                            <ArrowUpRight size={12} aria-hidden="true" />
+                          </span>
+                        </div>
+                      </div>
                     </button>
                   );
                 })}
               </div>
 
               {financeActionCenter.hiddenCount > 0 ? (
-                <p className="relative mt-3 text-[11px] font-semibold text-[#71879A]">
-                  +{financeActionCenter.hiddenCount} việc khác vẫn được giữ trong thông báo; khu vực Việc cần làm chỉ ghim 3 việc ưu tiên nhất.
+                <p className="mt-2 text-[11px] leading-4 text-[#60778D]">
+                  +{financeActionCenter.hiddenCount} việc khác trong thông báo.
                 </p>
               ) : null}
             </>
