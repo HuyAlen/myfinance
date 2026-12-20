@@ -1,5 +1,5 @@
 "use client";
-import { compareBudgetAllocationStatusPriority, sortBudgetCardsByStatusPriority } from "@/src/lib/budgets/budgetStatusPrioritySort";
+import { compareBudgetAllocationOverageAmount, compareBudgetAllocationStatusPriority, sortBudgetCardsByStatusPriority } from "@/src/lib/budgets/budgetStatusPrioritySort";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useRealtimeTable } from "@/src/components/realtime/RealtimeProvider";
@@ -742,8 +742,8 @@ function BudgetPeriodPage() {
     filteredBudgets.length === 0 &&
     previousMonthBudgets.length > 0;
   // BUDGET-ALLOCATION-SORT-1: prioritize over, near/at-limit, then safe allocations.
-  // Preserve descending planned limits within each group, then assign colors
-  // so the donut, legend and progress rows share the same deterministic order.
+  // Rank overspent rows by amount exceeded, then use descending planned limits
+  // as a fallback. Assign colors after sorting to keep donut and legend aligned.
   const pieData = useMemo(
     () =>
       [...periodBudgetRollups]
@@ -753,6 +753,8 @@ function BudgetPeriodPage() {
             deriveBudgetSpendingStatus(b.spent, b.limit),
           );
           if (statusDiff !== 0) return statusDiff;
+          const overageDiff = compareBudgetAllocationOverageAmount(a, b);
+          if (overageDiff !== 0) return overageDiff;
           const limitDiff = b.limit - a.limit;
           if (limitDiff !== 0) return limitDiff;
           const nameA = categoryById.get(a.categoryId)?.name ?? "Khác";

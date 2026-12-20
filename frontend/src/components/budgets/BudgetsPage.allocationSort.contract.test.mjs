@@ -10,8 +10,8 @@ assert.match(
 );
 assert.match(
   source,
-  /const statusDiff = compareBudgetAllocationStatusPriority\(\s*deriveBudgetSpendingStatus\(a\.spent, a\.limit\),\s*deriveBudgetSpendingStatus\(b\.spent, b\.limit\),\s*\);\s*if \(statusDiff !== 0\) return statusDiff;\s*const limitDiff = b\.limit - a\.limit/,
-  'allocation must prioritize canonical status before descending limits',
+  /const statusDiff = compareBudgetAllocationStatusPriority\(\s*deriveBudgetSpendingStatus\(a\.spent, a\.limit\),\s*deriveBudgetSpendingStatus\(b\.spent, b\.limit\),\s*\);\s*if \(statusDiff !== 0\) return statusDiff;\s*const overageDiff = compareBudgetAllocationOverageAmount\(a, b\);\s*if \(overageDiff !== 0\) return overageDiff;\s*const limitDiff = b\.limit - a\.limit/,
+  'allocation must prioritize status, exceeded amount, then descending limits',
 );
 assert.match(
   source,
@@ -21,7 +21,7 @@ assert.match(
 assert.match(
   source,
   /if \(limitDiff !== 0\) return limitDiff/,
-  'descending budget limit must be retained within each status group',
+  'descending budget limit must be retained when prior priorities tie',
 );
 assert.match(
   source,
