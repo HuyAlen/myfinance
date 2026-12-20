@@ -52,13 +52,14 @@ describe("REAL-IPHONE-NO-OVERLAP-NOWRAP-1", () => {
     );
   });
 
-  it("prevents adjacent Net Worth point labels from colliding without hiding middle snapshot months", () => {
-    expect(netWorthChart).toContain("let snapshotLabelIndex = 0;");
-    expect(netWorthChart).toContain("chartLabelNear:");
-    expect(netWorthChart).toContain("chartLabelFar:");
-    expect(netWorthChart).toContain('dataKey="chartLabelNear"');
-    expect(netWorthChart).toContain('dataKey="chartLabelFar"');
-    expect(netWorthChart).not.toContain("const firstPoint = snapshotPoints[0] ?? null;");
+  it("prevents overlapping Net Worth point labels while preserving all recorded data and tap details", () => {
+    expect(netWorthChart).not.toContain("LabelList");
+    expect(netWorthChart).toContain("getNetWorthRecordedRange(trendWithDeltas)");
+    expect(netWorthChart).toContain("data={chartData}");
+    expect(netWorthChart).toContain("connectNulls={false}");
+    expect(netWorthChart).toContain('trigger="click"');
+    expect(netWorthChart).toContain("formatVND(point.value)");
+    expect(netWorthChart).toContain('interval="preserveStartEnd"');
   });
 
   it("uses a 2+1 reconciliation summary on mobile and keeps summary labels on one line", () => {

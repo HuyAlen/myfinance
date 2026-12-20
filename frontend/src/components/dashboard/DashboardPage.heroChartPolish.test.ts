@@ -9,8 +9,8 @@ import { describe, expect, it } from "vitest";
  * - richer HeroMini depth without changing compact density;
  * - clearer Net Worth history hierarchy;
  * - better sparse-history affordance;
- * - keep the full T1–T12 calendar context while preserving null months;
- * - expose values directly instead of making hover mandatory;
+ * - default to recorded bounds, retain an optional T1–T12 calendar view;
+ * - expose the latest actual value and exact point details on tap;
  * - more polished AreaChart chrome without changing data semantics.
  */
 describe("DASH-HERO-POLISH-2 — Net Worth hero and chart polish", () => {
@@ -96,41 +96,50 @@ describe("DASH-HERO-POLISH-2 — Net Worth hero and chart polish", () => {
     expect(source).toContain('className="mt-2 flex items-start gap-1.5');
   });
 
-  it("keeps the complete T1–T12 timeline instead of slicing to recorded months", () => {
-    expect(chart).toContain("const trendWithDeltas");
-    expect(chart).toContain("data={trendWithDeltas}");
-    expect(chart).not.toContain("focusedTrend");
-    expect(chart).not.toContain("slice(firstDataIndex, lastDataIndex + 1)");
-    expect(chart).toContain('data-dashboard-chart="full-year-timeline"');
+  it("defaults to the recorded range and offers the entire T1–T12 timeline without changing data", () => {
+    expect(chart).toContain("getNetWorthRecordedRange(trendWithDeltas)");
+    expect(chart).toContain("useState(false)");
+    expect(chart).toContain("const chartData = showFullYear ? trendWithDeltas : recordedTrend");
+    expect(chart).toContain("data={chartData}");
+    expect(chart).toContain('showFullYear ? "full-year-timeline" : "recorded-range"');
     expect(chart).toContain("{snapshotPoints.length}/12 tháng có bản ghi");
-    expect(chart).toContain("interval={0}");
+    expect(chart).toContain('aria-pressed={showFullYear}');
+    expect(chart).toContain("Cả năm");
   });
 
-  it("uses a dynamic Y domain while preserving missing-month semantics", () => {
+  it("uses a dynamic Y domain, responsive plot and explicit null gaps", () => {
     expect(chart).toContain("const yDomain");
     expect(chart).toContain("domain={yDomain}");
     expect(chart).toContain('dataKey="value"');
     expect(chart).toContain("connectNulls={false}");
-    expect(chart).toContain('className="mt-3 h-44"');
-    expect(chart).toContain('height={148}');
+    expect(chart).toContain('className="h-40 min-w-0 sm:h-52"');
+    expect(chart).toContain('height="100%"');
+    expect(chart).toContain('orientation="right"');
   });
 
-  it("makes recorded values visible without hover and emphasizes the latest point", () => {
-    expect(chart).toContain("LabelList");
+  it("emphasizes the latest saved value without overlapping value labels", () => {
+    expect(chart).not.toContain("LabelList");
     expect(chart).toContain("ReferenceDot");
-    expect(chart).toContain('data-dashboard-chart="latest-value"');
-    expect(chart).toContain("formatCompactVND");
+    expect(historySource()).toContain('data-dashboard-chart="latest-value"');
+    expect(historySource()).toContain("netWorthHistorySummary.latestPoint!.value!");
+    expect(historySource()).toContain("netWorthHistoryChangeRate !== null");
+    expect(chart).toContain("formatNetWorthAxisValue");
   });
 
-  it("uses a richer but still restrained blue area treatment", () => {
-    expect(chart).toContain("stopOpacity={0.3}");
-    expect(chart).toContain('stop offset="55%"');
+  it("uses a subtle theme-aware gradient and colors negative snapshot change red", () => {
+    expect(chart).toContain("stopOpacity={0.24}");
+    expect(chart).toContain("stopColor={trendColor}");
+    expect(chart).toContain("latestPoint.deltaFromPrevious < 0");
+    expect(chart).toContain('"#F43F5E"');
+    expect(chart).toContain('"var(--finance-primary)"');
     expect(chart).toContain('strokeLinecap="round"');
     expect(chart).toContain('strokeLinejoin="round"');
     expect(chart).toContain("activeDot={{");
   });
 
   it("shows month, full value and snapshot delta in the tooltip", () => {
+    expect(chart).toContain('trigger="click"');
+    expect(chart).toContain("accessibilityLayer");
     expect(chart).toContain("cursor={{");
     expect(chart).toContain('strokeDasharray: "4 4"');
     expect(chart).toContain("function NetWorthTrendTooltip");

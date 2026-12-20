@@ -73,9 +73,10 @@ describe("DASH-MOBILE-POLISH-3 — Stronger Financial Contrast & Surface Depth",
   });
 
   it("keeps Net Worth soft while Cash Flow uses stronger semantic series colors", () => {
-    expect(netWorthChart).toContain('stopColor="#60A5FA"');
-    expect(netWorthChart).toContain('stroke="#60A5FA"');
-    expect(netWorthChart).toContain('tick={{ fill: "#8AA0B5" }}');
+    expect(netWorthChart).toContain("stopColor={trendColor}");
+    expect(netWorthChart).toContain("stroke={trendColor}");
+    expect(netWorthChart).toContain('"var(--finance-primary)"');
+    expect(netWorthChart).toContain('tick={{ fill: "var(--finance-muted)" }}');
     expect(cashFlowChart).toContain('stroke="#3B82F6"');
     expect(cashFlowChart).toContain('fill="#34D399"');
     expect(cashFlowChart).toContain('fill="#FB7185"');

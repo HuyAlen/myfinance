@@ -135,3 +135,23 @@ export function summarizeCanonicalNetWorthHistory(
         : null,
   };
 }
+
+/** Presentation-only zoom: trim empty edges but keep missing months between snapshots. */
+export function getNetWorthRecordedRange<T extends NetWorthTrendPoint>(trend: readonly T[]): T[] {
+  const isRecorded = (point: T) => point.hasData && point.value !== null && Number.isFinite(point.value);
+  const first = trend.findIndex(isRecorded);
+  if (first === -1) return [];
+  let last = trend.length - 1;
+  while (last > first && !isRecorded(trend[last])) last--;
+  return trend.slice(first, last + 1);
+}
+
+/** A relative change is meaningful only against a positive, recorded baseline. */
+export function getNetWorthHistoryChangeRate(summary: NetWorthHistorySummary): number | null {
+  const previous = summary.previousPoint?.value;
+  const change = summary.changeFromPrevious;
+  if (!summary.hasComparison || typeof previous !== "number" || previous <= 0 ||
+      !Number.isFinite(previous) || change === null || !Number.isFinite(change)) return null;
+  const rate = change / previous;
+  return Number.isFinite(rate) ? rate : null;
+}

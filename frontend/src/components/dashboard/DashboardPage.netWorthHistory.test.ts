@@ -103,7 +103,9 @@ describe("Dashboard canonical Net Worth history (NETWORTH-HISTORY-1)", () => {
       "netWorthTrendReady && hasNetWorthHistoryComparison",
     );
     expect(comparisonStart).toBeGreaterThanOrEqual(0);
-    const comparisonWindow = source.slice(comparisonStart, comparisonStart + 900);
+    const comparisonEnd = source.indexOf("{!netWorthTrendReady ? (", comparisonStart);
+    expect(comparisonEnd).toBeGreaterThan(comparisonStart);
+    const comparisonWindow = source.slice(comparisonStart, comparisonEnd);
     expect(comparisonWindow).toContain("changeFromPrevious!");
     expect(comparisonWindow).not.toContain("?? 0");
   });

@@ -8,18 +8,21 @@ const source = readFileSync(
 ).replace(/\r\n/g, "\n");
 
 describe("NETWORTH-MONTH-LABEL-CONTINUITY-1", () => {
-  it("keeps every recorded snapshot label, including middle months such as September, instead of limiting labels to first/latest", () => {
-    expect(source).toContain("let snapshotLabelIndex = 0;");
-    expect(source).toContain("chartLabelNear:");
-    expect(source).toContain("chartLabelFar:");
-    expect(source).not.toContain("const firstPoint = snapshotPoints[0] ?? null;");
+  it("keeps interior calendar months and actual data accessible in recorded range or full year", () => {
+    expect(source).toContain("getNetWorthRecordedRange(trendWithDeltas)");
+    expect(source).toContain("showFullYear ? trendWithDeltas : recordedTrend");
+    expect(source).toContain("data={chartData}");
+    expect(source).toContain("connectNulls={false}");
+    expect(source).toContain('dataKey="label"');
   });
 
-  it("stagger-labels adjacent snapshot values on two vertical lanes so consecutive months do not collide", () => {
-    expect(source).toContain('dataKey="chartLabelNear"');
-    expect(source).toContain('dataKey="chartLabelFar"');
-    expect(source).toContain("offset={7}");
-    expect(source).toContain("offset={20}");
-    expect(source).toContain("margin={{ top: 34, right: 18, bottom: 0, left: 0 }}");
+  it("avoids overlapping numeric point labels and exposes precise month values on click/tap", () => {
+    expect(source).not.toContain("LabelList");
+    expect(source).not.toContain("chartLabelNear");
+    expect(source).not.toContain("chartLabelFar");
+    expect(source).toContain('trigger="click"');
+    expect(source).toContain("formatVND(point.value)");
+    expect(source).toContain("accessibilityLayer");
+    expect(source).toContain('interval="preserveStartEnd"');
   });
 });
