@@ -12,13 +12,8 @@ import {
   ChevronRight,
   Coins,
   CreditCard,
-  Gamepad2,
-  House,
   Landmark,
   Layers,
-  ReceiptText,
-  ShoppingCart,
-  UtensilsCrossed,
   Wallet as WalletIcon,
 } from "lucide-react";
 import {
@@ -27,6 +22,8 @@ import {
   buildWalletsHref,
 } from "@/src/lib/navigation/financeNavigation";
 import {
+  getDashboardBudgetBand,
+  getDashboardBudgetScale,
   getDashboardObservedCashFlowTotals,
   getDashboardWalletDistribution,
 } from "./DashboardVisualMetrics";
@@ -102,13 +99,12 @@ export function getDashboardBudgetVisualRows(
     .map((row) => ({
       ...row,
       name: names.get(row.categoryId) ?? "Chưa phân loại",
-      percent:
-        row.limit > 0
-          ? Math.max(0, Math.round((row.spent / row.limit) * 100))
-          : 0,
+      actualPercent: row.limit > 0 ? Math.max(0, (row.spent / row.limit) * 100) : null,
     }))
-    .map((row) => ({ ...row, fillPercent: Math.min(100, row.percent) }))
-    .sort((a, b) => b.percent - a.percent || b.spent - a.spent);
+    .map((row) => ({ ...row, percent: row.actualPercent === null ? null : Math.round(row.actualPercent) }))
+    .sort((a, b) =>
+      (b.actualPercent ?? -1) - (a.actualPercent ?? -1) || b.spent - a.spent,
+    );
 }
 
 export function getDashboardWalletVisualRows(wallets: Wallet[]) {
@@ -127,40 +123,6 @@ const WALLET_ICON_TONES = [
   "bg-[#FFF4E7] text-[#C47A24]",
   "bg-[#F0EDFF] text-[#7561BF]",
 ];
-
-function BudgetCategoryGlyph({ name }: { name: string }) {
-  const normalized = name
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/đ/g, "d");
-  const isShopping = /mua sam|tieu dung|shopping/.test(normalized);
-  const isEntertainment = /giai tri|giai khuay|game/.test(normalized);
-  const isFood = /an uong|sinh hoat|thuc pham|food/.test(normalized);
-  const isFamily = /gia dinh|con cai|family/.test(normalized);
-  const Icon = isShopping
-    ? ShoppingCart
-    : isEntertainment
-      ? Gamepad2
-      : isFood
-        ? UtensilsCrossed
-        : isFamily
-          ? House
-          : ReceiptText;
-  const tone = isShopping
-    ? "bg-[#FFF0E7] text-[#E98342]"
-    : isEntertainment
-      ? "bg-[#F3EAFF] text-[#9654CE]"
-      : isFood
-        ? "bg-[#E2F8EF] text-[#159A6C]"
-        : "bg-[#E8F2FF] text-[#337CE0]";
-
-  return (
-    <span aria-hidden="true" className={"flex size-10 shrink-0 items-center justify-center rounded-xl sm:size-11 " + tone}>
-      <Icon size={20} strokeWidth={2.1} />
-    </span>
-  );
-}
 
 function WalletCategoryGlyph({ type, index }: { type?: Wallet["type"]; index: number }) {
   const Icon =
@@ -250,6 +212,120 @@ function ChartCard({
   );
 }
 
+/**
+ * One horizontal stacked bar chart on a shared, uncapped percentage axis.
+ * The 100% reference line is identical across rows; only real usage beyond
+ * that line is red. Keep exact amounts in accessible link descriptions.
+ */
+function BudgetUsageChart({
+  rows,
+  overBudgetCount,
+}: {
+  rows: ReturnType<typeof getDashboardBudgetVisualRows>;
+  overBudgetCount: number;
+}) {
+  const chartRows = rows.filter((row) => row.actualPercent !== null);
+  const unavailableRows = rows.filter((row) => row.actualPercent === null);
+  const scale = getDashboardBudgetScale(chartRows);
+  const limitPosition = 100 / scale * 100;
+  const columns = "grid grid-cols-[minmax(0,1fr)_minmax(0,1.45fr)_3rem] items-center gap-x-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_3.75rem] sm:gap-x-3";
+
+  const hrefFor = (item: (typeof rows)[number]) =>
+    buildTransactionsHref({ categoryId: item.categoryId, month: item.month, type: "expense" });
+  const descriptionFor = (item: (typeof rows)[number]) => {
+    const details = item.limit <= 0
+      ? "Chưa đặt hạn mức"
+      : item.spent > item.limit
+        ? "Vượt " + formatVND(item.overAmount)
+        : item.spent === item.limit
+          ? "Đã dùng hết hạn mức"
+          : "Còn " + formatVND(Math.max(0, item.remaining));
+    return [
+      "Xem giao dịch danh mục " + item.name + " tháng " + item.month.slice(5, 7) + "/" + item.month.slice(0, 4),
+      "Đã chi " + formatVND(item.spent),
+      item.limit > 0 ? "Hạn mức " + formatVND(item.limit) : null,
+      item.percent !== null ? item.percent + "% đã dùng" : null,
+      details,
+    ].filter(Boolean).join(" · ");
+  };
+
+  return (
+    <div data-dashboard-visual-chart="budgets" className="mt-3 min-w-0">
+      <div data-dashboard-budget-caption="true" className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[12px] font-semibold leading-5 text-[#48647B] [html[data-theme=dark]_&]:text-[#C4D7E7]">
+        <span>{rows.length} danh mục</span>
+        <span className={overBudgetCount > 0 ? "font-bold text-[#B83E57] [html[data-theme=dark]_&]:text-[#FF93A3]" : "text-[#37688A] [html[data-theme=dark]_&]:text-[#B7D8F4]"}>{overBudgetCount}/{rows.length} danh mục vượt mức</span>
+      </div>
+
+      {chartRows.length > 0 ? (
+        <div data-dashboard-budget-chart="horizontal" data-dashboard-budget-scale={scale} className="mt-3 min-w-0">
+          <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px] font-semibold text-[#587189] [html[data-theme=dark]_&]:text-[#BDCFDF]">
+            <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="size-2.5 rounded-sm bg-[#3987E8]" />Trong hạn</span>
+            <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="size-2.5 rounded-sm bg-[#DB526B]" />Phần vượt</span>
+            <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="h-3 border-l-2 border-dashed border-[#8397AE]" />Hạn mức 100%</span>
+          </div>
+          <div className={columns + " text-[10px] font-semibold tabular-nums text-[#607A91] [html[data-theme=dark]_&]:text-[#B6CBDD] sm:text-[11px]"}>
+            <span>Danh mục</span>
+            <div data-dashboard-budget-axis="true" className="flex justify-between gap-1 border-b border-[#DCE7F0] [html[data-theme=dark]_&]:border-[#344E62] pb-1" aria-label={"Trục sử dụng ngân sách từ 0 đến " + scale + "%"}>
+              <span>0%</span>
+              <span>{scale / 2}%</span>
+              <span>{scale}%</span>
+            </div>
+            <span className="text-right">Đã dùng</span>
+          </div>
+          {chartRows.map((item) => {
+            const band = getDashboardBudgetBand(item, scale);
+            const isOver = item.spent > item.limit;
+            const isAtLimit = item.spent === item.limit;
+            const description = descriptionFor(item);
+
+            return (
+              <Link
+                key={item.budgetId}
+                data-dashboard-budget-row="true"
+                data-dashboard-budget-drilldown="transactions"
+                href={hrefFor(item)}
+                title={description}
+                aria-label={description}
+                className={columns + " group min-h-10 rounded-md text-left transition-colors hover:bg-blue-50/60 [html[data-theme=dark]_&]:hover:bg-[#29465D] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3987E8]"}
+              >
+                <span data-dashboard-budget-name="true" className="min-w-0 break-words py-1.5 text-[12px] font-bold leading-4 text-[#294A66] [html[data-theme=dark]_&]:text-[#E0EEF9] group-hover:text-[#2874BC] sm:text-[13px]">{item.name}</span>
+                <div aria-hidden="true" data-dashboard-budget-plot="true" className="relative flex h-full min-h-10 items-center border-x border-[#E0EAF3] [html[data-theme=dark]_&]:border-[#344E62]">
+                  <span className="absolute inset-y-0 left-1/2 border-l border-[#E0EAF3] [html[data-theme=dark]_&]:border-[#344E62]" />
+                  <div className="relative flex h-4 w-full items-stretch sm:h-5">
+                    <span data-dashboard-budget-bar="within" className={band.excessPercent > 0 ? "rounded-l-sm bg-[#3987E8]" : "rounded-r-sm bg-[#3987E8]"} style={{ width: band.basePercent + "%" }} />
+                    {band.excessPercent > 0 ? (
+                      <span data-dashboard-budget-bar="excess" className="rounded-r-sm bg-[#DB526B]" style={{ width: band.excessPercent + "%" }} />
+                    ) : null}
+                  </div>
+                  <span data-dashboard-budget-reference="true" className="pointer-events-none absolute inset-y-0 border-l-2 border-dashed border-[#8397AE]" style={{ left: limitPosition + "%" }} />
+                </div>
+                <span data-dashboard-budget-percent="true" className={"text-right text-[12px] font-extrabold tabular-nums " + (isOver ? "text-[#B83E57] [html[data-theme=dark]_&]:text-[#FF93A3]" : isAtLimit ? "text-[#9F671E] [html[data-theme=dark]_&]:text-[#FFD18A]" : "text-[#2F719E] [html[data-theme=dark]_&]:text-[#A5D7FF]")}>{item.percent}%</span>
+              </Link>
+            );
+          })}
+        </div>
+      ) : null}
+      {unavailableRows.length > 0 ? (
+        <div className="mt-3 space-y-1 border-t border-[#E0EAF3] [html[data-theme=dark]_&]:border-[#344E62] pt-2 text-[12px]">
+          <p className="font-semibold text-[#607A91] [html[data-theme=dark]_&]:text-[#B6CBDD]">Chưa đặt hạn mức</p>
+          {unavailableRows.map((item) => (
+            <Link key={item.budgetId} data-dashboard-budget-drilldown="transactions" href={hrefFor(item)} aria-label={descriptionFor(item)} title={descriptionFor(item)} className="flex min-h-9 items-center justify-between gap-2 rounded-md font-semibold text-[#294A66] [html[data-theme=dark]_&]:text-[#E0EEF9] hover:text-[#2874BC] focus-visible:ring-2 focus-visible:ring-blue-400">
+              <span className="min-w-0 break-words">{item.name}</span>
+              <span className="shrink-0 tabular-nums">{formatVND(item.spent)}</span>
+            </Link>
+          ))}
+        </div>
+      ) : null}
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#E0EAF3] [html[data-theme=dark]_&]:border-[#344E62] pt-2">
+        <span className="text-[11px] font-semibold text-[#607A91] [html[data-theme=dark]_&]:text-[#B6CBDD]">Chạm danh mục để xem giao dịch</span>
+        <Link href={buildBudgetsHref()} className="inline-flex min-h-9 items-center gap-1 text-[12px] font-bold text-[#336C9C] [html[data-theme=dark]_&]:text-[#A5D7FF] hover:text-[#2874BC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">
+          Xem ngân sách <ArrowUpRight size={13} />
+        </Link>
+      </div>
+    </div>
+  );
+}
+
 /** Chart-first summary. All inputs are loaded/readied by DashboardPage. */
 export default function DashboardVisualOverview({
   cashFlowChart,
@@ -312,7 +388,7 @@ export default function DashboardVisualOverview({
     >
       <ChartCard
         title="Mức dùng ngân sách"
-        subtitle="Mỗi thanh thể hiện 0–100% hạn mức"
+        subtitle="Tỷ lệ đã chi so với hạn mức"
         hint={monthMode ? "Tháng " + month + "/" + year : "Theo tháng"}
         icon={<BarChart3 size={18} />}
         className="flex flex-col lg:col-span-7"
@@ -324,83 +400,7 @@ export default function DashboardVisualOverview({
         ) : budgetRows.length === 0 ? (
           <div className="mt-4"><EmptyChart>Tháng này chưa có ngân sách</EmptyChart></div>
         ) : (
-          <div data-dashboard-visual-chart="budgets" className="mt-3 flex min-w-0 flex-1 flex-col gap-2">
-            <div data-dashboard-budget-caption="true" className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[12px] font-semibold leading-5 text-[#48647B]">
-              <span>Ưu tiên các danh mục cần chú ý</span>
-              <span className={overBudgetCount > 0 ? "font-bold text-[#B83E57]" : "text-[#37688A]"}>{overBudgetCount}/{budgetRows.length} danh mục vượt mức</span>
-            </div>
-            {budgetRows.slice(0, 4).map((item) => {
-              const hasLimit = item.limit > 0;
-              const isOverBudget = hasLimit && item.spent > item.limit;
-              const isAtLimit = hasLimit && item.spent === item.limit;
-              const badgeTone = isOverBudget
-                ? "bg-[#FCE8EC] text-[#B83E57]"
-                : isAtLimit
-                  ? "bg-[#FFF2D8] text-[#9F671E]"
-                  : hasLimit
-                    ? "bg-[#EAF4FC] text-[#2F719E]"
-                    : "bg-[#E9EFF5] text-[#526A80]";
-
-              return (
-                <Link
-                  data-dashboard-budget-row="true"
-                  data-dashboard-budget-drilldown="transactions"
-                  data-dashboard-polish-row="true"
-                  key={item.budgetId}
-                  href={buildTransactionsHref({ categoryId: item.categoryId, month: item.month, type: "expense" })}
-                  aria-label={"Xem giao dịch danh mục " + item.name + " tháng " + item.month.slice(5, 7) + "/" + item.month.slice(0, 4)}
-                  className="group grid min-w-0 grid-cols-[40px_minmax(0,1fr)] gap-2.5 rounded-xl border border-[#DFE9F3] bg-[#F9FCFF] p-3 transition-colors duration-200 hover:border-[#A9CBE8] hover:bg-[#F3F9FF] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3987E8] focus-visible:ring-offset-2 sm:grid-cols-[44px_minmax(0,1fr)_128px] sm:gap-3"
-                >
-                  <BudgetCategoryGlyph name={item.name} />
-                  <div className="min-w-0">
-                    <span data-dashboard-budget-name="true" className="block min-w-0 break-words text-[13px] font-extrabold leading-5 text-[#294A66] sm:text-[14px]" title={item.name}>{item.name}</span>
-                    <div className="mt-1 grid min-w-0 grid-cols-2 gap-x-2.5 sm:max-w-[350px]">
-                      <div className="min-w-0">
-                        <p className="text-[11px] font-semibold leading-4 text-[#587189]">Đã chi</p>
-                        <span data-dashboard-budget-value="true" className="block min-w-0 break-words text-[13px] font-extrabold leading-5 tabular-nums text-[#2F506C]">{formatVND(item.spent)}</span>
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-[11px] font-semibold leading-4 text-[#587189]">Hạn mức</p>
-                        <span data-dashboard-budget-limit="true" className="block min-w-0 break-words text-[13px] font-extrabold leading-5 tabular-nums text-[#2F506C]">{hasLimit ? formatVND(item.limit) : "Chưa thiết lập"}</span>
-                      </div>
-                    </div>
-                    <div
-                      role="progressbar"
-                      aria-label={item.name + ": mức dùng ngân sách"}
-                      aria-valuemin={0}
-                      aria-valuemax={100}
-                      aria-valuenow={item.fillPercent}
-                      aria-valuetext={hasLimit ? item.percent + "% đã dùng, " + (isOverBudget ? "vượt " + formatVND(item.overAmount) : "còn " + formatVND(Math.max(0, item.remaining))) : "Chưa đặt hạn mức"}
-                      className="mt-2 h-2 overflow-hidden rounded-full bg-[#E3EDF5]"
-                    >
-                      <div aria-hidden="true" className={"h-full rounded-full " + (isOverBudget ? "bg-[#DB526B]" : isAtLimit ? "bg-[#E8AD49]" : "bg-[#4298CE]")} style={{ width: item.fillPercent + "%" }} />
-                    </div>
-                    <p data-dashboard-budget-explanation="true" className={"mt-1 text-[12px] font-bold leading-5 tabular-nums " + (isOverBudget ? "text-[#B83E57]" : isAtLimit ? "text-[#9F671E]" : "text-[#426780]")}>
-                      {!hasLimit ? "Chưa có hạn mức để so sánh" : isOverBudget ? "Vượt " + formatVND(item.overAmount) : isAtLimit ? "Đã dùng hết hạn mức" : "Còn " + formatVND(Math.max(0, item.remaining))}
-                    </p>
-                  </div>
-                  <div className="col-span-2 flex min-w-0 flex-wrap items-center justify-between gap-2 sm:col-span-1 sm:flex-col sm:flex-nowrap sm:items-end sm:justify-between">
-                    <span data-dashboard-budget-percent="true" className={"inline-flex shrink-0 rounded-lg px-2 py-0.5 text-[12px] font-extrabold tabular-nums " + badgeTone}>
-                      {hasLimit ? item.percent + "% đã dùng" : "Chưa đặt hạn mức"}
-                    </span>
-                    <span aria-hidden="true" data-dashboard-budget-cta="true" className="inline-flex min-h-9 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-lg border border-[#DCE8F3] bg-white px-2.5 text-[11px] font-bold text-[#2874BC] transition group-hover:border-[#AFCAE6] group-hover:text-[#125F9D] sm:w-full">
-                      Xem giao dịch
-                      <ArrowUpRight size={13} className="shrink-0" />
-                    </span>
-                  </div>
-                </Link>
-              );
-            })}
-            {budgetRows.length > 4 ? (
-              <Link
-                href={buildBudgetsHref()}
-                className="mt-1 inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border border-[#DDE9F3] bg-white px-3 text-[12px] font-bold text-[#336C9C] transition hover:border-[#B2CEE6] hover:bg-[#F4F9FE] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
-              >
-                Xem tất cả {budgetRows.length} danh mục ngân sách
-                <ArrowUpRight size={14} />
-              </Link>
-            ) : null}
-          </div>
+          <BudgetUsageChart rows={budgetRows} overBudgetCount={overBudgetCount} />
         )}
       </ChartCard>
 

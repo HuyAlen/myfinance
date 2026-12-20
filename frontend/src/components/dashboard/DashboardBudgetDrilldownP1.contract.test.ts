@@ -74,24 +74,21 @@ describe("MYFINANCE DASHBOARD BUDGET DRILLDOWN P1", () => {
 
   it("provides a keyboard-accessible, clearly signposted link without changing budget metrics", () => {
     const html = renderBudgetCards();
-    expect(html).toContain('aria-label="Xem giao dịch danh mục Gia Đình Phát Sinh tháng 10/2026"');
+    expect(html).toContain('aria-label="Xem giao dịch danh mục Gia Đình Phát Sinh tháng 10/2026 ·');
     expect(html).toContain("focus-visible:ring-2");
-    expect(html).toContain("Xem giao dịch");
+    expect(html).toContain("Chạm danh mục để xem giao dịch");
     expect(html).toContain("722% đã dùng");
     expect(html).toContain("Vượt 6.224.900 đ");
-    expect((html.match(/role="progressbar"/g) ?? [])).toHaveLength(3);
+    expect((html.match(/data-dashboard-budget-reference="true"/g) ?? [])).toHaveLength(3);
+    expect(html).not.toContain('role="progressbar"');
   });
 
-  it("keeps the drilldown CTA on one line and responsive without clipping the label", () => {
+  it("keeps chart rows compact and keyboard accessible without per-row CTA cards", () => {
     const html = renderBudgetCards();
-    expect(html).toContain("sm:grid-cols-[44px_minmax(0,1fr)_128px]");
-    expect(html).toContain("flex-wrap items-center justify-between gap-2 sm:col-span-1 sm:flex-col sm:flex-nowrap");
-    const ctas = [...html.matchAll(/data-dashboard-budget-cta="true" class="([^"]+)"/g)];
-    expect(ctas).toHaveLength(3);
-    for (const [, className] of ctas) {
-      expect(className).toContain("whitespace-nowrap");
-      expect(className).toContain("sm:w-full");
-    }
+    expect(html).toContain("grid-cols-[minmax(0,1fr)_minmax(0,1.45fr)_3rem]");
+    expect(html).toContain("min-h-10");
+    expect(html).not.toContain('data-dashboard-budget-cta="true"');
+    expect(html).toContain("Chạm danh mục để xem giao dịch");
   });
 
   it("does not create drilldown links outside month mode", () => {

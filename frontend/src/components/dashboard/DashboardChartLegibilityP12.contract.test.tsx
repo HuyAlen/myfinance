@@ -43,10 +43,10 @@ describe("MYFINANCE DASHBOARD CHART LEGIBILITY P1.2", () => {
 
   it("uses high-contrast, readable budget captions, names and exact VND values", () => {
     expect(openingTag(html, "data-dashboard-budget-caption")).toContain("text-[12px]");
-    expect(openingTag(html, "data-dashboard-budget-name")).toContain("text-[13px]");
-    const amount = openingTag(html, "data-dashboard-budget-value");
-    expect(amount).toContain("text-[13px]");
-    expect(amount).not.toContain("#93A4B5");
+    expect(openingTag(html, "data-dashboard-budget-name")).toContain("text-[12px]");
+    const percent = openingTag(html, "data-dashboard-budget-percent");
+    expect(percent).toContain("text-[12px]");
+    expect(percent).not.toContain("#93A4B5");
     expect(html).toContain("4.307.175 đ");
     expect(html).toContain("3.000.000 đ");
   });
