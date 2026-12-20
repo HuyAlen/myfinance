@@ -6,6 +6,7 @@ import type { Category, Transaction, Wallet } from "@/src/types/finance";
 import DashboardVisualOverview, {
   getDashboardWalletVisualRows,
   getDashboardWalletDonutSegments,
+  getDashboardWalletDonutSlicePath,
   getDashboardExpenseBarScale,
   getDashboardBudgetVisualRows,
   groupDashboardExpenseSlices,
@@ -129,6 +130,16 @@ describe("MYFINANCE DASHBOARD PROFESSIONAL POLISH P1 visual semantics", () => {
       .toMatchObject({ startPercent: 0, endPercent: 100 });
   });
 
+  it("gives each real donut slice an exact annular hit area, including a full-circle wallet", () => {
+    expect(getDashboardWalletDonutSlicePath(0, 25)).toBe("M 50 0 A 50 50 0 0 1 100 50 L 80 50 A 30 30 0 0 0 50 20 Z");
+    expect(getDashboardWalletDonutSlicePath(25, 100)).toContain("A 50 50 0 1 1");
+    expect(getDashboardWalletDonutSlicePath(0, 100)).toContain("A 50 50 0 1 1 50 100 A 50 50 0 1 1 50 0");
+    expect(getDashboardWalletDonutSlicePath(0, 100)).toContain("A 30 30 0 1 0 50 80 A 30 30 0 1 0 50 20");
+    expect(getDashboardWalletDonutSlicePath(25, 25)).toBe("");
+    expect(getDashboardWalletDonutSlicePath(-1, 25)).toBe("");
+    expect(getDashboardWalletDonutSlicePath(0, NaN)).toBe("");
+  });
+
   it("renders the actual wallet donut, exact positive balance and a matching linked legend", () => {
     const wallets: Wallet[] = [
       { id: "momo", name: "Momo Con cái", balance: 750_000, type: "ewallet" },
@@ -144,6 +155,18 @@ describe("MYFINANCE DASHBOARD PROFESSIONAL POLISH P1 visual semantics", () => {
     const html = render(wallets);
     expect(html).toContain('data-dashboard-wallet-donut="true"');
     expect(html).toContain("conic-gradient(#327DE3 0% 75%, #16A39B 75% 100%)");
+    const hitAreas = [...html.matchAll(/<path[^>]*data-dashboard-wallet-segment="([^"]+)"[^>]*>/g)];
+    expect(hitAreas.map((match) => match[1])).toEqual(["momo", "bank"]);
+    for (const [tag] of hitAreas) {
+      expect(tag).toContain('role="button"');
+      expect(tag).toContain('tabindex="0"');
+      expect(tag).toContain('aria-pressed="false"');
+      expect(tag).toContain('pointer-events="fill"');
+    }
+    expect(hitAreas[0][0]).toContain("Momo Con cái: 750.000 đ, 75% tổng số dư dương");
+    expect(hitAreas[1][0]).toContain("Ngân hàng: 250.000 đ, 25% tổng số dư dương");
+    expect(html).not.toContain('data-dashboard-wallet-tooltip="true"');
+    expect(render(wallets.slice(0, 1))).toContain(getDashboardWalletDonutSlicePath(0, 100));
     expect(html).toContain("Tổng số dư dương");
     expect(html).toContain("1.000.000 đ");
     expect(html).toContain('data-dashboard-wallet-legend="true"');
