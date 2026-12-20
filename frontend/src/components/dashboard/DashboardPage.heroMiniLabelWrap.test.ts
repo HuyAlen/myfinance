@@ -78,12 +78,12 @@ describe("DashboardPage HeroMini mobile label — compact single-line contract",
 
   it("keeps the compact card, icon and two-column mobile grid contract", () => {
     const heroMiniSource = extractHeroMiniSource();
-    expect(heroMiniSource).toContain("min-h-[78px]");
+    expect(heroMiniSource).toContain("min-h-[64px]");
     expect(heroMiniSource).toContain("sm:min-h-0");
-    expect(heroMiniSource).toContain("p-3");
+    expect(heroMiniSource).toContain("p-2.5");
     expect(heroMiniSource).toContain("size-7 shrink-0");
     expect(source).toContain(
-      "mt-4 grid grid-cols-2 gap-2 sm:mt-5 sm:grid-cols-3 sm:gap-2.5 xl:grid-cols-4",
+      "mt-3 grid grid-cols-2 gap-2 sm:mt-5 sm:grid-cols-3 sm:gap-2.5 xl:grid-cols-4",
     );
   });
 

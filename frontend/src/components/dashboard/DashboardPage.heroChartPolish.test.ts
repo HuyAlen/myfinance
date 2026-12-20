@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
  * DASH-HERO-POLISH-2
  *
  * Presentation-only contract for the Net Worth executive surface:
- * - richer HeroMini depth without changing compact density;
+ * - tighter HeroMini density while preserving the desktop hierarchy;
  * - clearer Net Worth history hierarchy;
  * - better sparse-history affordance;
  * - default to recorded bounds, retain an optional T1–T12 calendar view;
@@ -55,9 +55,9 @@ describe("DASH-HERO-POLISH-2 — Net Worth hero and chart polish", () => {
       "shadow-[inset_0_0_0_1px_rgba(47,128,237,0.10)]",
     );
 
-    // Existing density contract stays intact.
-    expect(source).toContain("min-h-[78px]");
-    expect(source).toContain(" p-3 ");
+    // Compact mobile cards retain the icon and readable label/value hierarchy.
+    expect(source).toContain("min-h-[64px]");
+    expect(source).toContain(" p-2.5 ");
     expect(source).toContain("size-7 shrink-0");
   });
 
@@ -124,6 +124,25 @@ describe("DASH-HERO-POLISH-2 — Net Worth hero and chart polish", () => {
     expect(historySource()).toContain("netWorthHistorySummary.latestPoint!.value!");
     expect(historySource()).toContain("netWorthHistoryChangeRate !== null");
     expect(chart).toContain("formatNetWorthAxisValue");
+  });
+
+  it("uses one compact historical comparison and keeps the latest recorded value distinct from the live hero", () => {
+    const history = historySource();
+    expect(history).toContain('className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5"');
+    expect(history).toContain('data-dashboard-chart="latest-value"');
+    expect(history).toContain('text-base font-extrabold leading-tight');
+    expect(history).toContain("Bản ghi {netWorthHistorySummary.latestPoint!.label}/{selectedPeriodEndYear}");
+    expect(history).toContain('inline-flex min-w-0 max-w-full flex-wrap items-baseline');
+    expect(history).toContain("netWorthHistoryChangeRate !== null");
+    expect(history).toContain("So với bản ghi trước");
+    const heroStart = dashboard.indexOf('data-dashboard-surface="hero-shell"');
+    const historyStart = dashboard.indexOf('data-dashboard-surface="networth-history"', heroStart);
+    const live = dashboard.slice(heroStart, historyStart);
+    expect(live).toContain("formatVND(summary.netWorth)");
+    expect(live).toContain("không phụ thuộc kỳ đang xem");
+    expect(live).not.toContain("netWorthHistorySummary.changeFromPrevious!");
+    expect(live).not.toContain("Tài sản & nợ");
+    expect(chart).toContain('data-dashboard-chart-motion="net-worth" className="mt-2 min-w-0"');
   });
 
   it("uses a subtle theme-aware gradient and colors negative snapshot change red", () => {

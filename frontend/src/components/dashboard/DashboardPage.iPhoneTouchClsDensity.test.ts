@@ -39,9 +39,9 @@ describe("DASH-MOBILE-POLISH-4 — iPhone ergonomics and layout stability", () =
     const historySource = source.slice(historyStart, historyEnd);
 
     expect(historySource).toContain(
-      'className="mt-3 h-[212px] animate-pulse rounded-xl bg-slate-100 sm:h-[260px] sm:rounded-2xl"',
+      'className="mt-2 h-[208px] animate-pulse rounded-xl bg-slate-100 sm:h-[256px] sm:rounded-2xl"',
     );
-    expect(historySource).toContain('className="mt-4 h-[84px] animate-pulse rounded-xl bg-slate-100"');
+    expect(historySource).toContain('className="mt-2 h-[48px] animate-pulse rounded-xl bg-slate-100"');
     expect(historySource).toContain("<NetWorthTrendChart trend={netWorthTrend} />");
     expect(historySource).not.toContain("mt-3 h-24 animate-pulse");
     expect(historySource).not.toContain("sm:h-32");

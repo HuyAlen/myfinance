@@ -210,7 +210,7 @@ const LOCAL_UI_MODE =
 const NetWorthTrendChart = dynamic(() => import("./NetWorthTrendChart"), {
   ssr: false,
   loading: () => (
-    <div className="mt-3 h-[212px] animate-pulse rounded-2xl bg-slate-100 sm:h-[260px]" />
+    <div className="mt-2 h-[208px] animate-pulse rounded-2xl bg-slate-100 sm:h-[256px]" />
   ),
 });
 const DashboardVisualOverview = dynamic(() => import("./DashboardVisualOverview"), {
@@ -2717,12 +2717,10 @@ function DashboardWorkspace() {
   //     anyway held the page's single largest, first-seen element in
   //     skeleton for no data reason whenever the transactions/categories
   //     fetch happened to be slower than the Net Worth bundle.
-  //   - the Net Worth change badge + comparison delta + NetWorthTrendChart —
-  //     `netWorthHistoryReady` only. Cash movement belongs to the KPI/panel below
-  //     and must never be presented as a change in Net Worth.
-  //   - the comparison delta + NetWorthTrendChart — `netWorthHistoryReady`
-  //     alone. The chart now reads the year-scoped persisted snapshot table and
-  //     no longer waits on cash-flow or saving-transaction ledgers.
+  //   - the single historical comparison + NetWorthTrendChart —
+  //     `netWorthHistoryReady` only. The chart reads the year-scoped persisted
+  //     snapshot table, not cash-flow or saving-transaction ledgers. The current
+  //     balance remains independent from historical comparison.
   const netWorthTrendReady = netWorthHistoryReady;
   const hasNetWorthHistoryData = netWorthHistorySummary.snapshotCount > 0;
   const hasNetWorthHistoryComparison =
@@ -3851,29 +3849,24 @@ function DashboardWorkspace() {
               key financial values/titles get stronger ink while supporting copy stays light.
               DASH-MOBILE-POLISH-3 strengthens financial contrast and surface depth
               without returning to near-black/navy-heavy chrome. */}
-          <div className="flex items-start justify-between gap-4">
-            <div className="min-w-0">
-              <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#2F80ED] sm:text-xs">
-                Tài sản & nợ
-              </p>
-              <h1
-                data-dashboard-ink="hero-title"
-                className="mt-1.5 text-[22px] font-extrabold tracking-tight text-[#294A66] sm:mt-2 sm:text-3xl"
-              >
-                Tài sản ròng
-              </h1>
-            </div>
+          <div className="flex items-center justify-between gap-2.5">
+            <h1
+              data-dashboard-ink="hero-title"
+              className="min-w-0 text-[22px] font-extrabold tracking-tight text-[#294A66] sm:text-3xl"
+            >
+              Tài sản ròng
+            </h1>
             <button
               type="button"
               data-dashboard-action="reports"
               onClick={() => router.push("/reports")}
-              className="mt-0.5 inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl border border-[#C4D9EA] bg-white px-2.5 text-xs font-bold text-[#1F6FCA] shadow-[0_4px_12px_rgba(47,128,237,0.12)] transition hover:border-[#AFCBE2] hover:bg-[#F1F7FD] sm:px-3 sm:text-sm"
+              className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl border border-[#C4D9EA] bg-white px-2.5 text-xs font-bold text-[#1F6FCA] transition hover:border-[#AFCBE2] hover:bg-[#F1F7FD] sm:px-3 sm:text-sm"
             >
               Báo cáo&nbsp;→
             </button>
           </div>
 
-          <div className="mt-4">
+          <div className="mt-2.5 sm:mt-4">
             {/* PERF-4B: headline remains gated only on isDashboardReady. */}
             {isDashboardReady ? (
               <p
@@ -3889,39 +3882,18 @@ function DashboardWorkspace() {
 
             <p
               data-dashboard-ink="hero-copy"
-              className="mt-2 max-w-xl text-[13px] font-medium leading-5 text-[#5C7388] sm:text-sm"
+              className="mt-1.5 max-w-xl text-[11.5px] font-medium leading-4 text-[#5C7388] sm:mt-2 sm:text-sm sm:leading-5"
             >
-              Tổng tài sản sau khi trừ nợ phải trả. Số dư hiện tại, không phụ thuộc kỳ đang xem.
+              Tài sản trừ nợ · Số dư hiện tại, không phụ thuộc kỳ đang xem.
             </p>
 
-            {/* DASHBOARD-PROFESSIONAL-POLISH-1: Net Worth change uses Net Worth history,
-                never cash movement. This keeps the hero semantically single-purpose. */}
-            <div className="mt-3 min-h-6">
-              {!netWorthTrendReady ? (
-                <div className="h-6 w-36 animate-pulse rounded-full bg-slate-100" />
-              ) : hasNetWorthHistoryComparison ? (
-                <span
-                  className={`inline-flex items-center rounded-full border px-2.5 py-1 text-[11px] font-bold sm:px-3 sm:text-xs ${
-                    netWorthHistorySummary.changeFromPrevious! >= 0
-                      ? "border-emerald-200 bg-[#EDF9F4] text-[#0B7555]"
-                      : "border-rose-200 bg-rose-50/80 text-rose-700"
-                  }`}
-                >
-                  {netWorthHistorySummary.changeFromPrevious! >= 0 ? "↑" : "↓"}{" "}
-                  {netWorthHistorySummary.changeFromPrevious! >= 0 ? "+" : ""}
-                  {formatVND(netWorthHistorySummary.changeFromPrevious!)} · so với bản ghi trước (kỳ xem)
-                </span>
-              ) : hasNetWorthHistoryData ? (
-                <span className="inline-flex items-center rounded-full border border-[#D6E3ED] bg-[#F7FAFD] px-2.5 py-1 text-[11px] font-bold text-[#60778D] sm:px-3 sm:text-xs">
-                  Bản ghi Tài sản ròng đã ghi nhận
-                </span>
-              ) : null}
-            </div>
+            {/* The previous-snapshot comparison belongs to the history panel,
+                not the independent live balance. Show it only once. */}
           </div>
 
           {/* Mobile uses a flatter financial breakdown instead of visually
               heavy nested cards; desktop uses a balanced 4-column layout. */}
-          <div className="mt-4 grid grid-cols-2 gap-2 sm:mt-5 sm:grid-cols-3 sm:gap-2.5 xl:grid-cols-4">
+          <div className="mt-3 grid grid-cols-2 gap-2 sm:mt-5 sm:grid-cols-3 sm:gap-2.5 xl:grid-cols-4">
             <HeroMini
               icon={<Wallet size={16} />}
               iconClass="bg-[#EAF3FC] text-[#2F80ED]"
@@ -3958,47 +3930,53 @@ function DashboardWorkspace() {
 
           <div
             data-dashboard-surface="networth-history"
-            className="relative mt-4 overflow-hidden rounded-2xl border border-[#CADAE7] bg-[#FCFEFF] p-3.5 shadow-[0_8px_20px_rgba(45,76,102,0.10)] sm:mt-5 sm:rounded-3xl sm:p-4"
+            className="relative mt-3 overflow-hidden rounded-2xl border border-[#CADAE7] bg-[#FCFEFF] p-3 shadow-[0_4px_12px_rgba(45,76,102,0.06)] sm:mt-5 sm:rounded-3xl sm:p-4"
           >
             <div
               data-dashboard-surface="networth-history-accent"
-              className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-linear-to-r from-[#2F80ED] via-[#75B7F3] to-[#B9DBF8]"
+              className="pointer-events-none absolute inset-x-0 top-0 h-0.5 bg-linear-to-r from-[#2F80ED] via-[#75B7F3] to-[#B9DBF8]"
             />
-            <div
-              data-dashboard-surface="networth-history-icon"
-              className="pointer-events-none absolute left-3.5 top-4 flex size-7 items-center justify-center rounded-lg bg-[#EAF3FC] text-[#2F80ED] shadow-[inset_0_0_0_1px_rgba(47,128,237,0.10)] sm:left-4 sm:top-4"
-            >
-              <TrendingUp size={15} />
-            </div>
-            <div className="min-w-0 pl-10 sm:pl-11">
-              <p
-                data-dashboard-ink="history-title"
-                className="text-sm font-extrabold text-[#294A66]"
+            <div className="flex min-w-0 items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p
+                  data-dashboard-ink="history-title"
+                  className="text-sm font-extrabold text-[#294A66] sm:text-base"
+                >
+                  Biến động tài sản ròng
+                </p>
+                {!netWorthTrendReady || !hasNetWorthHistoryComparison ? (
+                  <p
+                    data-dashboard-ink="history-copy"
+                    className="mt-0.5 text-[11px] font-medium leading-4 text-[#5C7388]"
+                  >
+                    Bản ghi đến kỳ đang xem · {selectedPeriodEndYear}
+                  </p>
+                ) : null}
+              </div>
+              <div
+                data-dashboard-surface="networth-history-icon"
+                className="pointer-events-none flex size-7 shrink-0 items-center justify-center rounded-lg bg-[#EAF3FC] text-[#2F80ED]"
               >
-                Biến động tài sản ròng
-              </p>
-              <p
-                data-dashboard-ink="history-copy"
-                className="mt-1 text-[11px] font-medium leading-4 text-[#5C7388] sm:text-xs"
-              >
-                Bản ghi đến kỳ đang xem · {selectedPeriodEndYear}
-              </p>
+                <TrendingUp size={15} />
+              </div>
             </div>
 
             {netWorthTrendReady && hasNetWorthHistoryComparison ? (
-              <div data-dashboard-surface="networth-history-delta" className="mt-4 min-w-0">
-                <p className="text-[11px] font-semibold text-[var(--finance-text-secondary)]">
-                  Bản ghi gần nhất · {netWorthHistorySummary.latestPoint!.label}/{selectedPeriodEndYear}
-                </p>
-                <p
-                  data-dashboard-chart="latest-value"
-                  className="mt-1 whitespace-normal [overflow-wrap:anywhere] text-[clamp(1.4rem,6.8vw,1.85rem)] font-extrabold leading-tight tracking-tight tabular-nums text-[var(--finance-text)] sm:text-3xl"
-                >
-                  {formatVND(netWorthHistorySummary.latestPoint!.value!)}
-                </p>
-                <div className="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-1">
+              <div data-dashboard-surface="networth-history-delta" className="mt-2 min-w-0">
+                <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+                  <p className="min-w-0 text-[11px] font-semibold leading-4 text-[var(--finance-text-secondary)]">
+                    Bản ghi {netWorthHistorySummary.latestPoint!.label}/{selectedPeriodEndYear}
+                  </p>
+                  <p
+                    data-dashboard-chart="latest-value"
+                    className="min-w-0 whitespace-normal [overflow-wrap:anywhere] text-base font-extrabold leading-tight tracking-tight tabular-nums text-[var(--finance-text)] sm:text-xl"
+                  >
+                    {formatVND(netWorthHistorySummary.latestPoint!.value!)}
+                  </p>
+                </div>
+                <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                   <span
-                    className={`inline-flex max-w-full items-baseline rounded-lg px-2 py-1 text-xs font-extrabold tabular-nums [overflow-wrap:anywhere] ${
+                    className={`inline-flex min-w-0 max-w-full flex-wrap items-baseline gap-x-1.5 gap-y-0.5 rounded-lg px-2 py-1 text-xs font-extrabold leading-4 tabular-nums [overflow-wrap:anywhere] ${
                       netWorthHistorySummary.changeFromPrevious! > 0
                         ? "bg-emerald-50/70 text-emerald-600"
                         : netWorthHistorySummary.changeFromPrevious! < 0
@@ -4006,26 +3984,26 @@ function DashboardWorkspace() {
                           : "bg-[var(--finance-surface-muted)] text-[var(--finance-text-secondary)]"
                     }`}
                   >
-                    {netWorthHistorySummary.changeFromPrevious! > 0 ? "+" : ""}
-                    {formatVND(netWorthHistorySummary.changeFromPrevious!)}
-                  </span>
-                  {netWorthHistoryChangeRate !== null ? (
-                    <span className={`text-xs font-bold tabular-nums ${
-                      netWorthHistoryChangeRate > 0 ? "text-emerald-600" : netWorthHistoryChangeRate < 0 ? "text-rose-600" : "text-[var(--finance-text-secondary)]"
-                    }`}>
-                      {netWorthHistoryChangeRate > 0 ? "+" : ""}
-                      {new Intl.NumberFormat("vi-VN", { style: "percent", maximumFractionDigits: 2 }).format(netWorthHistoryChangeRate)}
+                    <span className="min-w-0 [overflow-wrap:anywhere]">
+                      {netWorthHistorySummary.changeFromPrevious! > 0 ? "+" : ""}
+                      {formatVND(netWorthHistorySummary.changeFromPrevious!)}
                     </span>
-                  ) : null}
-                  <span className="text-[11px] font-medium text-[var(--finance-text-secondary)]">So với bản ghi trước</span>
+                    {netWorthHistoryChangeRate !== null ? (
+                      <span className="min-w-0 border-l border-current/20 pl-1.5 [overflow-wrap:anywhere]">
+                        {netWorthHistoryChangeRate > 0 ? "+" : ""}
+                        {new Intl.NumberFormat("vi-VN", { style: "percent", maximumFractionDigits: 2 }).format(netWorthHistoryChangeRate)}
+                      </span>
+                    ) : null}
+                  </span>
+                  <span className="min-w-0 text-[10px] font-medium leading-4 text-[var(--finance-text-secondary)]">So với bản ghi trước</span>
                 </div>
               </div>
             ) : null}
 
             {!netWorthTrendReady ? (
               <>
-                <div className="mt-4 h-[84px] animate-pulse rounded-xl bg-slate-100" />
-                <div className="mt-3 h-[212px] animate-pulse rounded-xl bg-slate-100 sm:h-[260px] sm:rounded-2xl" />
+                <div className="mt-2 h-[48px] animate-pulse rounded-xl bg-slate-100" />
+                <div className="mt-2 h-[208px] animate-pulse rounded-xl bg-slate-100 sm:h-[256px] sm:rounded-2xl" />
               </>
             ) : !hasNetWorthHistoryData ? (
               <div className="mt-3 rounded-xl border border-dashed border-[#C8D8E6] bg-[#F7FAFD] p-3.5 sm:rounded-2xl sm:p-4">
@@ -6322,9 +6300,9 @@ function HeroMini({
     <div
       data-dashboard-surface="hero-mini"
       data-dashboard-depth-surface="hero-mini"
-      className={`relative isolate min-h-[78px] min-w-0 overflow-hidden rounded-xl border border-[#CADAE7] bg-[#FCFEFF] p-3 shadow-[0_7px_18px_rgba(45,76,102,0.10)] before:pointer-events-none before:absolute before:inset-x-3 before:top-0 before:h-px before:bg-linear-to-r before:from-transparent before:via-[#8BC4F8]/70 before:to-transparent sm:min-h-0 sm:overflow-visible sm:rounded-2xl sm:px-2.5 sm:py-3 sm:transition-all sm:duration-200 sm:hover:-translate-y-0.5 sm:hover:border-[#B9CDDC] sm:hover:shadow-[0_10px_24px_rgba(45,76,102,0.13)] ${className}`}
+      className={`relative isolate min-h-[64px] min-w-0 overflow-hidden rounded-xl border border-[#CADAE7] bg-[#FCFEFF] p-2.5 shadow-[0_3px_10px_rgba(45,76,102,0.06)] before:pointer-events-none before:absolute before:inset-x-3 before:top-0 before:h-px before:bg-linear-to-r before:from-transparent before:via-[#8BC4F8]/70 before:to-transparent sm:min-h-0 sm:overflow-visible sm:rounded-2xl sm:px-2.5 sm:py-3 sm:transition-all sm:duration-200 sm:hover:-translate-y-0.5 sm:hover:border-[#B9CDDC] sm:hover:shadow-[0_10px_24px_rgba(45,76,102,0.13)] ${className}`}
     >
-      <div className="flex h-full min-w-0 items-center gap-2.5 sm:h-auto sm:gap-2">
+      <div className="flex h-full min-w-0 items-center gap-2 sm:h-auto sm:gap-2">
         <div
           data-dashboard-surface="hero-mini-icon"
           className={`flex size-7 shrink-0 items-center justify-center rounded-lg shadow-[inset_0_0_0_1px_rgba(47,128,237,0.10)] sm:size-7 ${iconClass}`}
