@@ -14,7 +14,7 @@ describe("DASH-MOBILE-POLISH-2.1 true soft-blue hierarchy and density", () => {
 
     const hero = source.slice(heroStart, source.indexOf("{/* Operating KPIs */}", heroStart));
     const value = hero.indexOf("{formatVND(summary.netWorth)}");
-    const description = hero.indexOf("Tổng tài sản sau khi trừ nợ phải trả.");
+    const description = hero.indexOf("Tài sản trừ nợ · Số dư hiện tại, không phụ thuộc kỳ đang xem.");
 
     expect(value).toBeGreaterThan(-1);
     expect(description).toBeGreaterThan(value);
@@ -27,7 +27,7 @@ describe("DASH-MOBILE-POLISH-2.1 true soft-blue hierarchy and density", () => {
   });
 
   it("keeps mobile HeroMini surfaces compact while preserving responsive desktop polish", () => {
-    expect(source).toContain("min-h-[78px]");
+    expect(source).toContain("min-h-[64px]");
     expect(source).toContain("sm:hover:shadow-[0_10px_24px_rgba(45,76,102,0.13)]");
     expect(source).not.toContain("min-h-[100px]");
   });

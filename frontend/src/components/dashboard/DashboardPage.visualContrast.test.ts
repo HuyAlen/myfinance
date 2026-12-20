@@ -29,9 +29,9 @@ describe("Dashboard visual contrast hierarchy", () => {
     expect(source).toContain("shadow-[0_16px_38px_rgba(45,76,102,0.14)]");
   });
 
-  it("keeps HeroMini density while strengthening card separation and label ink", () => {
+  it("keeps compact HeroMini density and clear card separation and label ink", () => {
     const heroMini = extractHeroMiniSource();
-    expect(heroMini).toContain("min-h-[78px]");
+    expect(heroMini).toContain("min-h-[64px]");
     expect(heroMini).toContain("border-[#CADAE7]");
     expect(heroMini).toContain("bg-[#FCFEFF]");
     expect(heroMini).toContain("text-[#506A82]");
@@ -43,7 +43,7 @@ describe("Dashboard visual contrast hierarchy", () => {
     expect(source).toContain("Biến động tài sản ròng");
   });
 
-  it("keeps Hero status tied to canonical Net Worth history instead of period cash-flow chips", () => {
+  it("keeps historical status separate from live Net Worth instead of period cash-flow chips", () => {
     const heroStart = source.indexOf("DASH-MOBILE-POLISH-2.1: True Soft Blue hierarchy.");
     expect(heroStart).toBeGreaterThan(-1);
     const heroEnd = source.indexOf("Mobile uses a flatter financial breakdown", heroStart);
@@ -52,6 +52,7 @@ describe("Dashboard visual contrast hierarchy", () => {
 
     expect(source).toContain("So với bản ghi trước");
     expect(source).toContain("netWorthHistorySummary.changeFromPrevious");
+    expect(hero).not.toContain("netWorthHistorySummary.changeFromPrevious!");
     expect(hero).not.toContain("Dòng tiền dương");
     expect(hero).not.toContain("Dòng tiền âm");
     expect(hero).not.toContain("cashMovementReady ? (");

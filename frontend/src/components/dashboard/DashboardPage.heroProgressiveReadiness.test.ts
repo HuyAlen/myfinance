@@ -63,21 +63,22 @@ describe("Hero headline + asset buckets use isDashboardReady alone (PERF-4B)", (
     expect(headlineTextIdx).toBeGreaterThan(readyIdx);
   });
 
-  it("the hero change badge follows Net Worth history and never reuses cash movement", () => {
-    const start = source.indexOf(
-      "DASH-MOBILE-POLISH-2.1: True Soft Blue hierarchy.",
-    );
-    const end = source.indexOf(
-      "Mobile uses a flatter financial breakdown",
-      start,
-    );
+  it("keeps the current hero independent and displays the historical change only in its own panel", () => {
+    const start = source.indexOf("DASH-MOBILE-POLISH-2.1: True Soft Blue hierarchy.");
+    const end = source.indexOf("Mobile uses a flatter financial breakdown", start);
     const headlineRegion = source.slice(start, end);
-
-    expect(headlineRegion).toContain("hasNetWorthHistoryComparison ? (");
-    expect(headlineRegion).toContain("netWorthHistorySummary.changeFromPrevious!");
-    expect(headlineRegion).toContain("so với bản ghi trước");
-    expect(headlineRegion).not.toContain("Dòng tiền dương");
+    const historyStart = source.indexOf('data-dashboard-surface="networth-history"', end);
+    const historyEnd = source.indexOf("{/* Operating KPIs */}", historyStart);
+    expect(historyStart).toBeGreaterThan(end);
+    expect(historyEnd).toBeGreaterThan(historyStart);
+    const historyRegion = source.slice(historyStart, historyEnd);
+    expect(headlineRegion).toContain("formatVND(summary.netWorth)");
+    expect(headlineRegion).not.toContain("netWorthHistorySummary.changeFromPrevious!");
     expect(headlineRegion).not.toContain("netCashMovement");
+    expect(historyRegion).toContain("netWorthTrendReady && hasNetWorthHistoryComparison");
+    expect(historyRegion).toContain("netWorthHistorySummary.changeFromPrevious!");
+    expect(historyRegion).toContain("So với bản ghi trước");
+    expect(historyRegion).not.toContain("netCashMovement");
   });
 
   it("all 4 HeroMinis (asset-category buckets) use isLoading={!isDashboardReady} — zero remaining isLoading={!heroReady}", () => {

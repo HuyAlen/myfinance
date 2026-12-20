@@ -25,14 +25,14 @@ describe("DashboardPage HeroMini mobile KPI professional density", () => {
 
   it("uses the compact mobile min-height and returns to auto height at sm+", () => {
     const heroMiniSource = extractHeroMiniSource();
-    expect(heroMiniSource).toContain("min-h-[78px]");
+    expect(heroMiniSource).toContain("min-h-[64px]");
     expect(heroMiniSource).toContain("sm:min-h-0");
     expect(heroMiniSource).not.toContain("min-h-[100px]");
   });
 
-  it("keeps compact p-3 mobile padding and the established sm padding", () => {
+  it("keeps compact p-2.5 mobile padding and the established sm padding", () => {
     const heroMiniSource = extractHeroMiniSource();
-    expect(heroMiniSource).toContain(" p-3 ");
+    expect(heroMiniSource).toContain(" p-2.5 ");
     expect(heroMiniSource).toContain("sm:px-2.5");
     expect(heroMiniSource).toContain("sm:py-3");
   });
@@ -72,7 +72,7 @@ describe("DashboardPage HeroMini mobile KPI professional density", () => {
 
   it("keeps the two-column mobile / three-column tablet / four-column desktop grid", () => {
     expect(source).toContain(
-      "mt-4 grid grid-cols-2 gap-2 sm:mt-5 sm:grid-cols-3 sm:gap-2.5 xl:grid-cols-4",
+      "mt-3 grid grid-cols-2 gap-2 sm:mt-5 sm:grid-cols-3 sm:gap-2.5 xl:grid-cols-4",
     );
   });
 

@@ -10,8 +10,15 @@ describe("DASHBOARD-PROFESSIONAL-POLISH-1", () => {
     const start = dashboard.indexOf("DASH-MOBILE-POLISH-2.1: True Soft Blue hierarchy.");
     const end = dashboard.indexOf("Mobile uses a flatter financial breakdown", start);
     const hero = dashboard.slice(start, end);
-    expect(hero).toContain("netWorthHistorySummary.changeFromPrevious!");
-    expect(hero).toContain("so với bản ghi trước");
+    const historyStart = dashboard.indexOf('data-dashboard-surface="networth-history"', end);
+    const historyEnd = dashboard.indexOf("{/* Operating KPIs */}", historyStart);
+    expect(historyStart).toBeGreaterThan(end);
+    expect(historyEnd).toBeGreaterThan(historyStart);
+    const history = dashboard.slice(historyStart, historyEnd);
+    expect(hero).not.toContain("netWorthHistorySummary.changeFromPrevious!");
+    expect(history).toContain("netWorthHistorySummary.changeFromPrevious!");
+    expect(history).toContain("So với bản ghi trước");
+    expect(history).not.toContain("netCashMovement");
     expect(hero).not.toContain("Dòng tiền dương");
     expect(hero).not.toContain("netCashMovement");
   });

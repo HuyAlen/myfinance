@@ -66,7 +66,7 @@ describe("MYFINANCE-VIETNAMESE-UI-SSOT-1 rendered-copy completion", () => {
     expectAll(dashboard, [
       "Tổng quan của bạn",
       "Tùy chỉnh Tổng quan",
-      "Bản ghi Tài sản ròng đã ghi nhận",
+      "Bản ghi đã ghi nhận",
       "So với bản ghi trước",
       "Cần ít nhất 2 bản ghi ở các tháng khác nhau.",
       "Dòng tiền ròng",

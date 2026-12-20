@@ -32,7 +32,7 @@ describe("DASH-MOBILE-POLISH-2.2 — Typography Hierarchy Reinforcement", () => 
       'text-[clamp(1.85rem,8.8vw,2.35rem)] font-extrabold leading-none tracking-[-0.045em] tabular-nums text-[#2F80ED]',
     );
     expect(dashboard).toContain(
-      'text-[13px] font-medium leading-5 text-[#5C7388]',
+      'text-[11.5px] font-medium leading-4 text-[#5C7388] sm:mt-2 sm:text-sm sm:leading-5',
     );
   });
 
@@ -48,10 +48,10 @@ describe("DASH-MOBILE-POLISH-2.2 — Typography Hierarchy Reinforcement", () => 
 
   it("promotes the Net Worth trend section title while keeping its explanatory copy secondary", () => {
     expect(dashboard).toContain(
-      'className="text-sm font-extrabold text-[#294A66]"',
+      'className="text-sm font-extrabold text-[#294A66] sm:text-base"',
     );
     expect(dashboard).toContain(
-      'className="mt-1 text-[11px] font-medium leading-4 text-[#5C7388] sm:text-xs"',
+      'className="mt-0.5 text-[11px] font-medium leading-4 text-[#5C7388]"',
     );
   });
 

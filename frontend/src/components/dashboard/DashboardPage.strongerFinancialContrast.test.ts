@@ -48,15 +48,15 @@ describe("DASH-MOBILE-POLISH-3 — Stronger Financial Contrast & Surface Depth",
     );
   });
 
-  it("adds depth to the Net Worth history surface", () => {
+  it("keeps subtle depth and clear hierarchy in the compact Net Worth history surface", () => {
     expect(dashboard).toContain(
-      "border border-[#CADAE7] bg-[#FCFEFF] p-3.5 shadow-[0_8px_20px_rgba(45,76,102,0.10)]",
+      "border border-[#CADAE7] bg-[#FCFEFF] p-3 shadow-[0_4px_12px_rgba(45,76,102,0.06)]",
     );
     expect(dashboard).toContain(
-      'className="text-sm font-extrabold text-[#294A66]"',
+      'className="text-sm font-extrabold text-[#294A66] sm:text-base"',
     );
     expect(dashboard).toContain(
-      'className="mt-1 text-[11px] font-medium leading-4 text-[#5C7388] sm:text-xs"',
+      'className="mt-0.5 text-[11px] font-medium leading-4 text-[#5C7388]"',
     );
   });
 

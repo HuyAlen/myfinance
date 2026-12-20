@@ -159,7 +159,7 @@ export default function NetWorthTrendChart({
   const surfaceColor = "var(--finance-surface)";
 
   return (
-    <div data-dashboard-chart-motion="net-worth" className="mt-3 min-w-0">
+    <div data-dashboard-chart-motion="net-worth" className="mt-2 min-w-0">
       <div
         data-dashboard-chart={showFullYear ? "full-year-timeline" : "recorded-range"}
         className="h-40 min-w-0 sm:h-52"
@@ -250,7 +250,7 @@ export default function NetWorthTrendChart({
           </AreaChart>
         </ResponsiveContainer>
       </div>
-      <div className="mt-2 flex min-h-11 flex-wrap items-center justify-between gap-x-2 border-t border-[var(--finance-border)] pt-1">
+      <div className="mt-1 flex min-h-11 flex-wrap items-center justify-between gap-x-2 border-t border-[var(--finance-border)]">
         <p className="min-w-0 text-[11px] font-medium text-[var(--finance-text-secondary)]">
           {snapshotPoints.length}/12 tháng có bản ghi
         </p>
