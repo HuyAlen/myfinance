@@ -48,8 +48,15 @@ describe("FINANCE-CONTENT-SCROLL-OWNER-2 Dashboard scroll contract", () => {
     expect(pageSource).toContain("hidden size-48 rounded-full bg-blue-50 blur-3xl sm:block");
   });
 
-  it("keeps the small Net Worth history backdrop blur desktop-only", () => {
-    expect(pageSource).toContain("sm:backdrop-blur-sm");
-    expect(pageSource).not.toContain("shadow-[0_6px_16px_rgba(45,76,102,0.08)] backdrop-blur-sm");
+  it("keeps the modern Net Worth history surface free from backdrop blur on mobile and desktop", () => {
+    const start = pageSource.indexOf('data-dashboard-surface="networth-history"');
+    const end = pageSource.indexOf("{/* Operating KPIs */}", start);
+    expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
+    const history = pageSource.slice(start, end);
+    expect(history).toContain('data-dashboard-surface="networth-history-delta"');
+    expect(history).not.toContain("backdrop-blur");
+    expect(history).not.toContain("overflow-y-auto");
+    expect(history).not.toContain("overflow-x-auto");
   });
 });
