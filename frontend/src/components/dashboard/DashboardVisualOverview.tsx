@@ -553,7 +553,6 @@ export default function DashboardVisualOverview({
       <ChartCard
         title="Dòng tiền hoạt động"
         subtitle={"Thu – chi năm " + year}
-        hint={"Năm " + year}
         icon={<BarChart3 size={18} />}
         insight="cash-flow"
         className="flex min-w-0 flex-col lg:col-span-7"
@@ -561,26 +560,25 @@ export default function DashboardVisualOverview({
         {cashFlowReady && cashFlowChart ? (
           <div data-dashboard-visual-chart="cash-flow" className="flex min-w-0 flex-1 flex-col">
             {cashFlowTotals ? (
-              <div data-dashboard-cashflow-summary="true" className="mt-3 grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-3">
-                {([
-                  { key: "in", label: "Thu vào", amount: cashFlowTotals.cashIn, tone: "border-[#D9EEE5] bg-[#F2FBF7] text-[#158364]" },
-                  { key: "out", label: "Chi ra", amount: cashFlowTotals.cashOut, tone: "border-[#F3E0E4] bg-[#FFF5F7] text-[#C8536A]" },
-                  { key: "net", label: "Dòng tiền ròng", amount: cashFlowTotals.netCashMovement, tone: "border-[#DCEAF9] bg-[#F2F7FF] text-[#2874BF]" },
-                ] as const).map((metric) => (
-                  <div
-                    data-dashboard-cashflow-metric={metric.key}
-                    key={metric.key}
-                    className={"min-w-0 rounded-xl border px-3 py-2.5 last:col-span-2 sm:last:col-span-1 " + metric.tone}
-                  >
-                    <p className="text-[11px] font-bold leading-4">{metric.label}</p>
-                    <strong data-dashboard-cashflow-amount={metric.key} className="mt-1 block min-w-0 break-words text-[13px] font-extrabold leading-5 tracking-tight tabular-nums sm:text-[14px]">
-                      {metric.amount === null ? "—" : formatVND(metric.amount)}
-                    </strong>
-                  </div>
-                ))}
+              <div data-dashboard-cashflow-summary="true" className="mt-2.5 min-w-0 rounded-2xl border border-[#DCEAF9] bg-[#F5F9FF] px-3 py-2.5 [html[data-theme=dark]_&]:border-[#35566C] [html[data-theme=dark]_&]:bg-[#21394C]">
+                <div data-dashboard-cashflow-metric="net" className="min-w-0">
+                  <p className="text-[11px] font-bold leading-4 text-[#54708B] [html[data-theme=dark]_&]:text-[#B6CBDD]">Dòng tiền ròng</p>
+                  <strong data-dashboard-cashflow-amount="net" className={"mt-0.5 block min-w-0 break-words text-[clamp(19px,5.6vw,24px)] font-extrabold leading-tight tracking-tight tabular-nums " + (cashFlowTotals.netCashMovement !== null && cashFlowTotals.netCashMovement < 0 ? "text-[#C8536A] [html[data-theme=dark]_&]:text-[#FF93A3]" : "text-[#2874BF] [html[data-theme=dark]_&]:text-[#A5D7FF]")}>{cashFlowTotals.netCashMovement === null ? "—" : formatVND(cashFlowTotals.netCashMovement)}</strong>
+                </div>
+                <div className="mt-2 grid min-w-0 grid-cols-2 gap-2 border-t border-[#DCEAF9] pt-2 [html[data-theme=dark]_&]:border-[#35566C]">
+                  {([
+                    { key: "in", label: "Thu vào", amount: cashFlowTotals.cashIn, dot: "bg-[#34D399]", tone: "text-[#158364] [html[data-theme=dark]_&]:text-[#77DCC0]" },
+                    { key: "out", label: "Chi ra", amount: cashFlowTotals.cashOut, dot: "bg-[#FB7185]", tone: "text-[#C8536A] [html[data-theme=dark]_&]:text-[#FF93A3]" },
+                  ] as const).map((metric) => (
+                    <div data-dashboard-cashflow-metric={metric.key} key={metric.key} className="min-w-0">
+                      <p className="flex items-center gap-1.5 text-[11px] font-semibold leading-4 text-[#54708B] [html[data-theme=dark]_&]:text-[#B6CBDD]"><span aria-hidden="true" className={"size-2 shrink-0 rounded-full " + metric.dot} />{metric.label}</p>
+                      <strong data-dashboard-cashflow-amount={metric.key} className={"mt-0.5 block min-w-0 break-words text-[13px] font-extrabold leading-5 tracking-tight tabular-nums sm:text-[14px] " + metric.tone}>{metric.amount === null ? "—" : formatVND(metric.amount)}</strong>
+                    </div>
+                  ))}
+                </div>
               </div>
             ) : null}
-            <div data-dashboard-insight-surface="cash-flow" className="mt-3 flex min-w-0 flex-1 flex-col rounded-[18px] border border-[#EDF3F8] bg-[#FBFDFF] p-2.5 sm:p-3">
+            <div data-dashboard-insight-surface="cash-flow" className="mt-2.5 flex min-w-0 flex-1 flex-col rounded-[14px] bg-transparent">
               <DashboardCashFlowExplorer key={year} year={year} data={cashFlowData ?? []}>
                 {cashFlowChart}
               </DashboardCashFlowExplorer>

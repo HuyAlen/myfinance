@@ -58,9 +58,15 @@ export default function DashboardCashFlowExplorer({ year, data, children }: { ye
   const missingPeriod = period !== "year" && !options.some((item) => item.value === period);
   return (
     <div data-dashboard-operating-flow="true" className="flex min-w-0 flex-1 flex-col gap-2">
-      <div role="group" aria-label="Chế độ hiển thị dòng tiền" className="grid grid-cols-2 gap-2">
-        <button type="button" aria-pressed={view === "trend"} onClick={() => setView("trend")} className={control + (view === "trend" ? selectedStyle : "")}>Biểu đồ</button>
-        <button type="button" aria-pressed={view === "flow"} onClick={() => setView("flow")} className={control + (view === "flow" ? selectedStyle : "")}>Luồng tiền</button>
+      <div data-dashboard-cash-flow-tabs="true" role="group" aria-label="Chế độ hiển thị dòng tiền" className="grid grid-cols-2 gap-1 rounded-xl border border-[var(--finance-border)] bg-[var(--finance-surface-muted)] p-1">
+        {([
+          { key: "trend", label: "Biểu đồ" },
+          { key: "flow", label: "Luồng tiền" },
+        ] as const).map((item) => (
+          <button key={item.key} type="button" aria-pressed={view === item.key} onClick={() => setView(item.key)} className={"min-h-9 min-w-0 rounded-lg px-2 transition-colors focus-visible:outline-2 focus-visible:outline-[var(--finance-primary)] " + (view === item.key ? "bg-[var(--finance-surface)] text-[var(--finance-primary)] shadow-sm" : "text-[var(--finance-text-secondary)]")}>
+            <span className="text-[13px] font-bold">{item.label}</span>
+          </button>
+        ))}
       </div>
       {view === "trend" ? children : (
         <div data-dashboard-operating-flow-view="true" className="flex min-w-0 flex-col gap-3">

@@ -1,6 +1,6 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import {
   Bar,
   CartesianGrid,
@@ -60,6 +60,23 @@ export function getVisibleCashFlowPoints(data: CashFlowChartPoint[]) {
   // Leave one preceding month for visual context without wasting most
   // of the plot on empty historical/future months.
   return data.slice(Math.max(0, firstActive - 1), lastActive + 1);
+}
+
+/** Select an actual observed month; fall back to the latest with activity. */
+export function getCashFlowSelectedPoint(
+  data: CashFlowChartPoint[],
+  label: string | null,
+): CashFlowChartPoint | null {
+  const observed = data.filter(hasCashFlowActivity);
+  return observed.find((point) => point.label === label) ?? observed.at(-1) ?? null;
+}
+
+function formatCashFlowMonth(label: string) {
+  return label.replace(/^T(\d+)$/, "Tháng $1");
+}
+
+function formatCashFlowReadoutValue(value: number | null) {
+  return typeof value === "number" && Number.isFinite(value) ? formatVND(value) : "—";
 }
 
 function getCashFlowValues(data: CashFlowChartPoint[]) {
@@ -225,7 +242,7 @@ function CashFlowMoneyTick({
   return (
     <g role="img" aria-label={fullVND}>
       <title>{fullVND}</title>
-      <text x={x - 4} y={y + 3} textAnchor="end" fill="#334F69" fontSize={compact ? 9 : 10} fontWeight={700}>
+      <text x={x - 4} y={y + 3} textAnchor="end" fill="var(--finance-text-secondary, #334F69)" fontSize={compact ? 9 : 10} fontWeight={700}>
         {visible}
       </text>
     </g>
@@ -240,7 +257,15 @@ export default function CashFlowChart({
   const chartData = getVisibleCashFlowPoints(
     data.map(normalizeCashFlowPointForChart),
   );
-  const activeMonthCount = data.filter(hasCashFlowActivity).length;
+  const activeMonths = data.filter(hasCashFlowActivity);
+  const activeMonthCount = activeMonths.length;
+  const [selectedLabel, setSelectedLabel] = useState<string | null>(null);
+  const selectedPoint = getCashFlowSelectedPoint(data, selectedLabel);
+  const selectChartPoint = (label: string | number | undefined) => {
+    if (label == null) return;
+    const month = String(label);
+    if (activeMonths.some((point) => point.label === month)) setSelectedLabel(month);
+  };
   const cashFlowDomain = getCashFlowDomain(chartData);
   const cashFlowTicks = getCashFlowTicks(chartData);
   const compactAxis = useSyncExternalStore(
@@ -254,19 +279,19 @@ export default function CashFlowChart({
   const prefersReducedMotion = usePrefersReducedMotion();
 
   return (
-    <div data-dashboard-chart-motion="cash-flow" className="mt-4 flex flex-1 flex-col">
-      <div className="mb-1.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 px-1">
+    <div data-dashboard-chart-motion="cash-flow" className="mt-1 flex min-w-0 flex-1 flex-col">
+      <div className="mb-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-1">
         <p
           data-dashboard-cash-flow-months="compact"
           aria-label={`${activeMonthCount}/12 tháng có dòng tiền`}
           title={`${activeMonthCount}/12 tháng có dòng tiền`}
-          className="inline-flex min-h-7 shrink-0 items-center rounded-lg border border-[#DEEAF4] bg-white px-2.5 text-[11px] font-bold text-[#496983]"
+          className="shrink-0 text-[11px] font-semibold tabular-nums text-[var(--finance-text-secondary)]"
         >
           {activeMonthCount}/12 tháng
         </p>
 
         <div
-          className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-[12px] font-semibold text-[#3F5B73]"
+          className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] font-semibold text-[var(--finance-text-secondary)]"
           aria-label="Chú thích biểu đồ dòng tiền"
         >
           <span className="inline-flex items-center gap-1.5">
@@ -284,29 +309,32 @@ export default function CashFlowChart({
         </div>
       </div>
 
-      <div className="min-h-56 flex-1 xl:min-h-[300px]">
+      <div data-dashboard-cash-flow-plot="true" className="h-[224px] min-w-0 shrink-0 sm:h-[280px] xl:h-[300px]">
         <ResponsiveContainer width="100%" height="100%" minWidth={0}>
           <ComposedChart
             data={chartData}
             barGap={3}
             barCategoryGap={compactAxis ? 8 : 12}
-            margin={{ top: 12, right: 4, bottom: 0, left: 0 }}
+            margin={{ top: 8, right: 6, bottom: 0, left: 0 }}
+            onClick={(state) => selectChartPoint(state?.activeLabel)}
+            onMouseMove={(state) => { if (!compactAxis) selectChartPoint(state?.activeLabel); }}
           >
             <CartesianGrid
-              strokeDasharray="3 7"
+              strokeDasharray="3 5"
               vertical={false}
-              stroke="#E0EAF3"
+              stroke="var(--finance-border, #E0EAF3)"
             />
             <ReferenceLine y={0} stroke="#A4B9CC" strokeWidth={1.1} />
+            {selectedPoint ? <ReferenceLine x={selectedPoint.label} stroke="var(--finance-border, #A4B9CC)" strokeDasharray="3 4" /> : null}
             <XAxis
               dataKey="label"
               axisLine={false}
               tickLine={false}
               interval={0}
-              fontSize={11}
+              fontSize={compactAxis ? 10 : 11}
               fontWeight={600}
-              tick={{ fill: "#3E5B74" }}
-              tickMargin={10}
+              tick={{ fill: "var(--finance-text-secondary, #3E5B74)" }}
+              tickMargin={7}
             />
             <YAxis
               axisLine={false}
@@ -319,39 +347,16 @@ export default function CashFlowChart({
               domain={cashFlowDomain}
               ticks={cashFlowTicks}
             />
-            <Tooltip
-              filterNull
-              cursor={{ fill: "#F7FAFD" }}
-              contentStyle={{
-                borderRadius: "0.9rem",
-                border: "1px solid #E3ECF5",
-                boxShadow: "0 14px 34px -18px rgb(47 128 237 / 0.22)",
-                color: "#35536F",
-                fontSize: "12px",
-                padding: "10px 12px",
-              }}
-              labelStyle={{
-                color: "#173B5E",
-                fontWeight: 700,
-                marginBottom: "4px",
-              }}
-              labelFormatter={(label) =>
-                String(label).replace(/^T(\d+)$/, "Tháng $1")
-              }
-              formatter={(value, name) => [
-                value === null || value === undefined
-                  ? "Chưa có dữ liệu"
-                  : formatVND(Number(value)),
-                String(name),
-              ]}
-            />
+            {/* Keep Recharts' cursor/active point, but never cover the plot
+                with a floating tooltip. Exact values live in the fixed readout. */}
+            <Tooltip filterNull cursor={{ fill: "#93B7DF", opacity: 0.10 }} content={() => null} />
             <Bar
               dataKey="cashIn"
               name="Thu vào"
               fill="#34D399"
               stroke="#10B981"
-              strokeWidth={0.9}
-              radius={[6, 6, 2, 2]}
+              strokeWidth={0.5}
+              radius={[4, 4, 1, 1]}
               maxBarSize={compactAxis ? 30 : 24}
               isAnimationActive={!prefersReducedMotion}
               animationBegin={0}
@@ -363,8 +368,8 @@ export default function CashFlowChart({
               name="Chi ra"
               fill="#FB7185"
               stroke="#F43F5E"
-              strokeWidth={0.9}
-              radius={[6, 6, 2, 2]}
+              strokeWidth={0.5}
+              radius={[4, 4, 1, 1]}
               maxBarSize={compactAxis ? 30 : 24}
               isAnimationActive={!prefersReducedMotion}
               animationBegin={70}
@@ -376,7 +381,7 @@ export default function CashFlowChart({
               dataKey="netCashMovement"
               name="Dòng tiền ròng"
               stroke="#3B82F6"
-              strokeWidth={3.75}
+              strokeWidth={2.75}
               strokeLinecap="round"
               strokeLinejoin="round"
               connectNulls={false}
@@ -385,21 +390,52 @@ export default function CashFlowChart({
               animationDuration={650}
               animationEasing="ease-out"
               dot={{
-                r: 4,
+                r: 3,
                 fill: "#FFFFFF",
                 stroke: "#3B82F6",
-                strokeWidth: 2.25,
+                strokeWidth: 1.75,
               }}
               activeDot={{
-                r: 5.5,
+                r: 4.5,
                 fill: "#3B82F6",
                 stroke: "#FFFFFF",
-                strokeWidth: 2.75,
+                strokeWidth: 2,
               }}
             />
           </ComposedChart>
         </ResponsiveContainer>
       </div>
+      {selectedPoint ? (
+        <div data-dashboard-cash-flow-readout="true" className="mt-1.5 min-w-0 rounded-xl border border-[var(--finance-border)] bg-[var(--finance-surface)] px-2.5 py-2">
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+            <label className="flex min-w-0 items-center gap-1.5 text-[11px] font-semibold text-[var(--finance-text-secondary)]">
+              Kỳ xem
+              <select
+                aria-label="Tháng xem chi tiết dòng tiền"
+                value={selectedPoint.label}
+                onChange={(event) => selectChartPoint(event.target.value)}
+                className="min-h-8 min-w-0 rounded-md border border-[var(--finance-border)] bg-[var(--finance-surface-muted)] px-1.5 text-[12px]! font-bold! text-[var(--finance-text)] focus-visible:outline-2 focus-visible:outline-[var(--finance-primary)]"
+              >
+                {activeMonths.map((month) => <option key={month.label} value={month.label}>{formatCashFlowMonth(month.label)}</option>)}
+              </select>
+            </label>
+            <div className="min-w-0 text-right">
+              <p className="text-[10px] font-semibold text-[var(--finance-text-secondary)]">Dòng tiền ròng</p>
+              <strong data-dashboard-cash-flow-readout-amount="net" className={"block break-words text-[13px] font-extrabold leading-5 tabular-nums " + (selectedPoint.netCashMovement !== null && selectedPoint.netCashMovement < 0 ? "text-[#C8536A] [html[data-theme=dark]_&]:text-[#FF93A3]" : "text-[#2874BF] [html[data-theme=dark]_&]:text-[#A5D7FF]")}>{formatCashFlowReadoutValue(selectedPoint.netCashMovement)}</strong>
+            </div>
+          </div>
+          <div className="mt-1.5 grid min-w-0 grid-cols-2 gap-2 border-t border-[var(--finance-border)] pt-1.5">
+            <div className="min-w-0">
+              <span className="text-[10px] font-semibold text-[var(--finance-text-secondary)]">Thu vào</span>
+              <strong data-dashboard-cash-flow-readout-amount="in" className="block break-words text-[12px] font-bold leading-4 tabular-nums text-[#158364] [html[data-theme=dark]_&]:text-[#77DCC0]">{formatCashFlowReadoutValue(selectedPoint.cashIn)}</strong>
+            </div>
+            <div className="min-w-0 text-right">
+              <span className="text-[10px] font-semibold text-[var(--finance-text-secondary)]">Chi ra</span>
+              <strong data-dashboard-cash-flow-readout-amount="out" className="block break-words text-[12px] font-bold leading-4 tabular-nums text-[#C8536A] [html[data-theme=dark]_&]:text-[#FF93A3]">{formatCashFlowReadoutValue(selectedPoint.cashOut)}</strong>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
