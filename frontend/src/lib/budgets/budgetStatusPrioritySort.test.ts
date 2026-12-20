@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { compareBudgetAllocationOveragePriority, sortBudgetCardsByStatusPriority } from "./budgetStatusPrioritySort";
+import { compareBudgetAllocationStatusPriority, sortBudgetCardsByStatusPriority } from "./budgetStatusPrioritySort";
+import { deriveBudgetSpendingStatus } from "@/src/services/finance/financeCalculations";
 
 type Case = { id: string; spent: number; limit: number };
 const sort = (items: Case[]) => sortBudgetCardsByStatusPriority(items, (x) => x);
@@ -30,15 +31,18 @@ describe("BUDGET-STATUS-PRIORITY-SORT-1", () => {
   });
 });
 
-describe("Budget allocation overage priority", () => {
+describe("Budget allocation status priority", () => {
   const sortAllocations = (items: Case[]) =>
     [...items].sort((a, b) =>
-      compareBudgetAllocationOveragePriority(a, b) ||
+      compareBudgetAllocationStatusPriority(
+        deriveBudgetSpendingStatus(a.spent, a.limit),
+        deriveBudgetSpendingStatus(b.spent, b.limit),
+      ) ||
       b.limit - a.limit ||
       a.id.localeCompare(b.id, "vi"),
     );
 
-  it("moves every overspent allocation ahead of larger non-overspent limits", () => {
+  it("prioritizes all over-budget rows, then near/at-limit rows, then safe rows", () => {
     const items = [
       { id: "safe", spent: 700, limit: 1000 },
       { id: "small-over", spent: 11, limit: 10 },
@@ -47,14 +51,27 @@ describe("Budget allocation overage priority", () => {
       { id: "near", spent: 99, limit: 100 },
     ];
     expect(sortAllocations(items).map((x) => x.id)).toEqual([
-      "large-over", "small-over", "safe", "at-limit", "near",
+      "large-over", "small-over", "at-limit", "near", "safe",
     ]);
     expect(items.map((x) => x.id)).toEqual([
       "safe", "small-over", "at-limit", "large-over", "near",
     ]);
   });
 
-  it("includes spending above a zero effective limit and excludes exact limits", () => {
+  it("respects canonical 85% and 100% boundaries without using rounded percentages", () => {
+    const status = (spent: number, limit: number) => deriveBudgetSpendingStatus(spent, limit);
+    expect(sortAllocations([
+      { id: "below-85", spent: 849, limit: 1000 },
+      { id: "at-85", spent: 850, limit: 1000 },
+      { id: "exact", spent: 1000, limit: 1000 },
+      { id: "over", spent: 1001, limit: 1000 },
+    ]).map((x) => x.id)).toEqual(["over", "at-85", "exact", "below-85"]);
+    expect(compareBudgetAllocationStatusPriority(status(1000, 1000), status(1001, 1000))).toBeGreaterThan(0);
+    expect(compareBudgetAllocationStatusPriority(status(850, 1000), status(849, 1000))).toBeLessThan(0);
+    expect(compareBudgetAllocationStatusPriority(status(1000, 1000), status(850, 1000))).toBe(0);
+  });
+
+  it("includes positive spending without a limit in the first group", () => {
     expect(sortAllocations([
       { id: "exact", spent: 1000, limit: 1000 },
       { id: "zero-spent", spent: 0, limit: 0 },
@@ -62,16 +79,13 @@ describe("Budget allocation overage priority", () => {
     ]).map((x) => x.id)).toEqual(["zero-over", "exact", "zero-spent"]);
   });
 
-  it("keeps the existing descending limit and Vietnamese name ordering within each group", () => {
+  it("keeps descending limit and Vietnamese name ordering within each status group", () => {
     expect(sortAllocations([
       { id: "Ỷ", spent: 101, limit: 100 },
       { id: "Ă", spent: 102, limit: 100 },
       { id: "A", spent: 20, limit: 100 },
       { id: "big", spent: 0, limit: 1000 },
     ]).map((x) => x.id)).toEqual(["Ă", "Ỷ", "big", "A"]);
-    expect(compareBudgetAllocationOveragePriority(
-      { spent: 100, limit: 100 },
-      { spent: 0, limit: 1000 },
-    )).toBe(0);
+    expect(compareBudgetAllocationStatusPriority("on-track", "no-spend")).toBe(0);
   });
 });

@@ -1,13 +1,22 @@
+import type { BudgetSpendingStatus } from "@/src/services/finance/financeCalculations";
+
 type BudgetUsage = { spent: number; limit: number };
 
-/** Allocation rows with actual spending above the effective limit come first.
- * Return zero within each group so allocation can retain its own limit order.
- */
-export function compareBudgetAllocationOveragePriority(
-  a: BudgetUsage,
-  b: BudgetUsage,
+const ALLOCATION_STATUS_PRIORITY: Record<BudgetSpendingStatus, number> = {
+  over: 0,
+  "no-budget": 0,
+  "at-limit": 1,
+  near: 1,
+  "on-track": 2,
+  "no-spend": 2,
+};
+
+/** Over budget, near/at limit, then safe. Keep the existing limit order inside each group. */
+export function compareBudgetAllocationStatusPriority(
+  a: BudgetSpendingStatus,
+  b: BudgetSpendingStatus,
 ): number {
-  return Number(b.spent > b.limit) - Number(a.spent > a.limit);
+  return ALLOCATION_STATUS_PRIORITY[a] - ALLOCATION_STATUS_PRIORITY[b];
 }
 
 /** Highest attention first: over limit, exactly at limit, under limit. */
