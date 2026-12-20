@@ -47,6 +47,6 @@ describe("InvestmentsPage unified Portfolio + Forex ownership", () => {
     expect(source).toContain("calculateForexPerformanceSnapshot(accounts, transactions)");
     expect(source).toContain('label="Tổng giá trị hiện tại"');
     expect(source).toContain("portfolioSummary.currentValue + summary.currentExposure");
-    expect(source).toContain('note="Danh mục đầu tư + Ngoại hối hiện tại · không theo bộ lọc kỳ"');
+    expect(source).toContain('sub="Danh mục đầu tư + Ngoại hối hiện tại · không theo bộ lọc kỳ"');
   });
 });

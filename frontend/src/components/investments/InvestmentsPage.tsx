@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useDateFilter } from "@/src/components/layout/DateFilterProvider";
+import FinanceOverviewKpiCard from "@/src/components/ui/FinanceOverviewKpiCard";
 import ConfirmDialog, {
   type PendingConfirm,
 } from "@/src/components/ui/ConfirmDialog";
@@ -1193,153 +1194,153 @@ export default function InvestmentsPage() {
   }
 
   return (
-    <section className="space-y-4 sm:space-y-5">
-      <div className="rounded-3xl border border-[#D7E3EE] bg-white p-4 shadow-[0_8px_24px_rgba(54,83,107,0.08)] sm:rounded-4xl sm:p-5">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex min-w-0 items-center gap-3">
-            <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#EAF3FC] text-[#2F80ED] sm:size-11 sm:rounded-2xl">
-              <BriefcaseBusiness size={20} />
-            </div>
+    <section className="space-y-3.5 overflow-x-hidden sm:space-y-6">
+      <section data-investments-overview="true" className="overflow-hidden rounded-2xl border border-[#DCE6EF] bg-white shadow-[0_6px_18px_rgba(54,83,107,0.07)] sm:rounded-4xl">
+        <div className="bg-linear-to-br from-white via-[#F9FCFF] to-[#F1F6FB] px-3.5 py-3.5 sm:px-7 sm:py-7">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
             <div className="min-w-0">
-              <h1 className="text-[22px] font-bold tracking-tight text-[#36536B] sm:text-[26px]">
-                Đầu tư
-              </h1>
-              <p className="mt-0.5 text-[13px] font-medium leading-5 text-[#687E93] sm:text-sm">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-[11px] font-black uppercase tracking-widest text-blue-500">
+                    Quản lý đầu tư
+                  </p>
+                  <h1 className="mt-1 text-[22px] font-black tracking-tight text-[#36536B] sm:text-4xl">
+                    Đầu tư
+                  </h1>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void reload()}
+                  aria-label="Làm mới dữ liệu đầu tư"
+                  title="Làm mới"
+                  className="inline-flex size-11 shrink-0 items-center justify-center rounded-xl border border-[#DCE6EF] bg-white text-[#2F80ED] transition hover:bg-[#F3F8FF]"
+                >
+                  <RefreshCw size={16} aria-hidden="true" />
+                </button>
+              </div>
+              <p className="mt-1 hidden text-sm text-[#61788F] sm:block">
                 Quản lý danh mục đầu tư và ngoại hối trong cùng một không gian đầu tư.
               </p>
             </div>
+
+            <div data-investments-overview-actions="true" className="grid min-w-0 grid-cols-2 gap-2 sm:flex sm:items-center">
+              <button
+                type="button"
+                onClick={openCreatePortfolioInvestment}
+                className="inline-flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-xl border border-[#CFE1F2] bg-white px-2.5 py-2 text-[#2F80ED] transition hover:bg-[#EAF3FC] sm:min-h-12 sm:rounded-2xl sm:px-4"
+              >
+                <BriefcaseBusiness size={15} aria-hidden="true" className="shrink-0" />
+                <span className="min-w-0 text-[12px] font-bold leading-4 sm:text-sm">Thêm tài sản</span>
+              </button>
+              <button
+                type="button"
+                onClick={openCreateAccount}
+                className="inline-flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-xl bg-[#2F80ED] px-2.5 py-2 text-white shadow-[0_5px_14px_rgba(47,128,237,0.20)] transition hover:bg-[#2676DE] active:scale-[.98] sm:min-h-12 sm:rounded-2xl sm:px-4"
+              >
+                <Plus size={16} aria-hidden="true" className="shrink-0" />
+                <span className="min-w-0 text-[12px] font-bold leading-4 sm:text-sm">Thêm ngoại hối</span>
+              </button>
+            </div>
           </div>
 
-          <div className="grid grid-cols-[44px_1fr_1fr] gap-2 sm:flex sm:flex-row">
-            <button
-              type="button"
-              onClick={() => void reload()}
-              aria-label="Làm mới dữ liệu đầu tư"
-              title="Làm mới"
-              className="inline-flex size-11 items-center justify-center rounded-xl border border-[#D9E7F4] bg-white text-[#2F80ED] transition hover:bg-[#F3F8FF] sm:w-auto sm:px-4"
-            >
-              <RefreshCw size={16} />
-              <span className="sr-only sm:not-sr-only sm:ml-2 sm:text-sm sm:font-bold">Làm mới</span>
-            </button>
-            <button
-              type="button"
-              onClick={openCreatePortfolioInvestment}
-              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[#CFE1F2] bg-[#F3F8FF] px-3 text-[13px] font-bold text-[#2F80ED] transition hover:bg-[#EAF3FC] sm:rounded-2xl sm:px-4 sm:text-sm"
-            >
-              <BriefcaseBusiness size={16} />
-              Thêm tài sản
-            </button>
-            <button
-              type="button"
-              onClick={openCreateAccount}
-              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#2F80ED] px-3 text-[13px] font-bold text-white shadow-[0_4px_12px_rgba(47,128,237,0.18)] transition hover:bg-blue-600 sm:rounded-2xl sm:px-4 sm:text-sm"
-            >
-              <Plus size={16} />
-              Thêm ngoại hối
-            </button>
+          {loadError ? (
+            <div className="mt-4 flex flex-col gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700 sm:flex-row sm:items-center sm:justify-between">
+              <span>{loadError}</span>
+              <button
+                type="button"
+                onClick={() => void reload(1)}
+                disabled={isLoading}
+                className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-rose-200 bg-white px-3 text-sm font-black text-rose-700 transition hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <RefreshCw size={15} className={isLoading ? "animate-spin" : ""} />
+                Thử lại
+              </button>
+            </div>
+          ) : null}
+
+          <div data-investments-overview-grid="true" className="mt-3.5 grid grid-cols-2 gap-2.5 sm:mt-6 sm:gap-3 xl:grid-cols-4">
+            <FinanceOverviewKpiCard
+              label="Tổng giá trị hiện tại"
+              value={formatMoney(
+                portfolioSummary.currentValue + summary.currentExposure,
+              )}
+              sub="Danh mục đầu tư + Ngoại hối hiện tại · không theo bộ lọc kỳ"
+              tone="blue"
+              icon={<WalletCards size={16} />}
+            />
+            <FinanceOverviewKpiCard
+              label="Danh mục đầu tư"
+              value={formatMoney(portfolioSummary.currentValue)}
+              sub={`${portfolioSummary.count} tài sản`}
+              tone="violet"
+              icon={<BriefcaseBusiness size={16} />}
+            />
+            <FinanceOverviewKpiCard
+              label="Số dư ngoại hối"
+              value={
+                !summary.periodDataReady
+                  ? "Đang tải..."
+                  : summary.accountCount === 0
+                    ? "Chưa có dữ liệu"
+                    : summary.hasCompleteBalance && summary.totalBalance !== null
+                      ? formatMoney(summary.totalBalance)
+                      : "Chưa đủ dữ liệu"
+              }
+              sub={
+                !summary.periodDataReady
+                  ? `Đang tải ${filterLabel}`
+                  : summary.accountsMissingBalance > 0
+                    ? `${summary.accountsMissingBalance} tài khoản thiếu lịch sử số dư`
+                    : `Số dư tại cuối ${filterLabel}`
+              }
+              tone="blue"
+              icon={<Landmark size={16} />}
+            />
+            <FinanceOverviewKpiCard
+              label="Lợi nhuận ngoại hối"
+              value={
+                !summary.periodDataReady
+                  ? "Đang tải..."
+                  : summary.accountCount === 0
+                    ? "Chưa có dữ liệu"
+                    : summary.hasCompleteBalance &&
+                        summary.totalProfitLoss !== null
+                      ? formatMoney(summary.totalProfitLoss)
+                      : "Chưa đủ dữ liệu"
+              }
+              sub={
+                !summary.periodDataReady
+                  ? `Đang tải ${filterLabel}`
+                  : summary.hasCompleteBalance
+                    ? `Lợi nhuận tại cuối ${filterLabel} · không gồm phí nạp/rút`
+                    : "Không suy đoán lợi nhuận khi thiếu lịch sử số dư"
+              }
+              tone={
+                !summary.periodDataReady ||
+                !summary.hasCompleteBalance ||
+                summary.totalProfitLoss === null
+                  ? "amber"
+                  : summary.totalProfitLoss >= 0
+                    ? "emerald"
+                    : "rose"
+              }
+              icon={<Activity size={16} />}
+            />
           </div>
         </div>
+      </section>
 
-        {loadError ? (
-          <div className="mt-4 flex flex-col gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700 sm:flex-row sm:items-center sm:justify-between">
-            <span>{loadError}</span>
-            <button
-              type="button"
-              onClick={() => void reload(1)}
-              disabled={isLoading}
-              className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-rose-200 bg-white px-3 text-sm font-black text-rose-700 transition hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <RefreshCw size={15} className={isLoading ? "animate-spin" : ""} />
-              Thử lại
-            </button>
-          </div>
-        ) : null}
-
-        <div className="-mx-4 mt-4 flex snap-x snap-proximity gap-2.5 overflow-x-auto overscroll-x-contain scroll-px-4 px-4 pb-1 scrollbar-none sm:mx-0 sm:grid sm:grid-cols-2 sm:gap-3 sm:px-0 xl:grid-cols-4">
-          <SummaryCard
-            label="Tổng giá trị hiện tại"
-            value={formatMoney(
-              portfolioSummary.currentValue + summary.currentExposure,
-            )}
-            note="Danh mục đầu tư + Ngoại hối hiện tại · không theo bộ lọc kỳ"
-            tone="blue"
-            icon={<WalletCards size={17} />}
-          />
-          <SummaryCard
-            label="Danh mục đầu tư"
-            value={formatMoney(portfolioSummary.currentValue)}
-            note={`${portfolioSummary.count} tài sản`}
-            tone="sky"
-            icon={<BriefcaseBusiness size={17} />}
-          />
-          <SummaryCard
-            label="Số dư ngoại hối"
-            value={
-              !summary.periodDataReady
-                ? "Đang tải..."
-                : summary.accountCount === 0
-                  ? "Chưa có dữ liệu"
-                  : summary.hasCompleteBalance && summary.totalBalance !== null
-                    ? formatMoney(summary.totalBalance)
-                    : "Chưa đủ dữ liệu"
-            }
-            note={
-              !summary.periodDataReady
-                ? `Đang tải ${filterLabel}`
-                : summary.accountsMissingBalance > 0
-                  ? `${summary.accountsMissingBalance} tài khoản thiếu lịch sử số dư`
-                  : `Số dư tại cuối ${filterLabel}`
-            }
-            tone="blue"
-            icon={<Landmark size={17} />}
-          />
-          <SummaryCard
-            label="Lợi nhuận ngoại hối"
-            value={
-              !summary.periodDataReady
-                ? "Đang tải..."
-                : summary.accountCount === 0
-                  ? "Chưa có dữ liệu"
-                  : summary.hasCompleteBalance &&
-                      summary.totalProfitLoss !== null
-                    ? formatMoney(summary.totalProfitLoss)
-                    : "Chưa đủ dữ liệu"
-            }
-            note={
-              !summary.periodDataReady
-                ? `Đang tải ${filterLabel}`
-                : summary.hasCompleteBalance
-                  ? `Lợi nhuận tại cuối ${filterLabel} · không gồm phí nạp/rút`
-                  : "Không suy đoán lợi nhuận khi thiếu lịch sử số dư"
-            }
-            tone={
-              !summary.periodDataReady ||
-              !summary.hasCompleteBalance ||
-              summary.totalProfitLoss === null
-                ? "amber"
-                : summary.totalProfitLoss >= 0
-                  ? "emerald"
-                  : "rose"
-            }
-            icon={<Activity size={17} />}
-          />
-        </div>
-      </div>
-
-      <div className="rounded-3xl border border-[#DCE6EF] bg-white p-4 shadow-[0_6px_18px_rgba(54,83,107,0.06)] sm:rounded-4xl sm:p-5">
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <p className="text-[11px] font-black uppercase tracking-[0.16em] text-slate-400">
-              Danh mục đầu tư
-            </p>
-            <h2 className="mt-1 text-lg font-bold text-[#36536B] sm:text-xl">
+      <div className="min-w-0 rounded-2xl border border-[#DCE6EF] bg-white p-3.5 shadow-sm sm:rounded-4xl sm:p-5">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <h2 className="text-base font-black text-[#36536B] sm:text-lg">
               Danh mục đầu tư
             </h2>
-            <p className="mt-1 text-xs font-semibold text-[#7C91A6] sm:text-sm">
+            <p className="mt-1 hidden text-xs font-medium text-[#61788F] sm:block">
               Cổ phiếu, quỹ/ETF, tài sản mã hóa, vàng và các tài sản đầu tư khác.
             </p>
           </div>
-          <span className="rounded-full bg-sky-50 px-3 py-1 text-xs font-black text-sky-700">
+          <span className="inline-flex shrink-0 items-center whitespace-nowrap rounded-full bg-[#EAF3FC] px-2 py-1 text-[11px] font-black text-[#2F80ED]">
             {investments.length} tài sản
           </span>
         </div>
@@ -1365,22 +1366,22 @@ export default function InvestmentsPage() {
             type="button"
             onClick={openCreatePortfolioInvestment}
             data-ui="portfolio-empty-compact"
-            className="mt-4 flex w-full flex-col gap-4 rounded-2xl border border-dashed border-sky-200 bg-sky-50/35 p-5 text-center transition hover:border-sky-300 hover:bg-sky-50/70 sm:flex-row sm:items-center sm:justify-between sm:text-left"
+            className="mt-3 flex w-full min-w-0 flex-wrap items-center justify-between gap-3 rounded-2xl border border-dashed border-sky-200 bg-sky-50/35 p-3 text-left transition hover:border-sky-300 hover:bg-sky-50/70 sm:p-4"
           >
-            <span className="flex min-w-0 flex-col items-center gap-3 sm:flex-row">
+            <span className="flex min-w-0 flex-1 items-center gap-2.5">
               <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-white text-sky-600 shadow-sm ring-1 ring-sky-100">
                 <BriefcaseBusiness size={19} />
               </span>
               <span className="min-w-0">
-                <span className="block text-[15px] font-black text-sky-900">
+                <span className="block text-sm font-black leading-5 text-sky-900">
                   Chưa có tài sản đầu tư
                 </span>
-                <span className="mt-0.5 block text-xs font-medium text-slate-500 sm:text-sm">
+                <span className="mt-0.5 block text-[11px] font-medium leading-4 text-slate-500 sm:text-sm">
                   Thêm cổ phiếu, quỹ/ETF, tài sản mã hóa hoặc vàng để bắt đầu theo dõi.
                 </span>
               </span>
             </span>
-            <span className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-xl bg-white px-4 text-sm font-black text-sky-700 shadow-sm ring-1 ring-sky-100">
+            <span className="inline-flex min-h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-white px-3 text-xs font-black text-sky-700 shadow-sm ring-1 ring-sky-100">
               <Plus size={15} />
               Thêm tài sản
             </span>
@@ -1410,7 +1411,7 @@ export default function InvestmentsPage() {
                   id={`investment-${investment.id}`}
                   key={investment.id}
                   data-finance-depth-card="asset"
-                  className={`rounded-2xl border bg-white p-4 transition sm:rounded-3xl sm:p-5 ${
+                  className={`min-w-0 rounded-2xl border bg-white p-3 transition sm:rounded-3xl sm:p-5 ${
                     focusedInvestmentId === investment.id
                       ? "border-sky-400 ring-4 ring-sky-100 shadow-md"
                       : "border-[#DCE6EF] hover:border-sky-200 hover:shadow-md"
@@ -1458,7 +1459,7 @@ export default function InvestmentsPage() {
                     </div>
                   </div>
 
-                  <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  <div className="mt-3 grid grid-cols-2 gap-2 xl:grid-cols-4">
                     <Metric
                       label="Vốn đầu tư"
                       value={formatMoney(investment.investedAmount)}
@@ -1582,21 +1583,18 @@ export default function InvestmentsPage() {
 
       <div
         data-ui="forex-workstation"
-        className="rounded-3xl border border-[#DCE6EF] bg-white p-4 shadow-[0_6px_18px_rgba(54,83,107,0.06)] sm:rounded-4xl sm:p-5"
+        className="min-w-0 rounded-2xl border border-[#DCE6EF] bg-white p-3.5 shadow-sm sm:rounded-4xl sm:p-5"
       >
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <p className="text-[11px] font-black uppercase tracking-[0.16em] text-slate-400">
-              Ngoại hối
-            </p>
-            <h2 className="mt-1 text-lg font-bold text-[#36536B] sm:text-xl">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="min-w-0">
+            <h2 className="text-base font-black text-[#36536B] sm:text-lg">
               Tài khoản ngoại hối
             </h2>
-            <p className="mt-1 text-xs font-medium text-[#7C91A6] sm:text-sm">
+            <p className="mt-1 text-[11px] font-medium leading-4 text-[#61788F] sm:text-sm">
               Nạp/rút theo kỳ · Số dư và lợi nhuận tại cuối kỳ.
             </p>
           </div>
-          <span className="rounded-full bg-sky-50 px-3 py-1 text-xs font-black text-sky-700">
+          <span className="max-w-full rounded-full bg-[#EAF3FC] px-2 py-1 text-[11px] font-black text-[#2F80ED]">
             {filterLabel}
           </span>
         </div>
@@ -1624,7 +1622,7 @@ export default function InvestmentsPage() {
               account" empty state below — that's a legitimate-zero claim,
               not what "we couldn't load your data" means. */}
           {!isLoading && loadError && accounts.length === 0 ? (
-            <div className="col-span-full flex min-h-64 flex-col items-center justify-center rounded-3xl border border-dashed border-rose-200 bg-rose-50/40 p-8 text-center">
+            <div className="col-span-full flex flex-col items-center justify-center rounded-2xl border border-dashed border-rose-200 bg-rose-50/40 p-4 text-center sm:p-6">
               <Landmark size={24} className="text-rose-500" />
               <p className="mt-4 text-lg font-black text-rose-700">
                 Không thể tải dữ liệu ngoại hối
@@ -1637,15 +1635,19 @@ export default function InvestmentsPage() {
             <button
               type="button"
               onClick={openCreateAccount}
-              className="col-span-full flex min-h-64 flex-col items-center justify-center rounded-3xl border border-dashed border-sky-200 bg-sky-50/40 p-8 text-center"
+              data-ui="forex-empty-compact"
+              className="col-span-full flex min-w-0 items-center gap-3 rounded-2xl border border-dashed border-sky-200 bg-sky-50/35 p-3 text-left transition hover:border-sky-300 hover:bg-sky-50/70 sm:p-4"
             >
-              <Landmark size={24} className="text-sky-600" />
-              <p className="mt-4 text-lg font-black text-sky-800">
-                Chưa có tài khoản ngoại hối
-              </p>
-              <p className="mt-1 text-sm text-slate-500">
-                Tạo tài khoản đầu tiên để bắt đầu quản lý vốn và lời/lỗ.
-              </p>
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-white text-sky-600 shadow-sm ring-1 ring-sky-100">
+                <Landmark size={19} aria-hidden="true" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-black leading-5 text-sky-900">Chưa có tài khoản ngoại hối</span>
+                <span className="mt-0.5 block text-[11px] font-medium leading-4 text-slate-500 sm:text-sm">
+                  Tạo tài khoản đầu tiên để bắt đầu quản lý vốn và lời/lỗ.
+                </span>
+              </span>
+              <Plus size={18} aria-hidden="true" className="shrink-0 text-sky-600" />
             </button>
           ) : null}
 
@@ -1655,7 +1657,7 @@ export default function InvestmentsPage() {
               key={account.id}
               data-ui="forex-account-workstation"
               data-finance-depth-card="forex"
-              className={`rounded-2xl border bg-white p-4 transition sm:rounded-3xl sm:p-5 ${
+              className={`min-w-0 rounded-2xl border bg-white p-3 transition sm:rounded-3xl sm:p-5 ${
                 focusedForexAccountId === account.id
                   ? "border-sky-400 ring-4 ring-sky-100 shadow-md"
                   : "border-[#DCE6EF] hover:border-sky-200 hover:shadow-md"
@@ -1707,12 +1709,12 @@ export default function InvestmentsPage() {
                 data-dark-surface="investment-capital-summary"
                 className="mt-4 grid grid-cols-2 gap-2 sm:mt-5 sm:grid-cols-[minmax(0,1.35fr)_repeat(3,minmax(0,1fr))] sm:gap-3"
               >
-                <div data-finance-depth-value="forex" className="rounded-2xl border border-blue-100 bg-blue-50/65 p-3.5 sm:p-4">
+                <div data-finance-depth-value="forex" className="min-w-0 rounded-xl border border-blue-100 bg-blue-50/65 p-2.5 sm:rounded-2xl sm:p-4">
                   <p className="text-[9px] font-black uppercase tracking-[0.12em] text-blue-600/75">
                     Số dư
                   </p>
                   <p
-                    className="mt-1.5 whitespace-nowrap text-[17px] font-black tabular-nums text-blue-700 sm:text-xl"
+                    className="mt-1.5 min-w-0 wrap-anywhere text-[14px] font-black leading-tight tabular-nums text-blue-700 sm:text-xl"
                     title={
                       !summary.periodDataReady
                         ? "Đang tải dữ liệu kỳ"
@@ -1806,24 +1808,21 @@ export default function InvestmentsPage() {
 
       <div
         data-ui="forex-history-workstation"
-        className="rounded-3xl border border-[#DCE6EF] bg-white p-4 shadow-[0_6px_18px_rgba(54,83,107,0.06)] sm:rounded-4xl sm:p-5"
+        className="min-w-0 rounded-2xl border border-[#DCE6EF] bg-white p-3.5 shadow-sm sm:rounded-4xl sm:p-5"
       >
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <p className="text-[11px] font-black uppercase tracking-[0.16em] text-slate-400">
-              Dòng tiền
-            </p>
-            <h2 className="mt-1 text-lg font-bold text-[#36536B] sm:text-xl">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0">
+            <h2 className="text-base font-black text-[#36536B] sm:text-lg">
               Lịch sử nạp/rút
             </h2>
           </div>
-          <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-black text-slate-600">
+          <span className="max-w-full rounded-full bg-slate-100 px-2 py-1 text-[11px] font-black text-slate-600">
             {periodTransactions.length} giao dịch · {filterLabel}
           </span>
         </div>
 
         {periodTransactions.length === 0 ? (
-          <div className="mt-4 rounded-3xl border border-dashed border-slate-200 bg-slate-50/50 p-8 text-center text-sm font-semibold text-slate-500">
+          <div className="mt-3 rounded-2xl border border-dashed border-slate-200 bg-slate-50/50 p-4 text-center text-xs font-semibold text-slate-500 sm:p-6 sm:text-sm">
             Không có giao dịch nạp/rút trong {filterLabel}.
           </div>
         ) : (
@@ -1875,10 +1874,10 @@ export default function InvestmentsPage() {
                       </p>
                     </div>
 
-                    <div className="flex items-center justify-end gap-2 md:contents">
+                    <div className="flex min-w-0 flex-col items-end justify-end gap-1.5 md:contents">
                       <div className="text-right">
                         <p
-                          className={`whitespace-nowrap text-sm font-black tabular-nums ${
+                          className={`max-w-full wrap-anywhere text-xs font-black tabular-nums sm:text-sm ${
                             isDeposit ? "text-emerald-600" : "text-blue-700"
                           }`}
                         >
@@ -2506,42 +2505,6 @@ function Modal({
   );
 }
 
-function SummaryCard({
-  label,
-  value,
-  note,
-  tone,
-  icon,
-}: {
-  label: string;
-  value: string;
-  note: string;
-  tone: "sky" | "emerald" | "blue" | "amber" | "violet" | "rose";
-  icon: ReactNode;
-}) {
-  const tones = {
-    sky: "border-slate-200 bg-slate-50/70 text-slate-700",
-    emerald: "border-emerald-100 bg-emerald-50/70 text-emerald-700",
-    blue: "border-blue-100 bg-blue-50/70 text-blue-700",
-    amber: "border-amber-100 bg-amber-50/70 text-amber-700",
-    violet: "border-violet-100 bg-violet-50/70 text-violet-700",
-    rose: "border-rose-100 bg-rose-50/70 text-rose-700",
-  };
-
-  return (
-    <div className={`w-[168px] shrink-0 snap-start rounded-2xl border p-3.5 sm:w-auto sm:p-4 ${tones[tone]}`}>
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-[10px] font-black uppercase tracking-[0.15em] opacity-70">
-          {label}
-        </p>
-        {icon}
-      </div>
-      <p className="mt-2 whitespace-nowrap text-[15px] font-black tabular-nums sm:mt-3 sm:text-lg" title={value}>{value}</p>
-      <p className="mt-1 min-h-8 text-[10px] font-semibold leading-4 opacity-70 sm:min-h-0 sm:text-xs">{note}</p>
-    </div>
-  );
-}
-
 function Metric({
   label,
   value,
@@ -2562,9 +2525,9 @@ function Metric({
   };
 
   return (
-    <div data-finance-depth-value={depth ? "asset" : undefined} className={`rounded-2xl p-3 ${tones[tone]}`}>
+    <div data-finance-depth-value={depth ? "asset" : undefined} className={`min-w-0 rounded-xl p-2.5 sm:rounded-2xl sm:p-3 ${tones[tone]}`}>
       <p className="text-[9px] font-black uppercase opacity-65">{label}</p>
-      <p className="mt-1 whitespace-nowrap text-[12px] font-black tabular-nums sm:text-sm" title={value}>{value}</p>
+      <p className="mt-1 min-w-0 wrap-anywhere text-[12px] font-black leading-tight tabular-nums sm:text-sm" title={value}>{value}</p>
     </div>
   );
 }

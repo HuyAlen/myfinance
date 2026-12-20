@@ -5,10 +5,13 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import FinanceOverviewKpiCard from "./FinanceOverviewKpiCard";
 
-describe("Shared budget and savings overview KPI", () => {
+describe("Shared budget, savings and investments overview KPI", () => {
   it("uses one shared visual component on both pages and keeps the four savings KPIs", () => {
     const budgets = readFileSync(path.resolve(__dirname, "../budgets/BudgetsPage.tsx"), "utf8");
     const savings = readFileSync(path.resolve(__dirname, "../savings/SavingsPage.tsx"), "utf8");
+    const investments = readFileSync(path.resolve(__dirname, "../investments/InvestmentsPage.tsx"), "utf8");
+    expect(investments).toContain('import FinanceOverviewKpiCard from "@/src/components/ui/FinanceOverviewKpiCard"');
+    expect((investments.match(/<FinanceOverviewKpiCard\s/g) ?? [])).toHaveLength(4);
     expect(budgets).toContain('import KpiCard from "@/src/components/ui/FinanceOverviewKpiCard"');
     expect(savings).toContain('import FinanceOverviewKpiCard from "@/src/components/ui/FinanceOverviewKpiCard"');
     expect((savings.match(/<FinanceOverviewKpiCard\s/g) ?? [])).toHaveLength(4);
@@ -36,5 +39,19 @@ describe("Shared budget and savings overview KPI", () => {
     expect(html).toContain("text-[10px] tracking-[-0.055em]");
     expect(html).not.toContain("truncate");
     expect(html).not.toContain("whitespace-nowrap");
+  });
+  it("keeps negative forex profit and missing history statuses intact", () => {
+    for (const [value, tone] of [
+      ["-13.756.446 đ", "rose"],
+      ["Chưa đủ dữ liệu", "amber"],
+    ] as const) {
+      const html = renderToStaticMarkup(React.createElement(FinanceOverviewKpiCard, {
+        label: "Lợi nhuận ngoại hối", value, sub: "Tại cuối kỳ", tone, icon: null,
+      }));
+      expect(html).toContain(`data-finance-overview-kpi="${tone}"`);
+      expect(html).toContain(value);
+      expect(html).toContain("wrap-anywhere");
+      expect(html).not.toContain("truncate");
+    }
   });
 });
