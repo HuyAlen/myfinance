@@ -214,33 +214,46 @@ function ReconciliationCenter({ controller }: { controller: ReturnType<typeof us
     ?? rows.find((row) => getSavingReconciliationStatus(row) === "needs_review")
     ?? rows[0];
   return (
-    <section data-saving-reconciliation-center className="rounded-3xl border border-[#DCE6EF] bg-white p-3.5 sm:p-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <ShieldCheck size={20} className="text-[#2F80ED]" />
-          <div>
-            <h2 className="text-lg font-black text-[#36536B]">Đối soát tiết kiệm</h2>
-            <p className="text-xs font-semibold text-[#61788F]">{loading ? "Đang tải..." : error ? "Chưa xác định được trạng thái" : count + "/" + rows.length + " khoản đã đối soát"}</p>
+    <section data-saving-reconciliation-center className="rounded-2xl border border-[#DCE6EF] bg-white p-3.5 shadow-sm sm:rounded-4xl sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#EAF3FC] text-[#2F80ED] sm:size-10 sm:rounded-2xl">
+            <ShieldCheck size={17} aria-hidden="true" />
+          </span>
+          <div className="min-w-0">
+            <h2 className="text-base font-black leading-5 text-[#36536B]">Đối soát tiết kiệm</h2>
+            <p className="mt-0.5 text-xs font-semibold leading-4 text-[#61788F]">{loading ? "Đang tải..." : error ? "Chưa xác định được trạng thái" : count + "/" + rows.length + " khoản đã đối soát"}</p>
           </div>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex w-full flex-wrap gap-2 sm:w-auto">
           {canWrite && !loading && !error && next && (
             <button type="button" disabled={saving || !!draft} onClick={() => start(next)}
-              className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl bg-[#2F80ED] px-3 text-sm font-black text-white disabled:opacity-50">
-              <ShieldCheck size={15} aria-hidden="true" /> {never || needsReview ? "Đối soát ngay" : "Kiểm tra lại"}
+              className="inline-flex min-h-10 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#2F80ED] px-3 py-2 text-xs font-bold text-white disabled:opacity-50 sm:flex-none">
+              <ShieldCheck size={15} aria-hidden="true" className="shrink-0" />
+              <span className="text-xs font-bold leading-4 sm:text-sm">{never || needsReview ? "Đối soát ngay" : "Kiểm tra lại"}</span>
             </button>
           )}
-          <button type="button" disabled={loading || saving} onClick={() => void refresh()} className={control}>
-            <RefreshCcw size={14} className="mr-1 inline" /> Làm mới
+          <button type="button" disabled={loading || saving} onClick={() => void refresh()} className={control + " inline-flex min-w-0 flex-1 items-center justify-center gap-1.5 sm:flex-none"}>
+            <RefreshCcw size={14} aria-hidden="true" className="shrink-0" />
+            <span className="text-xs font-bold leading-4 sm:text-sm">Làm mới</span>
           </button>
         </div>
       </div>
       {error && <p role="alert" className="mt-3 text-sm text-rose-700">{error}</p>}
       {message && <p role="status" className="mt-3 text-sm text-emerald-700">{message}</p>}
-      {!loading && !error && <div className="mt-3 grid grid-cols-3 gap-2 text-xs font-bold">
-        <div className="rounded-xl bg-emerald-50 p-2 text-emerald-800"><span className="block text-lg tabular-nums">{count}</span>Đã đối soát</div>
-        <div className="rounded-xl bg-amber-50 p-2 text-amber-800"><span className="block text-lg tabular-nums">{never}</span>Chưa đối soát</div>
-        <div className="rounded-xl bg-orange-50 p-2 text-orange-800"><span className="block text-lg tabular-nums">{needsReview}</span>Cần kiểm tra lại</div>
+      {!loading && !error && <div data-saving-reconciliation-summary="true" className="mt-3 grid grid-cols-3 gap-1.5 rounded-xl border border-slate-100 bg-slate-50/60 p-2 sm:gap-3 sm:p-3">
+        <div className="min-w-0">
+          <p className="min-h-7 text-[10px] font-semibold leading-3.5 text-slate-500 sm:text-xs">Đã đối soát</p>
+          <p className="mt-1 text-base font-black tabular-nums leading-5 text-emerald-700 sm:text-lg">{count}</p>
+        </div>
+        <div className="min-w-0 border-l border-slate-200 pl-2 sm:pl-3">
+          <p className="min-h-7 text-[10px] font-semibold leading-3.5 text-slate-500 sm:text-xs">Chưa đối soát</p>
+          <p className="mt-1 text-base font-black tabular-nums leading-5 text-amber-700 sm:text-lg">{never}</p>
+        </div>
+        <div className="min-w-0 border-l border-slate-200 pl-2 sm:pl-3">
+          <p className="min-h-7 text-[10px] font-semibold leading-3.5 text-slate-500 sm:text-xs">Cần kiểm tra lại</p>
+          <p className="mt-1 text-base font-black tabular-nums leading-5 text-orange-700 sm:text-lg">{needsReview}</p>
+        </div>
       </div>}
       <details className="mt-3">
         <summary className="cursor-pointer text-sm font-bold text-[#2F80ED]">Trạng thái từng khoản và lịch sử</summary>

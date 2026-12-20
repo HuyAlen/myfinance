@@ -60,4 +60,17 @@ describe("Savings reconciliation discoverability", () => {
     expect(center).toContain("p_expected_revision: draft.row.balance_revision");
     expect(modal).toContain("không thay đổi ví và không tạo Thu/Chi");
   });
+
+  it("matches budget panel density and keeps the three status totals in one aligned strip", () => {
+    expect(center).toContain("rounded-2xl border border-[#DCE6EF] bg-white p-3.5 shadow-sm sm:rounded-4xl sm:p-5");
+    expect(center).toContain('data-saving-reconciliation-summary="true"');
+    expect(center).toContain("grid grid-cols-3 gap-1.5 rounded-xl");
+    expect(center).toContain("min-h-7 text-[10px]");
+    expect(center).toContain("text-xs font-bold leading-4 sm:text-sm");
+    expect(center).toContain("{count}");
+    expect(center).toContain("{never}");
+    expect(center).toContain("{needsReview}");
+    expect(center).toContain("onClick={() => start(next)}");
+    expect(center).toContain("onClick={() => void refresh()}");
+  });
 });

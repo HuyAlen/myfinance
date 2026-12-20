@@ -5,7 +5,6 @@ import { formatStoredDateForDisplay, type DateDisplayFormat } from "@/src/lib/da
 
 import {
   type FormEvent,
-  type ReactNode,
   useCallback,
   useEffect,
   useMemo,
@@ -50,6 +49,7 @@ import {
 } from "@/src/services/finance/financeStorage";
 import { supabase } from "@/src/lib/supabase";
 import SavingsInternalTransferModal from "@/src/components/savings/SavingsInternalTransferModal";
+import FinanceOverviewKpiCard from "@/src/components/ui/FinanceOverviewKpiCard";
 import SavingsReconciliationCenter, { SavingsReconciliationProvider, SavingReconciliationBadge, SavingReconciliationButton } from "@/src/components/savings/SavingsReconciliationCenter";
 import { paginateSavingsActivity } from "@/src/lib/savings/savingsActivityHistory";
 import { captureFinanceReadScope, isFinanceReadScopeCurrent, readScopedSavingsAccounts, readScopedSavingsMovements } from "@/src/services/finance/scopedSavingsReads";
@@ -1819,7 +1819,7 @@ function SavingsWorkspace({
 
   return (
     <SavingsReconciliationProvider savings={localSavings} onApplied={loadSavingsSnapshot}>
-    <section className="space-y-4 overflow-x-hidden sm:space-y-5">
+    <section className="space-y-3.5 overflow-x-hidden sm:space-y-6">
       {!isSupabaseConfigured ? (
         <div className="rounded-3xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm font-bold text-amber-700">
           Chưa cấu hình biến môi trường Supabase. Thêm NEXT_PUBLIC_SUPABASE_URL và
@@ -1835,73 +1835,75 @@ function SavingsWorkspace({
 
       {/* SAVINGS-POLISH-3: action-first desktop + mobile hierarchy; presentation only. */}
       {/* SAVINGS V2 HERO — quieter overview, same financial data */}
-      <section className="rounded-3xl border border-[#DCE6EF] bg-white px-4 py-4 sm:px-6 sm:py-5">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-5">
-          <div className="min-w-0">
-            <p className="text-[10px] font-black uppercase tracking-[0.18em] text-[#2F80ED] sm:text-[11px]">
-              Trung tâm tiết kiệm
-            </p>
-            <h1 className="mt-0.5 text-2xl font-black tracking-tight text-[#36536B] sm:text-3xl">
-              Tiết kiệm
-            </h1>
-            <p className="mt-1 hidden max-w-2xl text-sm font-medium leading-6 text-[#61788F] sm:block">
-              Theo dõi số dư, quỹ khẩn cấp và hoạt động nạp/rút trong một nơi.
-            </p>
+      <section data-savings-overview="true" className="overflow-hidden rounded-2xl border border-[#DCE6EF] bg-white shadow-[0_6px_18px_rgba(54,83,107,0.07)] sm:rounded-4xl">
+        <div className="bg-linear-to-br from-white via-[#F9FCFF] to-[#F1F6FB] px-3.5 py-3.5 sm:px-7 sm:py-7">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div className="min-w-0">
+              <p className="text-[11px] font-black uppercase tracking-widest text-blue-500">
+                Trung tâm tiết kiệm
+              </p>
+              <h1 className="mt-1 text-[22px] font-black tracking-tight text-[#36536B] sm:text-4xl">
+                Tiết kiệm
+              </h1>
+              <p className="mt-1 hidden text-sm text-[#61788F] sm:block">
+                Theo dõi số dư, quỹ khẩn cấp và hoạt động nạp/rút trong một nơi.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={openAddModal}
+              className="flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-[#2F80ED] px-4 py-2.5 text-sm font-bold text-white shadow-[0_5px_14px_rgba(47,128,237,0.20)] transition-all hover:bg-[#2676DE] active:scale-[.98] sm:min-h-12 sm:w-auto sm:rounded-2xl sm:px-5 sm:py-3"
+            >
+              <Plus size={16} aria-hidden="true" />
+              <span className="text-sm font-bold leading-5">Thêm khoản tiết kiệm</span>
+            </button>
           </div>
 
-          <button
-            type="button"
-            onClick={openAddModal}
-            className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-xl bg-[#2F80ED] px-4 text-sm font-black text-white shadow-[0_4px_10px_rgba(47,128,237,0.16)] transition hover:bg-[#2676DE] sm:min-h-11 sm:px-5"
-          >
-            <Plus size={17} />
-            Thêm khoản tiết kiệm
-          </button>
-        </div>
-
-        <div className="mt-4 grid grid-cols-2 gap-2 sm:mt-5 sm:gap-3 xl:grid-cols-4">
-          <HeroMetric
-            label="Tổng tiết kiệm"
-            value={formatCurrency(metrics.totalSavings)}
-            note={`${localSavings.length} khoản đang theo dõi`}
-            icon={<PiggyBank size={17} />}
-            tone="blue"
-          />
-          <HeroMetric
-            label="Quỹ khẩn cấp"
-            value={formatCurrency(metrics.emergencyFund)}
-            note={`${savingsExperience.emergencyMonths.toFixed(1)} / ${financialTargets.emergencyFundMonths} tháng`}
-            icon={<ShieldCheck size={17} />}
-            tone="emerald"
-          />
-          <HeroMetric
-            label="Lãi dự kiến"
-            value={`+${formatCurrency(metrics.expectedInterest)}`}
-            note={`Lãi suất TB ${formatPercent(savingsExperience.averageRate)}`}
-            icon={<TrendingUp size={17} />}
-            tone="amber"
-          />
-          <HeroMetric
-            label="Dòng tiền tiết kiệm"
-            value={formatCurrency(savingsAnalytics.netMovement)}
-            note={`Nạp ${formatCurrency(savingsAnalytics.totalDeposits)}`}
-            icon={<ArrowUpRight size={17} />}
-            tone="violet"
-          />
+          <div className="mt-3.5 grid grid-cols-2 gap-2.5 sm:mt-6 sm:gap-3 xl:grid-cols-4">
+            <FinanceOverviewKpiCard
+              label="Tổng tiết kiệm"
+              value={formatCurrency(metrics.totalSavings)}
+              sub={`${localSavings.length} khoản đang theo dõi`}
+              icon={<PiggyBank size={16} />}
+              tone="blue"
+            />
+            <FinanceOverviewKpiCard
+              label="Quỹ khẩn cấp"
+              value={formatCurrency(metrics.emergencyFund)}
+              sub={`${savingsExperience.emergencyMonths.toFixed(1)} / ${financialTargets.emergencyFundMonths} tháng`}
+              icon={<ShieldCheck size={16} />}
+              tone="emerald"
+            />
+            <FinanceOverviewKpiCard
+              label="Lãi dự kiến"
+              value={`+${formatCurrency(metrics.expectedInterest)}`}
+              sub={`Lãi suất TB ${formatPercent(savingsExperience.averageRate)}`}
+              icon={<TrendingUp size={16} />}
+              tone="amber"
+            />
+            <FinanceOverviewKpiCard
+              label="Dòng tiền tiết kiệm"
+              value={formatCurrency(savingsAnalytics.netMovement)}
+              sub={`Nạp ${formatCurrency(savingsAnalytics.totalDeposits)}`}
+              icon={<ArrowUpRight size={16} />}
+              tone="violet"
+            />
+          </div>
         </div>
       </section>
 
       <SavingsReconciliationCenter />
 
       {/* SAVING ACCOUNTS */}
-      <section className="rounded-3xl border border-[#DCE6EF] bg-white p-3.5 sm:p-5">
+      <section className="rounded-2xl border border-[#DCE6EF] bg-white p-3.5 shadow-sm sm:rounded-4xl sm:p-5">
         <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between sm:gap-4">
           <div>
             <p className="text-[10px] font-black uppercase tracking-[0.16em] text-[#8CA0B3]">
               Danh sách khoản tiết kiệm
             </p>
             <div className="mt-1 flex items-center gap-2">
-              <h2 className="text-lg font-black text-[#36536B] sm:text-xl">
+              <h2 className="text-base font-black text-[#36536B] sm:text-lg">
                 Khoản đang theo dõi
               </h2>
               <span className="inline-flex min-w-7 items-center justify-center rounded-full bg-[#EAF3FC] px-2 py-1 text-[11px] font-black text-[#2F80ED]">
@@ -2168,13 +2170,13 @@ function SavingsWorkspace({
 
       {/* SAVINGS PROGRESS — secondary insights after the action workspace on mobile */}
       <section className="grid gap-3 sm:gap-4 xl:grid-cols-[1.45fr_0.85fr]">
-        <div className="rounded-3xl border border-[#DCE6EF] bg-white p-4 sm:p-5">
+        <div className="rounded-2xl border border-[#DCE6EF] bg-white p-3.5 shadow-sm sm:rounded-4xl sm:p-5">
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="text-[9px] font-black uppercase tracking-[0.16em] text-[#8CA0B3] sm:text-[10px]">
                 Tiến độ quỹ khẩn cấp
               </p>
-              <h2 className="mt-1 text-lg font-black leading-tight text-[#36536B] sm:text-xl">
+              <h2 className="mt-1 text-base font-black leading-tight text-[#36536B] sm:text-lg">
                 {formatCurrency(metrics.emergencyFund)} /{" "}
                 {formatCurrency(savingsExperience.emergencyTarget)}
               </h2>
@@ -2222,11 +2224,11 @@ function SavingsWorkspace({
           </div>
         </div>
 
-        <div className="rounded-3xl border border-[#DCE6EF] bg-white p-4 sm:p-5">
+        <div className="rounded-2xl border border-[#DCE6EF] bg-white p-3.5 shadow-sm sm:rounded-4xl sm:p-5">
           <p className="text-[9px] font-black uppercase tracking-[0.16em] text-[#8CA0B3] sm:text-[10px]">
             Kế hoạch tăng trưởng
           </p>
-          <h2 className="mt-1 text-lg font-black text-[#36536B] sm:text-xl">
+          <h2 className="mt-1 text-base font-black text-[#36536B] sm:text-lg">
             Dự phóng số dư
           </h2>
           <p className="mt-1 text-xs leading-5 text-[#61788F]">
@@ -2276,13 +2278,13 @@ function SavingsWorkspace({
 
       {/* SAVINGS ANALYTICS */}
       <section className="grid gap-3 sm:gap-4 xl:grid-cols-2">
-        <div className="rounded-3xl border border-[#DCE6EF] bg-white p-4 sm:p-5">
+        <div className="rounded-2xl border border-[#DCE6EF] bg-white p-3.5 shadow-sm sm:rounded-4xl sm:p-5">
           <div className="flex items-center justify-between gap-3">
             <div>
               <p className="text-[9px] font-black uppercase tracking-[0.16em] text-[#8CA0B3] sm:text-[10px]">
                 Phân bổ tiết kiệm
               </p>
-              <h2 className="mt-1 text-lg font-black text-[#36536B] sm:text-xl">
+              <h2 className="mt-1 text-base font-black text-[#36536B] sm:text-lg">
                 Cơ cấu theo loại khoản
               </h2>
             </div>
@@ -2357,13 +2359,13 @@ function SavingsWorkspace({
           </div>
         </div>
 
-        <div className="rounded-3xl border border-[#DCE6EF] bg-white p-4 sm:p-5">
+        <div className="rounded-2xl border border-[#DCE6EF] bg-white p-3.5 shadow-sm sm:rounded-4xl sm:p-5">
           <div className="flex items-center justify-between gap-3">
             <div>
               <p className="text-[9px] font-black uppercase tracking-[0.16em] text-[#8CA0B3] sm:text-[10px]">
                 Hoạt động tiết kiệm
               </p>
-              <h2 className="mt-1 text-lg font-black text-[#36536B] sm:text-xl">
+              <h2 className="mt-1 text-base font-black text-[#36536B] sm:text-lg">
                 Nạp, rút và số dư bình quân
               </h2>
             </div>
@@ -2406,13 +2408,13 @@ function SavingsWorkspace({
       </section>
 
       {/* RECENT SAVINGS TIMELINE */}
-      <section className="rounded-3xl border border-[#DCE6EF] bg-white p-4 sm:p-5">
+      <section className="rounded-2xl border border-[#DCE6EF] bg-white p-3.5 shadow-sm sm:rounded-4xl sm:p-5">
         <div className="flex items-center justify-between gap-3">
           <div>
             <p className="text-[9px] font-black uppercase tracking-[0.16em] text-[#8CA0B3] sm:text-[10px]">
               Hoạt động gần đây
             </p>
-            <h2 className="mt-1 text-lg font-black text-[#36536B] sm:text-xl">
+            <h2 className="mt-1 text-base font-black text-[#36536B] sm:text-lg">
               Dòng tiền tiết kiệm
             </h2>
           </div>
@@ -3321,50 +3323,6 @@ function SavingsWorkspace({
       ) : null}
     </section>
     </SavingsReconciliationProvider>
-  );
-}
-
-function HeroMetric({
-  label,
-  value,
-  note,
-  icon,
-  tone,
-}: {
-  label: string;
-  value: string;
-  note: string;
-  icon: ReactNode;
-  tone: "blue" | "emerald" | "amber" | "violet";
-}) {
-  const styles = {
-    blue: "bg-[#EAF3FC] text-[#2F80ED]",
-    emerald: "bg-emerald-50 text-emerald-600",
-    amber: "bg-amber-50 text-amber-600",
-    violet: "bg-[#EEF3FA] text-[#587A9B]",
-  };
-
-  return (
-    <div className="rounded-2xl border border-[#E3EAF1] bg-[#F8FBFE] p-3 sm:p-3.5">
-      <div className="flex items-center justify-between gap-2.5">
-        <p className="text-[9px] font-black uppercase tracking-[0.14em] text-[#61788F] sm:text-[10px]">
-          {label}
-        </p>
-        <span
-          className={`flex size-7 shrink-0 items-center justify-center rounded-lg sm:size-8 ${styles[tone]}`}
-        >
-          {icon}
-        </span>
-      </div>
-
-      <p className="mt-2 wrap-break-word text-[16px] font-black leading-tight tabular-nums text-[#36536B] sm:text-lg">
-        {value}
-      </p>
-
-      <p className="mt-1 text-[10px] font-semibold leading-4 text-[#8CA0B3] sm:text-[11px]">
-        {note}
-      </p>
-    </div>
   );
 }
 
