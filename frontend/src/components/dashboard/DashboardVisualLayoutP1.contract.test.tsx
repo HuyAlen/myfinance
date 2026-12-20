@@ -85,19 +85,20 @@ describe("MYFINANCE DASHBOARD VISUAL LAYOUT P1", () => {
     expect((html.match(/data-dashboard-polish-panel="true"/g) ?? [])).toHaveLength(4);
   });
 
-  it("keeps the four highest over-budget categories prominent with correct month/category/expense links", () => {
+  it("charts every budget with highest usage first and correct month/category/expense links", () => {
     const html = render();
-    expect((html.match(/data-dashboard-budget-row="true"/g) ?? [])).toHaveLength(4);
-    for (const category of categories.slice(0, 4)) {
+    expect((html.match(/data-dashboard-budget-row="true"/g) ?? [])).toHaveLength(6);
+    for (const category of categories) {
       expect(html).toContain(
         'href="/transactions?categoryId=' + category.id + '&amp;month=2026-10&amp;type=expense"',
       );
     }
-    expect(html).toContain("Xem tất cả 6 danh mục ngân sách");
+    expect(html).toContain("Xem ngân sách");
     expect(html).toContain('href="/budgets"');
     expect(html).toContain("Vượt 6.224.900 đ");
     expect(html).toContain("722% đã dùng");
-    expect(html).toContain('aria-valuemax="100"');
+    expect(html).toContain('data-dashboard-budget-scale="750"');
+    expect(html).not.toContain('role="progressbar"');
   });
 
   it("renders the exact positive-wallet sum, shares and wallet focus targets, never invented sample figures", () => {
@@ -117,8 +118,8 @@ describe("MYFINANCE DASHBOARD VISUAL LAYOUT P1", () => {
 
   it("preserves responsive financial labels, real-amount fields and keyboard navigation", () => {
     const html = render();
-    expect(html).toContain('data-dashboard-budget-value="true"');
-    expect(html).toContain('data-dashboard-budget-limit="true"');
+    expect(html).toContain("Đã chi 7.224.900 đ");
+    expect(html).toContain("Hạn mức 1.000.000 đ");
     expect(html).toContain('data-dashboard-wallet-amount="true"');
     expect(html).toContain('data-dashboard-wallet-percent="true"');
     expect(html).toContain('data-dashboard-mobile-expense-list="true"');

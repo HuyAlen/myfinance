@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import type { BudgetSpending } from "@/src/services/finance/financeCalculations";
 import type { Wallet } from "@/src/types/finance";
-import {
+import DashboardVisualOverview, {
   getDashboardWalletVisualRows,
   getDashboardBudgetVisualRows,
   groupDashboardExpenseSlices,
@@ -30,7 +33,7 @@ describe("MYFINANCE DASHBOARD PROFESSIONAL POLISH P1 visual semantics", () => {
     expect(rows).toEqual([]);
   });
 
-  it("keeps budget overage honest while capping only its visual bar", () => {
+  it("preserves actual budget usage without capping the chart", () => {
     const rows = getDashboardBudgetVisualRows([
       {
         budgetId: "food", categoryId: "food", month: "2026-10", limit: 1_000_000,
@@ -46,8 +49,8 @@ describe("MYFINANCE DASHBOARD PROFESSIONAL POLISH P1 visual semantics", () => {
       { id: "food", name: "Ăn uống", type: "expense" },
       { id: "home", name: "Nhà ở", type: "expense" },
     ]);
-    expect(rows.map((row) => ({ percent: row.percent, fillPercent: row.fillPercent })))
-      .toEqual([{ percent: 446, fillPercent: 100 }, { percent: 85, fillPercent: 85 }]);
+    expect(rows.map((row) => ({ percent: row.percent, actualPercent: row.actualPercent })))
+      .toEqual([{ percent: 446, actualPercent: 446 }, { percent: 85, actualPercent: 85 }]);
   });
 
   it("preserves every observed expense cent when grouping a long-tail donut", () => {
@@ -65,4 +68,46 @@ describe("MYFINANCE DASHBOARD PROFESSIONAL POLISH P1 visual semantics", () => {
       { name: "Danh mục khác", value: 100, aggregateCount: 2 },
     ]);
   });
+  it("renders one shared-axis chart with distinct overage lengths, links and no progress cards", () => {
+    const categories = ["Y tế", "Giải trí", "Ăn uống", "Nhà ở", "Ví dụ khác", "Chưa đặt"].map((name, i) => ({
+      id: "category-" + i, name, type: "expense" as const,
+    }));
+    const amounts = [2_004_832, 690_000, 475_000, 300_000, 0, 20_000];
+    const budgets: BudgetSpending[] = categories.map((category, i) => {
+      const limit = i === 5 ? 0 : 500_000;
+      const spent = amounts[i];
+      return {
+        budgetId: category.id, categoryId: category.id, month: "2026-12",
+        spent, limit, remaining: limit - spent, usagePercent: limit ? spent / limit * 100 : 0,
+        isOverBudget: limit > 0 && spent > limit,
+        overAmount: limit > 0 ? Math.max(0, spent - limit) : 0,
+        status: !limit || !spent ? "no-spend" : spent > limit ? "over" : spent >= limit * .85 ? "near" : "on-track",
+      };
+    });
+    const html = renderToStaticMarkup(React.createElement(DashboardVisualOverview, {
+      cashFlowChart: null, cashFlowReady: true, spendingReady: true, budgetReady: true,
+      walletsReady: true, monthMode: true, year: 2026, month: 12,
+      categories, transactions: [], budgetSpending: budgets, wallets: [],
+    }));
+    expect(html).toContain('data-dashboard-budget-chart="horizontal"');
+    expect(html).toContain('data-dashboard-budget-axis="true"');
+    expect(html).toContain('data-dashboard-budget-scale="450"');
+    expect(html).toContain("Hạn mức 100%");
+    expect(html).toContain("401% đã dùng");
+    expect(html).toContain("138% đã dùng");
+    expect(html).toContain("2.004.832 đ");
+    expect(html).toContain("Chưa đặt hạn mức");
+    expect((html.match(/data-dashboard-budget-row="true"/g) ?? [])).toHaveLength(5);
+    expect((html.match(/data-dashboard-budget-reference="true"/g) ?? [])).toHaveLength(5);
+    expect((html.match(/data-dashboard-budget-drilldown="transactions"/g) ?? [])).toHaveLength(6);
+    expect(html).not.toContain('role="progressbar"');
+    const excess = [...html.matchAll(/data-dashboard-budget-bar="excess"[^>]*style="width:([\d.]+)%"/g)]
+      .map((match) => Number(match[1]));
+    expect(excess).toHaveLength(2);
+    expect(excess[0]).toBeCloseTo((2_004_832 / 500_000 * 100 - 100) / 450 * 100);
+    expect(excess[1]).toBeCloseTo(38 / 450 * 100);
+    expect(excess[0]).toBeGreaterThan(excess[1]);
+    expect(html).toContain('href="/transactions?categoryId=category-0&amp;month=2026-12&amp;type=expense"');
+  });
+
 });

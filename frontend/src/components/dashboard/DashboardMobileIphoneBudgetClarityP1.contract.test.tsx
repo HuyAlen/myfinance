@@ -44,30 +44,32 @@ describe("MYFINANCE MOBILE IPHONE BUDGET CLARITY P1", () => {
     expect(html).toContain("7.224.900 đ");
   });
 
-  it("uses a uniform capped 0-100 progress scale independent of 722% overspending", () => {
+  it("uses a shared uncapped chart axis that includes 722% overspending", () => {
     const html = render();
-    expect((html.match(/aria-valuemax="100"/g) ?? [])).toHaveLength(3);
+    expect(html).toContain('data-dashboard-budget-scale="750"');
+    expect((html.match(/data-dashboard-budget-reference="true"/g) ?? [])).toHaveLength(2);
     expect(html).toContain("722% đã dùng");
     expect(html).toContain("Vượt 6.224.900 đ");
     expect(html).toContain("Vượt 1.555.569 đ");
     expect(html).toContain('data-dashboard-budget-row="true"');
-    expect(html).not.toContain("750% là mốc cao nhất");
+    expect(html).toContain("750%");
+    expect(html).not.toContain('role="progressbar"');
   });
 
   it("makes missing budget limits explicitly unavailable instead of fabricating 100%", () => {
     const html = render();
     expect(html).toContain("Chưa đặt hạn mức");
-    expect(html).toContain("Chưa có hạn mức để so sánh");
+    expect((html.match(/data-dashboard-budget-reference="true"/g) ?? [])).toHaveLength(2);
   });
 
-  it("separates spent and limit across mobile-safe columns and explains remaining money", () => {
+  it("keeps exact spent and limit available in a compact chart row and explains remaining money", () => {
     const html = render([{
       ...budgets[1], spent: 3_000_000, remaining: 2_000_000, overAmount: 0,
       isOverBudget: false, usagePercent: 60, status: "on-track",
     }]);
     expect(html).toContain("Còn 2.000.000 đ");
-    expect(html).toContain('data-dashboard-budget-limit="true"');
+    expect(html).toContain("Hạn mức 5.000.000 đ");
     expect(html).toContain("60% đã dùng");
-    expect(html).toContain("grid-cols-2");
+    expect(html).toContain("grid-cols-[minmax(0,1fr)_minmax(0,1.45fr)_3rem]");
   });
 });
