@@ -53,19 +53,19 @@ describe("MYFINANCE DASHBOARD EXPENSE MOSAIC FILL P2.1", () => {
     const opening = getChartOpeningTag(html);
     expect(opening).toContain("min-w-0");
     expect(opening).toContain("data-dashboard-expense-scale");
-    expect(html).toContain("grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]");
+    expect(html).toContain("grid-cols-[minmax(0,1fr)_minmax(0,46%)]");
     expect(html).toContain('data-dashboard-expense-chart="horizontal"');
     expect(html).toContain('data-dashboard-visual-chart="cash-flow"');
   });
 
-  it("preserves equal height for two and five categories without shrinking a smaller group", () => {
+  it("preserves compact full-width chart rows for two and five categories", () => {
     for (const count of [2, 5]) {
       const html = render(count);
       const rows = [...html.matchAll(/<div[^>]*data-dashboard-expense-bar-row="true"[^>]*>/g)];
       expect(rows).toHaveLength(count);
       for (const row of rows) {
         expect(row[0]).toContain("min-h-12");
-        expect(row[0]).toContain("grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]");
+        expect(row[0]).toContain("grid min-h-12 min-w-0 content-start gap-1");
         expect(row[0]).not.toContain("flex:");
       }
     }

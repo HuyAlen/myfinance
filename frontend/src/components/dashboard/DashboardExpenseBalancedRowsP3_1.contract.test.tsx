@@ -35,7 +35,7 @@ describe("DASHBOARD-EXPENSE-BALANCED-ROWS-P3.1", () => {
     expect(rows).toHaveLength(5);
     for (const row of rows) {
       expect(row[0]).toContain("min-h-12");
-      expect(row[0]).toContain("grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]");
+      expect(row[0]).toContain("grid min-h-12 min-w-0 content-start gap-1");
       expect(row[0]).not.toContain("style=\"flex:");
     }
     expect(html).toContain("Nhà ở");

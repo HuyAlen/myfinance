@@ -103,4 +103,37 @@ describe("DASHBOARD-EXPENSE-CATEGORY-UI-POLISH-P3", () => {
     expect(code).toContain("data-dashboard-expense-amount");
     expect(code).not.toContain("Math.random()");
   });
+
+  it("keeps the period header and total/planning summary compact without hiding values", () => {
+    const html = render();
+    const expense = html.slice(html.indexOf('data-dashboard-insight-card="expenses"'));
+    expect(expense).toContain("min-h-6 w-auto");
+    expect(expense).not.toContain("So sánh số tiền đã chi theo từng nhóm");
+    expect(expense).toContain('data-dashboard-expense-total-line="true"');
+    expect(expense).toContain('data-dashboard-expense-income-share="true"');
+    expect(expense).toContain('data-dashboard-expense-fixed="true"');
+    expect(expense).toContain('data-dashboard-expense-variable="true"');
+    const summary = expense.slice(expense.indexOf('data-dashboard-expense-summary="true"'), expense.indexOf('data-dashboard-expense-chart="horizontal"'));
+    expect(summary).toContain('data-dashboard-expense-planning-summary="true"');
+    expect(summary).toContain("grid-cols-2");
+    expect(summary).not.toContain("whitespace-nowrap");
+    expect(expense).not.toContain("min-h-[260px]");
+  });
+
+  it("uses one full-width currency axis, one full-width band per bar and readable row labels", () => {
+    const html = render();
+    const axis = html.match(/<div[^>]*data-dashboard-expense-axis="true"[^>]*>/);
+    expect(axis?.[0]).toContain("w-full");
+    expect(axis?.[0]).toContain("grid-cols-3");
+    const bands = [...html.matchAll(/<div[^>]*data-dashboard-expense-bar-band="true"[^>]*>/g)];
+    expect(bands).toHaveLength(5);
+    for (const band of bands) {
+      expect(band[0]).toContain("w-full");
+      expect(band[0]).toContain("border-x");
+    }
+    expect((html.match(/data-dashboard-expense-row-label="true"/g) ?? [])).toHaveLength(5);
+    expect(html).toContain("grid-cols-[minmax(0,1fr)_minmax(0,46%)]");
+    expect(html).not.toContain("grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]");
+    expect(html).toContain("Con Cái (Sữa + Tã + Phát Sinh)");
+  });
 });
