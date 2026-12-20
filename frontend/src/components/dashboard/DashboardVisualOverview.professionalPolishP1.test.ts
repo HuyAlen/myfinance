@@ -166,7 +166,8 @@ describe("MYFINANCE DASHBOARD PROFESSIONAL POLISH P1 visual semantics", () => {
   it("uses a zero-based common currency scale and exact proportional lengths on the expense chart", () => {
     const amounts = [6_400_000, 4_200_000, 3_000_000, 2_000_000, 900_000, 800_000];
     const categories: Category[] = amounts.map((_, i) => ({
-      id: "category-" + i, name: "Nhóm chi " + i, type: "expense",
+      id: "category-" + i, name: i === 2 ? "Con Cái (Sữa + Tã + Phát Sinh)" : "Nhóm chi " + i, type: "expense",
+      planningGroup: i === 0 ? "fixed" : "variable",
     }));
     const transactions: Transaction[] = amounts.map((amount, i) => ({
       id: "tx-" + i, type: "expense", amount, categoryId: categories[i].id,
@@ -199,6 +200,27 @@ describe("MYFINANCE DASHBOARD PROFESSIONAL POLISH P1 visual semantics", () => {
     expect(html).not.toContain("data-dashboard-expense-mobile-meter");
     expect(html).not.toContain("data-dashboard-expense-desktop-composition");
     expect(html).toContain("Tỷ trọng trong tổng chi");
+    expect(html).toContain("Con Cái (Sữa + Tã + Phát Sinh)");
+    const expense = html.slice(html.indexOf('data-dashboard-insight-card="expenses"'));
+    const summary = expense.slice(expense.indexOf('data-dashboard-expense-summary="true"'), expense.indexOf('data-dashboard-expense-chart="horizontal"'));
+    expect(summary).toContain('data-dashboard-expense-planning-summary="true"');
+    expect(summary).toContain("6.400.000 đ");
+    expect(summary).toContain("10.900.000 đ");
+    expect(summary).not.toContain("whitespace-nowrap");
+    expect(expense).toContain("min-h-6 w-auto");
+    expect(expense).not.toContain("min-h-[260px]");
+    const axis = expense.match(/<div[^>]*data-dashboard-expense-axis="true"[^>]*>/);
+    expect(axis?.[0]).toContain("w-full");
+    expect(axis?.[0]).toContain("grid-cols-3");
+    const bands = [...expense.matchAll(/<div[^>]*data-dashboard-expense-bar-band="true"[^>]*>/g)];
+    expect(bands).toHaveLength(5);
+    for (const band of bands) {
+      expect(band[0]).toContain("w-full");
+      expect(band[0]).toContain("border-x");
+    }
+    expect((expense.match(/data-dashboard-expense-row-label="true"/g) ?? [])).toHaveLength(5);
+    expect(expense).toContain("grid-cols-[minmax(0,1fr)_minmax(0,46%)]");
+    expect(expense).not.toContain("grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]");
 
     expect(render([])).toContain("Chưa có khoản chi thực tế trong kỳ");
     expect(render([])).not.toContain('data-dashboard-expense-chart="horizontal"');

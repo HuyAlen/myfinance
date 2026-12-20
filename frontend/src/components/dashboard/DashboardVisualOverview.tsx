@@ -164,12 +164,16 @@ function ChartCard({
   className?: string;
   insight?: "cash-flow" | "expenses";
 }) {
+  const compactExpense = insight === "expenses";
+
   return (
     <section
       data-dashboard-polish-panel="true"
       data-dashboard-insight-card={insight}
       className={
-        (insight
+        (compactExpense
+          ? "min-w-0 overflow-hidden rounded-2xl border border-[#D9E6F2] bg-white p-3.5 shadow-[0_8px_24px_-18px_rgba(37,84,124,0.28)] sm:p-4 "
+          : insight
           ? "min-w-0 overflow-hidden rounded-[24px] border border-[#D9E6F2] bg-white p-3.5 shadow-[0_12px_30px_-18px_rgba(37,84,124,0.28)] transition-shadow duration-200 hover:shadow-[0_18px_38px_-22px_rgba(37,84,124,0.30)] sm:p-5 "
           : "min-w-0 overflow-hidden rounded-[22px] border border-[#CFDEEA] bg-white p-3.5 shadow-[0_10px_28px_-20px_rgba(28,75,120,0.30)] transition-shadow duration-200 hover:shadow-[0_16px_36px_-24px_rgba(28,75,120,0.32)] sm:p-5 ") +
         className
@@ -177,11 +181,15 @@ function ChartCard({
     >
       <div
         data-dashboard-insight-header={insight ? "true" : undefined}
-        className={"flex min-w-0 flex-wrap items-start justify-between gap-2.5 border-b pb-3 " + (insight ? "border-[#EEF3F8] sm:pb-3.5" : "border-[#EFF3F8]")}
+        className={compactExpense
+          ? "flex min-w-0 flex-wrap items-center justify-between gap-2 border-b border-[#EEF3F8] pb-2 [html[data-theme=dark]_&]:border-[#344E62]"
+          : "flex min-w-0 flex-wrap items-start justify-between gap-2.5 border-b pb-3 " + (insight ? "border-[#EEF3F8] sm:pb-3.5" : "border-[#EFF3F8]")}
       >
-        <div className="flex min-w-0 flex-1 items-start gap-2.5">
+        <div className={compactExpense ? "flex min-w-0 flex-[1_1_10rem] items-center gap-2" : "flex min-w-0 flex-1 items-start gap-2.5"}>
           {icon ? (
-            <span aria-hidden="true" className={insight
+            <span aria-hidden="true" className={compactExpense
+              ? "flex size-8 shrink-0 items-center justify-center rounded-lg bg-[#EDF4FF] text-[#357DDF] [html[data-theme=dark]_&]:bg-[#233E57] [html[data-theme=dark]_&]:text-[#A5D7FF]"
+              : insight
               ? "flex size-10 shrink-0 items-center justify-center rounded-2xl bg-[#EDF4FF] text-[#357DDF]"
               : "flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#EAF2FF] text-[#357DDF]"
             }>
@@ -189,14 +197,18 @@ function ChartCard({
             </span>
           ) : null}
           <div className="min-w-0">
-            <h3 className="whitespace-nowrap text-[clamp(12px,3.5vw,15px)] font-extrabold leading-6 tracking-tight text-[#294A66] sm:text-[16px]">{title}</h3>
+            <h3 className={compactExpense
+              ? "whitespace-normal break-words text-[14px] font-extrabold leading-5 tracking-tight text-[#294A66] sm:text-[16px]"
+              : "whitespace-nowrap text-[clamp(12px,3.5vw,15px)] font-extrabold leading-6 tracking-tight text-[#294A66] sm:text-[16px]"}>{title}</h3>
             {subtitle ? (
               <p className="mt-0.5 text-[11px] font-semibold leading-4 text-[#607A91] sm:text-[12px]">{subtitle}</p>
             ) : null}
           </div>
         </div>
         {hint ? (
-          <span data-dashboard-polish-hint="true" className={"inline-flex min-h-8 max-w-full w-full sm:w-auto shrink-0 items-center border border-[#E0EAF3] bg-[#F8FBFE] px-2.5 text-[11px] font-bold text-[#54708A] sm:text-[12px] " + (insight ? "rounded-xl" : "rounded-lg")}>
+          <span data-dashboard-polish-hint="true" className={compactExpense
+            ? "inline-flex min-h-6 w-auto max-w-full shrink-0 items-center rounded-md border border-[#E0EAF3] bg-[#F8FBFE] px-2 text-[11px] font-semibold leading-4 text-[#54708A]"
+            : "inline-flex min-h-8 max-w-full w-full sm:w-auto shrink-0 items-center border border-[#E0EAF3] bg-[#F8FBFE] px-2.5 text-[11px] font-bold text-[#54708A] sm:text-[12px] " + (insight ? "rounded-xl" : "rounded-lg")}>
             {hint}
           </span>
         ) : null}
@@ -404,23 +416,18 @@ function ExpenseCategoryBarChart({
       : scale >= 1_000 ? { divisor: 1_000, label: "nghìn đồng" }
         : { divisor: 1, label: "đồng" };
   const tick = (value: number) => (value / unit.divisor).toLocaleString("vi-VN", { maximumFractionDigits: 2 });
-  const columns = "grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] items-center gap-x-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)] sm:gap-x-3";
-
   return (
     <figure data-dashboard-expense-chart="horizontal" data-dashboard-expense-scale={scale} aria-label="Biểu đồ chi tiêu theo danh mục" className="min-w-0">
-      <figcaption className={columns + " mb-1 text-[11px] font-semibold leading-4 text-[#607A91] [html[data-theme=dark]_&]:text-[#B6CBDD]"}>
+      <figcaption className="mb-1 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 text-[11px] font-semibold leading-4 text-[#607A91] [html[data-theme=dark]_&]:text-[#B6CBDD]">
         <span>Tỷ trọng trong tổng chi</span>
-        <span className="text-right">Số tiền ({unit.label})</span>
+        <span>Số tiền ({unit.label})</span>
       </figcaption>
-      <div className={columns + " text-[10px] font-semibold tabular-nums text-[#607A91] [html[data-theme=dark]_&]:text-[#B6CBDD] sm:text-[11px]"}>
-        <span>Danh mục</span>
-        <div data-dashboard-expense-axis="true" className="flex min-w-0 justify-between gap-1 border-b border-[#DCE7F0] pb-1 [html[data-theme=dark]_&]:border-[#344E62]" aria-label={"Trục tiền từ 0 đến " + formatVND(scale)}>
-          <span>0</span>
-          <span>{tick(scale / 2)}</span>
-          <span>{tick(scale)}</span>
-        </div>
+      <div data-dashboard-expense-axis="true" className="grid w-full min-w-0 grid-cols-3 border-b border-[#DCE7F0] pb-1 text-[10px] font-semibold tabular-nums text-[#607A91] [html[data-theme=dark]_&]:border-[#344E62] [html[data-theme=dark]_&]:text-[#B6CBDD] sm:text-[11px]" aria-label={"Trục tiền từ 0 đến " + formatVND(scale)}>
+        <span>0</span>
+        <span className="text-center">{tick(scale / 2)}</span>
+        <span className="text-right">{tick(scale)}</span>
       </div>
-      <div data-dashboard-expense-plot="true" role="list" aria-label="Chi tiêu theo danh mục">
+      <div data-dashboard-expense-plot="true" role="list" aria-label="Chi tiêu theo danh mục" className="grid gap-0.5">
         {rows.map((item, index) => {
           const share = item.value / total * 100;
           const color = EXPENSE_COLORS[index % EXPENSE_COLORS.length];
@@ -430,25 +437,27 @@ function ExpenseCategoryBarChart({
               data-dashboard-expense-bar-row="true"
               role="listitem"
               aria-label={item.name + ": " + formatVND(item.value) + ", " + Math.round(share) + "% tổng chi" + (item.aggregateCount ? ", gộp " + item.aggregateCount + " danh mục" : "")}
-              className={columns + " min-h-12"}
+              className="grid min-h-12 min-w-0 content-start gap-1 py-1.5"
             >
-              <div className="min-w-0 py-1.5">
-                <span data-dashboard-expense-name="true" title={item.name} className="block min-w-0 whitespace-normal break-words text-[12px] font-bold leading-4 text-[#294A66] [html[data-theme=dark]_&]:text-[#E0EEF9] sm:text-[13px]">{item.name}</span>
-                {item.aggregateCount ? <span data-dashboard-expense-aggregate="true" className="block text-[10px] font-medium leading-3 text-[#607A91] [html[data-theme=dark]_&]:text-[#B6CBDD]">Gộp {item.aggregateCount} danh mục còn lại</span> : null}
-                <div className="mt-0.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-0">
-                  <span data-dashboard-expense-amount="true" className="block min-w-0 break-words text-[11px] font-semibold leading-4 tabular-nums text-[#476881] [html[data-theme=dark]_&]:text-[#D9E8F5] sm:text-[13px]">{formatVND(item.value)}</span>
-                  <span data-dashboard-expense-percent="true" title={share.toFixed(1) + "% tổng chi"} className="text-[11px] font-bold leading-4 tabular-nums text-[#285D8B] [html[data-theme=dark]_&]:text-[#A5D7FF]">{Math.round(share)}%</span>
+              <div data-dashboard-expense-row-label="true" className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,46%)] items-start gap-x-2">
+                <div className="min-w-0">
+                  <span data-dashboard-expense-name="true" title={item.name} className="block min-w-0 whitespace-normal break-words text-[12px] font-bold leading-4 text-[#294A66] [html[data-theme=dark]_&]:text-[#E0EEF9] sm:text-[13px]">{item.name}</span>
+                  {item.aggregateCount ? <span data-dashboard-expense-aggregate="true" className="block text-[10px] font-medium leading-3 text-[#607A91] [html[data-theme=dark]_&]:text-[#B6CBDD]">Gộp {item.aggregateCount} danh mục còn lại</span> : null}
+                </div>
+                <div className="flex min-w-0 flex-wrap items-baseline justify-end gap-x-1.5 gap-y-0 text-right">
+                  <span data-dashboard-expense-amount="true" className="block min-w-0 break-words text-[12px] font-semibold leading-4 tabular-nums text-[#476881] [html[data-theme=dark]_&]:text-[#D9E8F5] sm:text-[13px]">{formatVND(item.value)}</span>
+                  <span data-dashboard-expense-percent="true" title={share.toFixed(1) + "% tổng chi"} className="min-w-[4ch] shrink-0 text-[11px] font-bold leading-4 tabular-nums text-[#285D8B] [html[data-theme=dark]_&]:text-[#A5D7FF]">{Math.round(share)}%</span>
                 </div>
               </div>
-              <div aria-hidden="true" className="relative flex h-full min-h-12 min-w-0 items-center border-x border-[#E0EAF3] [html[data-theme=dark]_&]:border-[#344E62]">
-                <span className="pointer-events-none absolute inset-y-0 left-1/2 border-l border-[#E0EAF3] [html[data-theme=dark]_&]:border-[#344E62]" />
-                <span data-dashboard-expense-bar="true" className="relative h-5 rounded-r-sm sm:h-6" style={{ width: item.value / scale * 100 + "%", backgroundColor: color }} />
+              <div data-dashboard-expense-bar-band="true" aria-hidden="true" className="relative flex h-5 w-full min-w-0 items-center border-x border-[#E0EAF3] [html[data-theme=dark]_&]:border-[#344E62]">
+                <span className="pointer-events-none absolute inset-y-0 left-1/2 border-l border-dashed border-[#DCE7F0] [html[data-theme=dark]_&]:border-[#344E62]" />
+                <span data-dashboard-expense-bar="true" className="relative h-3.5 rounded-r-sm sm:h-4" style={{ width: item.value / scale * 100 + "%", backgroundColor: color }} />
               </div>
             </div>
           );
         })}
       </div>
-      <p className="mt-2 text-[11px] font-medium leading-4 text-[#607A91] [html[data-theme=dark]_&]:text-[#B6CBDD]">Tỷ lệ hiển thị được làm tròn đến số nguyên.</p>
+      <p className="mt-1.5 text-[10px] font-medium leading-4 text-[#607A91] [html[data-theme=dark]_&]:text-[#B6CBDD]">Tỷ lệ hiển thị được làm tròn đến số nguyên.</p>
     </figure>
   );
 }
@@ -589,60 +598,57 @@ export default function DashboardVisualOverview({
         )}
       </ChartCard>
 
-      <ChartCard title="Chi tiêu theo danh mục" subtitle="So sánh số tiền đã chi theo từng nhóm" hint={monthMode ? "Tháng " + month + "/" + year : "Năm " + year} icon={<ChartPie size={18} />} insight="expenses" className="flex min-w-0 flex-col lg:col-span-5">
+      <ChartCard title="Chi tiêu theo danh mục" hint={monthMode ? "Tháng " + month + "/" + year : "Năm " + year} icon={<ChartPie size={18} />} insight="expenses" className="flex min-w-0 flex-col lg:col-span-5">
         {!spendingReady ? (
           <div className="mt-4"><LoadingChart /></div>
         ) : totalExpense <= 0 ? (
           <div className="mt-4"><EmptyChart>Chưa có khoản chi thực tế trong kỳ</EmptyChart></div>
         ) : (
-          <div data-dashboard-visual-chart="expenses" className="mt-3 flex min-h-[260px] min-w-0 flex-1 flex-col gap-3">
+          <div data-dashboard-visual-chart="expenses" className="mt-2.5 flex min-w-0 flex-1 flex-col gap-3">
             <div
               data-dashboard-expense-summary="true"
-              className="flex min-w-0 flex-col items-start gap-3 sm:flex-row sm:justify-between rounded-2xl border border-[#DEEAF5] bg-linear-to-br from-[#F4F9FF] via-white to-[#F6FAFE] p-3.5 shadow-[0_8px_22px_-19px_rgba(32,82,130,0.35)] sm:p-4"
+              className="min-w-0 rounded-xl border border-[#DEEAF5] bg-[#F5F9FF] px-3 py-2.5"
             >
-              <div className="min-w-0 flex-1">
-                <p className="text-[11px] font-bold uppercase tracking-[.09em] text-[#607B91]">Tổng chi thực tế</p>
+              <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+                <p className="text-[11px] font-semibold leading-4 text-[#607B91] [html[data-theme=dark]_&]:text-[#B6CBDD]">Tổng chi thực tế</p>
+                <span data-dashboard-expense-group-count="true" className="text-[10px] font-medium leading-4 text-[#607B91] [html[data-theme=dark]_&]:text-[#B6CBDD]">
+                  {otherExpenseCount > 0 ? (expenses.length - 1) + " nhóm chính + Khác" : expenses.length + " nhóm chi tiêu"}
+                </span>
+              </div>
+              <div data-dashboard-expense-total-line="true" className="mt-0.5 flex min-w-0 flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
                 <p
                   data-dashboard-expense-total="true"
-                  className="mt-1 whitespace-nowrap text-[clamp(19px,6vw,28px)] font-extrabold leading-tight tracking-tight tabular-nums text-[#183C5A]"
+                  className="min-w-0 break-words text-[clamp(19px,5.6vw,24px)] font-extrabold leading-tight tracking-tight tabular-nums text-[#183C5A]"
                 >
                   {formatVND(totalExpense)}
                 </p>
-                <p data-dashboard-expense-income-share="true" className="mt-1 text-[12px] font-bold text-[#37688A]">{incomeShare(totalExpense)}</p>
-                {dominantExpense ? (
-                  <p data-dashboard-expense-primary="true" className="mt-2 flex min-w-0 items-start gap-1.5 text-[11px] font-medium leading-4 text-[#5A7289]">
-                    <span
-                      aria-hidden="true"
-                      className="mt-1 size-2 shrink-0 rounded-full"
-                      style={{ backgroundColor: EXPENSE_COLORS[dominantExpenseIndex % EXPENSE_COLORS.length] }}
-                    />
-                    <span className="min-w-0 break-words">
-                      Chi nhiều nhất: <strong className="font-extrabold text-[#315979]">{dominantExpense.name}</strong> · {dominantExpenseShare}% tổng chi
-                    </span>
+                <p data-dashboard-expense-income-share="true" className="text-[11px] font-bold leading-4 text-[#37688A] [html[data-theme=dark]_&]:text-[#A5D7FF]">{incomeShare(totalExpense)}</p>
+              </div>
+              {dominantExpense ? (
+                <p data-dashboard-expense-primary="true" className="mt-1 flex min-w-0 items-start gap-1.5 text-[11px] font-medium leading-4 text-[#5A7289]">
+                  <span aria-hidden="true" className="mt-1 size-2 shrink-0 rounded-full" style={{ backgroundColor: EXPENSE_COLORS[dominantExpenseIndex % EXPENSE_COLORS.length] }} />
+                  <span className="min-w-0 break-words">
+                    Chi nhiều nhất: <strong className="font-extrabold text-[#315979]">{dominantExpense.name}</strong> · {dominantExpenseShare}% tổng chi
+                  </span>
+                </p>
+              ) : null}
+              <div data-dashboard-expense-planning-summary="true" className="mt-2 grid min-w-0 grid-cols-2 gap-x-2 border-t border-[#DCEAF9] pt-2 [html[data-theme=dark]_&]:border-[#35566C]">
+                <div className="min-w-0">
+                  <p className="text-[11px] font-bold leading-4 text-[#456B91] [html[data-theme=dark]_&]:text-[#A5D7FF]">Chi tiêu cố định</p>
+                  <p data-dashboard-expense-fixed="true" className="mt-0.5 min-w-0 break-words text-[13px] font-extrabold leading-5 tracking-tight tabular-nums text-[#24537D] [html[data-theme=dark]_&]:text-[#CCE6FF] sm:text-[14px]">{formatVND(fixedExpense)}</p>
+                  <p className="text-[11px] leading-4 font-medium text-[#5D7992] [html[data-theme=dark]_&]:text-[#B6CBDD]">{incomeShare(fixedExpense)}</p>
+                </div>
+                <div className="min-w-0 border-l border-[#DCEAF9] pl-2 [html[data-theme=dark]_&]:border-[#35566C]">
+                  <p className="text-[11px] font-bold leading-4 text-[#98633E] [html[data-theme=dark]_&]:text-[#FFD2A8]">Chi tiêu biến đổi</p>
+                  <p data-dashboard-expense-variable="true" className="mt-0.5 min-w-0 break-words text-[13px] font-extrabold leading-5 tracking-tight tabular-nums text-[#87532F] [html[data-theme=dark]_&]:text-[#FFD2A8] sm:text-[14px]">{formatVND(variableExpense)}</p>
+                  <p className="text-[11px] leading-4 font-medium text-[#8A6952] [html[data-theme=dark]_&]:text-[#D9C0AA]">{incomeShare(variableExpense)}</p>
+                </div>
+                {totalExpense > fixedExpense + variableExpense ? (
+                  <p data-dashboard-expense-unclassified="true" className="col-span-2 mt-1.5 text-[11px] font-medium leading-4 text-[#657C90] [html[data-theme=dark]_&]:text-[#B6CBDD]">
+                    Chi tiêu chưa thuộc nhóm cố định/biến đổi: {formatVND(totalExpense - fixedExpense - variableExpense)}
                   </p>
                 ) : null}
               </div>
-              <span data-dashboard-expense-group-count="true" className="inline-flex shrink-0 items-center rounded-full border border-[#DCE8F4] bg-white px-3 py-1.5 text-[11px] font-bold text-[#486782] shadow-sm">
-                {otherExpenseCount > 0 ? (expenses.length - 1) + " nhóm chính + Khác" : expenses.length + " nhóm chi tiêu"}
-              </span>
-            </div>
-
-            <div data-dashboard-expense-planning-summary="true" className="grid min-w-0 grid-cols-2 gap-2">
-              <div className="min-w-0 rounded-2xl border border-[#D8E6F7] bg-[#F1F7FF] p-3">
-                <p className="text-[11px] font-bold text-[#456B91]">Chi tiêu cố định</p>
-                <p data-dashboard-expense-fixed="true" className="mt-1 whitespace-nowrap text-[clamp(11px,3.1vw,15px)] font-extrabold tabular-nums text-[#24537D] sm:text-[17px]">{formatVND(fixedExpense)}</p>
-                <p className="mt-1 text-[11px] font-semibold text-[#5D7992]">{incomeShare(fixedExpense)}</p>
-              </div>
-              <div className="min-w-0 rounded-2xl border border-[#F1E1D6] bg-[#FFF7F1] p-3">
-                <p className="text-[11px] font-bold text-[#98633E]">Chi tiêu biến đổi</p>
-                <p data-dashboard-expense-variable="true" className="mt-1 whitespace-nowrap text-[clamp(11px,3.1vw,15px)] font-extrabold tabular-nums text-[#87532F] sm:text-[17px]">{formatVND(variableExpense)}</p>
-                <p className="mt-1 text-[11px] font-semibold text-[#9A765C]">{incomeShare(variableExpense)}</p>
-              </div>
-              {totalExpense > fixedExpense + variableExpense ? (
-                <p data-dashboard-expense-unclassified="true" className="col-span-2 text-[11px] font-medium text-[#657C90]">
-                  Chi tiêu chưa thuộc nhóm cố định/biến đổi: {formatVND(totalExpense - fixedExpense - variableExpense)}
-                </p>
-              ) : null}
             </div>
 
             <ExpenseCategoryBarChart rows={expenses} total={totalExpense} />
