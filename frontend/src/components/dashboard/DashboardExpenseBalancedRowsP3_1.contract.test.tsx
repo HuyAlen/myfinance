@@ -28,14 +28,14 @@ function render(count = transactions.length) {
 }
 
 describe("DASHBOARD-EXPENSE-BALANCED-ROWS-P3.1", () => {
-  it("gives Nhà ở and Con Cái the exact same row footprint despite 59% vs 11% shares", () => {
+  it("uses identical chart-row layout and differing monetary bar lengths for 59% vs 11% shares", () => {
     const html = render();
-    expect(html).toContain('data-dashboard-expense-layout="equal-height-rows"');
-    const rows = [...html.matchAll(/<div[^>]*data-dashboard-expense-balanced-row="true"[^>]*>/g)];
+    expect(html).toContain('data-dashboard-expense-chart="horizontal"');
+    const rows = [...html.matchAll(/<div[^>]*data-dashboard-expense-bar-row="true"[^>]*>/g)];
     expect(rows).toHaveLength(5);
     for (const row of rows) {
-      expect(row[0]).toContain("min-h-[64px]");
-      expect(row[0]).toContain("flex-1");
+      expect(row[0]).toContain("min-h-12");
+      expect(row[0]).toContain("grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]");
       expect(row[0]).not.toContain("style=\"flex:");
     }
     expect(html).toContain("Nhà ở");
@@ -46,9 +46,9 @@ describe("DASHBOARD-EXPENSE-BALANCED-ROWS-P3.1", () => {
     expect(html).toContain("1.208.000 đ");
   });
 
-  it("keeps accurate per-group proportional meters, exact VND amounts and grouping", () => {
+  it("keeps accurate per-group proportional bars, exact VND amounts and grouping", () => {
     const html = render();
-    const meters = [...html.matchAll(/<div[^>]*data-dashboard-expense-category-meter="true"[^>]*>/g)];
+    const meters = [...html.matchAll(/<span[^>]*data-dashboard-expense-bar="true"[^>]*>/g)];
     expect(meters).toHaveLength(5);
     const expected = values.reduce((a, b) => a + b, 0);
     expect(expected).toBe(10_963_054);
@@ -58,26 +58,26 @@ describe("DASHBOARD-EXPENSE-BALANCED-ROWS-P3.1", () => {
       expect(html).toContain(name);
     }
     expect((html.match(/data-dashboard-expense-amount="true"/g) ?? [])).toHaveLength(5);
-    expect(html).toContain('data-dashboard-expense-desktop-composition="100"');
-    expect(html).toContain("100% tổng chi");
+    expect(html).toContain('data-dashboard-expense-axis="true"');
+    expect(html).toContain("Tỷ trọng trong tổng chi");
     expect(html).toContain("10.963.054 đ");
     expect(html).toContain("4 nhóm chính + Khác");
   });
 
   it("still renders one row and its 100% share when only one category has actual spending", () => {
     const html = render(1);
-    expect((html.match(/data-dashboard-expense-balanced-row="true"/g) ?? [])).toHaveLength(1);
+    expect((html.match(/data-dashboard-expense-bar-row="true"/g) ?? [])).toHaveLength(1);
     expect(html).toContain("100%");
     expect(html).not.toContain("4 nhóm chính + Khác");
   });
 
-  it("retains mobile-specific expense cards, no-data state and no wallet mutations", () => {
+  it("keeps a single responsive plot and the no-data state", () => {
     const html = render();
-    expect((html.match(/data-dashboard-expense-mobile-meter="true"/g) ?? [])).toHaveLength(5);
-    expect(html).toContain('data-dashboard-mobile-expense-list="true"');
-    expect(html).toContain("không phải mức dùng ngân sách");
+    expect((html.match(/data-dashboard-expense-bar="true"/g) ?? [])).toHaveLength(5);
+    expect(html).toContain('data-dashboard-expense-plot="true"');
+    expect(html).not.toContain('role="progressbar"');
     const empty = render(0);
     expect(empty).toContain("Chưa có khoản chi thực tế trong kỳ");
-    expect(empty).not.toContain('data-dashboard-expense-layout="equal-height-rows"');
+    expect(empty).not.toContain('data-dashboard-expense-chart="horizontal"');
   });
 });

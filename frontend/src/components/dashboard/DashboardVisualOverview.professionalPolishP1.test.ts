@@ -2,10 +2,11 @@ import { describe, expect, it } from "vitest";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { BudgetSpending } from "@/src/services/finance/financeCalculations";
-import type { Wallet } from "@/src/types/finance";
+import type { Category, Transaction, Wallet } from "@/src/types/finance";
 import DashboardVisualOverview, {
   getDashboardWalletVisualRows,
   getDashboardWalletDonutSegments,
+  getDashboardExpenseBarScale,
   getDashboardBudgetVisualRows,
   groupDashboardExpenseSlices,
 } from "./DashboardVisualOverview";
@@ -160,6 +161,48 @@ describe("MYFINANCE DASHBOARD PROFESSIONAL POLISH P1 visual semantics", () => {
     expect(noPositive).not.toContain('data-dashboard-wallet-donut="true"');
     expect(noPositive).toContain("Chưa có ví với số dư dương");
     expect(noPositive).toContain("1 ví số dư âm không nằm trong tổng số dư dương");
+  });
+
+  it("uses a zero-based common currency scale and exact proportional lengths on the expense chart", () => {
+    const amounts = [6_400_000, 4_200_000, 3_000_000, 2_000_000, 900_000, 800_000];
+    const categories: Category[] = amounts.map((_, i) => ({
+      id: "category-" + i, name: "Nhóm chi " + i, type: "expense",
+    }));
+    const transactions: Transaction[] = amounts.map((amount, i) => ({
+      id: "tx-" + i, type: "expense", amount, categoryId: categories[i].id,
+      walletId: "wallet", note: "", date: "2026-12-01",
+    }));
+    const render = (rows: Transaction[]) => renderToStaticMarkup(React.createElement(DashboardVisualOverview, {
+      cashFlowChart: null, cashFlowReady: true, spendingReady: true, budgetReady: true,
+      walletsReady: true, monthMode: true, year: 2026, month: 12,
+      categories, transactions: rows, budgetSpending: [], wallets: [],
+    }));
+
+    expect(getDashboardExpenseBarScale([])).toBe(0);
+    expect(getDashboardExpenseBarScale([{ name: "invalid", value: NaN }, { name: "zero", value: 0 }])).toBe(0);
+    expect(getDashboardExpenseBarScale([{ name: "large", value: 6_400_000 }])).toBe(8_000_000);
+    const html = render(transactions);
+    expect(html).toContain('data-dashboard-expense-chart="horizontal"');
+    expect(html).toContain('data-dashboard-expense-scale="8000000"');
+    expect(html).toContain('data-dashboard-expense-axis="true"');
+    expect(html).toContain("Số tiền (triệu đồng)");
+    expect(html).toContain("17.300.000 đ");
+    expect(html).toContain("6.400.000 đ");
+    expect(html).toContain("1.700.000 đ");
+    expect(html).toContain("Gộp 2 danh mục còn lại");
+    expect((html.match(/data-dashboard-expense-chart="horizontal"/g) ?? [])).toHaveLength(1);
+    expect((html.match(/data-dashboard-expense-bar-row="true"/g) ?? [])).toHaveLength(5);
+    const widths = [...html.matchAll(/data-dashboard-expense-bar="true"[^>]*style="width:([\d.]+)%/g)].map((match) => Number(match[1]));
+    expect(widths).toHaveLength(5);
+    [80, 52.5, 37.5, 25, 21.25].forEach((expected, index) => expect(widths[index]).toBeCloseTo(expected, 6));
+    expect(html).not.toContain('role="progressbar"');
+    expect(html).not.toContain("data-dashboard-expense-mobile-meter");
+    expect(html).not.toContain("data-dashboard-expense-desktop-composition");
+    expect(html).toContain("Tỷ trọng trong tổng chi");
+
+    expect(render([])).toContain("Chưa có khoản chi thực tế trong kỳ");
+    expect(render([])).not.toContain('data-dashboard-expense-chart="horizontal"');
+    expect(render(transactions.slice(0, 1))).toContain(">100%");
   });
 
 });

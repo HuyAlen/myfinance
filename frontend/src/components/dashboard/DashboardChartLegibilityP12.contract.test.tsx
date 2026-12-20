@@ -35,7 +35,7 @@ describe("MYFINANCE DASHBOARD CHART LEGIBILITY P1.2", () => {
     budgetSpending, wallets,
   }));
 
-  it("uses readable type sizes for treemap names and actual amounts", () => {
+  it("uses readable type sizes for expense chart names and actual amounts", () => {
     expect(openingTag(html, "data-dashboard-expense-name")).toContain("sm:text-[13px]");
     expect(openingTag(html, "data-dashboard-expense-amount")).toContain("sm:text-[13px]");
     expect(html).toContain("4.307.175 đ");

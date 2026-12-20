@@ -35,12 +35,12 @@ function render(rows = budgets) {
 }
 
 describe("MYFINANCE MOBILE IPHONE BUDGET CLARITY P1", () => {
-  it("renders readable mobile category rows with amounts and keeps desktop mosaic", () => {
+  it("renders a single responsive expense chart with readable names and amounts", () => {
     const html = render();
-    expect(html).toContain('data-dashboard-mobile-expense-list="true"');
-    expect(html).toContain('data-dashboard-mobile-expense-name="true"');
-    expect(html).toContain('data-dashboard-mobile-expense-amount="true"');
-    expect(html).toContain('sm:flex sm:h-[268px]');
+    expect(html).toContain('data-dashboard-expense-chart="horizontal"');
+    expect(html).toContain('data-dashboard-expense-name="true"');
+    expect(html).toContain('data-dashboard-expense-amount="true"');
+    expect(html).toContain('data-dashboard-expense-axis="true"');
     expect(html).toContain("7.224.900 đ");
   });
 

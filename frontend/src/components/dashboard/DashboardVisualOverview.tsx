@@ -29,19 +29,8 @@ import {
   type BudgetSpending,
 } from "@/src/services/finance/financeCalculations";
 
-// Same category order across balanced desktop rows and 100% bars. Colors
-// identify groups; bar lengths encode actual shares, never budget usage.
+// Category identities for the shared expense plot; these are not budget status colors.
 const EXPENSE_COLORS = ["#3987E8", "#E99B69", "#43A996", "#8D91CA", "#94A9C6"];
-
-// The colour is a category identity, not an over/under-budget signal.
-// Light gradients add depth without reducing label readability on small tiles.
-const EXPENSE_TILE_TONES = [
-  { surface: "bg-linear-to-br from-[#E7F1FF] to-[#D9E9FF]", ink: "text-[#235482]" },
-  { surface: "bg-linear-to-br from-[#FFF0E6] to-[#FBE2D3]", ink: "text-[#8B4E2D]" },
-  { surface: "bg-linear-to-br from-[#E4F7F0] to-[#D3F0E6]", ink: "text-[#286F65]" },
-  { surface: "bg-linear-to-br from-[#EDF0FF] to-[#E0E5FA]", ink: "text-[#505D91]" },
-  { surface: "bg-linear-to-br from-[#EAF2FA] to-[#DCE9F5]", ink: "text-[#365E7D]" },
-] as const;
 const WALLET_COLORS = ["#327DE3", "#16A39B", "#E3A044", "#8B79D6", "#E27A91", "#8193A8"];
 
 type ExpenseSlice = { name: string; value: number; aggregateCount?: number };
@@ -77,6 +66,17 @@ export function groupDashboardExpenseSlices(
   return remainder > 0
     ? [...head, { name: "Danh mục khác", value: remainder, aggregateCount: positive.length - maxCategories }]
     : head;
+}
+
+/** A zero-based, rounded currency domain shared by every expense bar. */
+export function getDashboardExpenseBarScale(items: ExpenseSlice[]) {
+  const peak = items.reduce((max, item) => Number.isFinite(item.value) && item.value > max ? item.value : max, 0);
+  if (peak === 0) return 0;
+  const rawStep = Math.max(1, peak / 4);
+  const magnitude = 10 ** Math.floor(Math.log10(rawStep));
+  const normalized = rawStep / magnitude;
+  const step = magnitude * (normalized <= 1 ? 1 : normalized <= 2 ? 2 : normalized <= 5 ? 5 : 10);
+  return Math.ceil(peak / step) * step;
 }
 
 /**
@@ -388,6 +388,71 @@ function WalletBalanceDonut({
   );
 }
 
+/** One shared monetary bar plot on both mobile and desktop. */
+function ExpenseCategoryBarChart({
+  rows,
+  total,
+}: {
+  rows: ExpenseSlice[];
+  total: number;
+}) {
+  const scale = getDashboardExpenseBarScale(rows);
+  if (!(scale > 0) || !(total > 0)) return null;
+
+  const unit = scale >= 1_000_000_000 ? { divisor: 1_000_000_000, label: "tỷ đồng" }
+    : scale >= 1_000_000 ? { divisor: 1_000_000, label: "triệu đồng" }
+      : scale >= 1_000 ? { divisor: 1_000, label: "nghìn đồng" }
+        : { divisor: 1, label: "đồng" };
+  const tick = (value: number) => (value / unit.divisor).toLocaleString("vi-VN", { maximumFractionDigits: 2 });
+  const columns = "grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] items-center gap-x-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)] sm:gap-x-3";
+
+  return (
+    <figure data-dashboard-expense-chart="horizontal" data-dashboard-expense-scale={scale} aria-label="Biểu đồ chi tiêu theo danh mục" className="min-w-0">
+      <figcaption className={columns + " mb-1 text-[11px] font-semibold leading-4 text-[#607A91] [html[data-theme=dark]_&]:text-[#B6CBDD]"}>
+        <span>Tỷ trọng trong tổng chi</span>
+        <span className="text-right">Số tiền ({unit.label})</span>
+      </figcaption>
+      <div className={columns + " text-[10px] font-semibold tabular-nums text-[#607A91] [html[data-theme=dark]_&]:text-[#B6CBDD] sm:text-[11px]"}>
+        <span>Danh mục</span>
+        <div data-dashboard-expense-axis="true" className="flex min-w-0 justify-between gap-1 border-b border-[#DCE7F0] pb-1 [html[data-theme=dark]_&]:border-[#344E62]" aria-label={"Trục tiền từ 0 đến " + formatVND(scale)}>
+          <span>0</span>
+          <span>{tick(scale / 2)}</span>
+          <span>{tick(scale)}</span>
+        </div>
+      </div>
+      <div data-dashboard-expense-plot="true" role="list" aria-label="Chi tiêu theo danh mục">
+        {rows.map((item, index) => {
+          const share = item.value / total * 100;
+          const color = EXPENSE_COLORS[index % EXPENSE_COLORS.length];
+          return (
+            <div
+              key={item.name + index}
+              data-dashboard-expense-bar-row="true"
+              role="listitem"
+              aria-label={item.name + ": " + formatVND(item.value) + ", " + Math.round(share) + "% tổng chi" + (item.aggregateCount ? ", gộp " + item.aggregateCount + " danh mục" : "")}
+              className={columns + " min-h-12"}
+            >
+              <div className="min-w-0 py-1.5">
+                <span data-dashboard-expense-name="true" title={item.name} className="block min-w-0 whitespace-normal break-words text-[12px] font-bold leading-4 text-[#294A66] [html[data-theme=dark]_&]:text-[#E0EEF9] sm:text-[13px]">{item.name}</span>
+                {item.aggregateCount ? <span data-dashboard-expense-aggregate="true" className="block text-[10px] font-medium leading-3 text-[#607A91] [html[data-theme=dark]_&]:text-[#B6CBDD]">Gộp {item.aggregateCount} danh mục còn lại</span> : null}
+                <div className="mt-0.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-0">
+                  <span data-dashboard-expense-amount="true" className="block min-w-0 break-words text-[11px] font-semibold leading-4 tabular-nums text-[#476881] [html[data-theme=dark]_&]:text-[#D9E8F5] sm:text-[13px]">{formatVND(item.value)}</span>
+                  <span data-dashboard-expense-percent="true" title={share.toFixed(1) + "% tổng chi"} className="text-[11px] font-bold leading-4 tabular-nums text-[#285D8B] [html[data-theme=dark]_&]:text-[#A5D7FF]">{Math.round(share)}%</span>
+                </div>
+              </div>
+              <div aria-hidden="true" className="relative flex h-full min-h-12 min-w-0 items-center border-x border-[#E0EAF3] [html[data-theme=dark]_&]:border-[#344E62]">
+                <span className="pointer-events-none absolute inset-y-0 left-1/2 border-l border-[#E0EAF3] [html[data-theme=dark]_&]:border-[#344E62]" />
+                <span data-dashboard-expense-bar="true" className="relative h-5 rounded-r-sm sm:h-6" style={{ width: item.value / scale * 100 + "%", backgroundColor: color }} />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <p className="mt-2 text-[11px] font-medium leading-4 text-[#607A91] [html[data-theme=dark]_&]:text-[#B6CBDD]">Tỷ lệ hiển thị được làm tròn đến số nguyên.</p>
+    </figure>
+  );
+}
+
 /** Chart-first summary. All inputs are loaded/readied by DashboardPage. */
 export default function DashboardVisualOverview({
   cashFlowChart,
@@ -419,7 +484,7 @@ export default function DashboardVisualOverview({
   const incomeShare = (amount: number) => totalIncome > 0 ? Math.round(amount / totalIncome * 100) + "% thu nhập" : "—";
   const otherExpenseCount = expenses.find((item) => item.aggregateCount)?.aggregateCount ?? 0;
   const dominantExpenseIndex = expenses.reduce(
-    (largest, item, index) => item.value > (expenses[largest]?.value ?? -1) ? index : largest,
+    (largest, item, index) => !item.aggregateCount && item.value > (expenses[largest]?.value ?? -1) ? index : largest,
     0,
   );
   const dominantExpense = expenses[dominantExpenseIndex];
@@ -526,7 +591,7 @@ export default function DashboardVisualOverview({
         )}
       </ChartCard>
 
-      <ChartCard title="Chi tiêu theo danh mục" subtitle="Chi tiêu so với thu nhập · cơ cấu danh mục theo tổng chi" hint={monthMode ? "Tháng " + month + "/" + year : "Năm " + year} icon={<ChartPie size={18} />} insight="expenses" className="flex min-w-0 flex-col lg:col-span-5">
+      <ChartCard title="Chi tiêu theo danh mục" subtitle="So sánh số tiền đã chi theo từng nhóm" hint={monthMode ? "Tháng " + month + "/" + year : "Năm " + year} icon={<ChartPie size={18} />} insight="expenses" className="flex min-w-0 flex-col lg:col-span-5">
         {!spendingReady ? (
           <div className="mt-4"><LoadingChart /></div>
         ) : totalExpense <= 0 ? (
@@ -582,214 +647,7 @@ export default function DashboardVisualOverview({
               ) : null}
             </div>
 
-            {/* Desktop: one exact 100% composition rail explains the colours
-                before the proportional mosaic without implying budget use. */}
-            <div data-dashboard-expense-desktop-guide="true" className="hidden min-w-0 rounded-2xl border border-[#E4EDF6] bg-[#FCFEFF] px-3.5 py-3 sm:block">
-              <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-[#536F87]">
-                <span>Cơ cấu tổng chi</span>
-                <span className="shrink-0 tabular-nums text-[#315E84]">100% tổng chi</span>
-              </div>
-              <div
-                data-dashboard-expense-desktop-composition="100"
-                role="img"
-                aria-label={"Cơ cấu 100% tổng chi: " + expenses.map((item) => item.name + " " + Math.round(item.value / totalExpense * 100) + "%").join(", ")}
-                className="mt-2 flex h-3 w-full min-w-0 gap-[2px] overflow-hidden rounded-full bg-[#E6EFF7]"
-              >
-                {expenses.map((item, index) => (
-                  <span
-                    data-dashboard-expense-desktop-segment="true"
-                    key={item.name + index}
-                    aria-hidden="true"
-                    className="h-full min-w-0 rounded-[3px]"
-                    title={item.name + ": " + formatVND(item.value)}
-                    style={{
-                      width: (item.value / totalExpense) * 100 + "%",
-                      backgroundColor: EXPENSE_COLORS[index % EXPENSE_COLORS.length],
-                    }}
-                  />
-                ))}
-              </div>
-              <p className="mt-1.5 text-[10px] font-medium leading-4 text-[#71869A]">
-                Mỗi màu là một nhóm chi, tỷ lệ được tính trên tổng chi thực tế.
-              </p>
-            </div>
-
-            {/* iPhone: a single 100% composition bar makes it clear that
-                category colors are identifiers, not budget health statuses.
-                Compact rows show the exact money and their share of ALL spending. */}
-            <div
-              data-dashboard-expense-mobile-breakdown="true"
-              className="flex min-w-0 flex-col gap-2.5 sm:hidden"
-            >
-              <div
-                data-dashboard-expense-share-guide="true"
-                className="rounded-xl border border-[#DFE9F4] bg-[#F4F8FD] px-3 py-2.5"
-              >
-                <p className="text-[12px] font-extrabold leading-5 text-[#2B5C85]">
-                  Cơ cấu tổng chi <span className="font-bold text-[#58758E]">· 100%</span>
-                </p>
-                <p className="mt-0.5 text-[11px] font-medium leading-4 text-[#5A7289]">
-                  Mỗi màu là một nhóm chi. % là phần của tổng tiền đã chi, không phải mức dùng ngân sách.
-                </p>
-                <div
-                  data-dashboard-expense-composition="100"
-                  role="img"
-                  aria-label={"Cơ cấu 100% tổng chi: " + expenses.map((item) => item.name + " " + Math.round(item.value / totalExpense * 100) + "%").join(", ")}
-                  className="mt-2.5 flex h-3.5 w-full overflow-hidden rounded-full bg-[#E1EAF4]"
-                >
-                  {expenses.map((item, index) => (
-                    <span
-                      data-dashboard-expense-composition-segment="true"
-                      key={item.name + index}
-                      aria-hidden="true"
-                      className="h-full min-w-0"
-                      style={{
-                        width: (item.value / totalExpense) * 100 + "%",
-                        backgroundColor: EXPENSE_COLORS[index % EXPENSE_COLORS.length],
-                      }}
-                    />
-                  ))}
-                </div>
-              </div>
-              <div data-dashboard-mobile-expense-list="true" role="list" aria-label="Chi tiêu theo danh mục" className="grid min-w-0 gap-2">
-                {expenses.map((item, index) => {
-                  const share = (item.value / totalExpense) * 100;
-                  return (
-                    <div
-                      data-dashboard-expense-share-row="true"
-                      role="listitem"
-                      aria-label={item.name + ": " + formatVND(item.value) + ", " + Math.round(share) + "% tổng chi"}
-                      key={item.name + index}
-                      className="min-w-0 rounded-2xl border border-[#E1EBF5] bg-white px-3 py-3 shadow-[0_8px_18px_-16px_rgba(35,80,125,0.35)]"
-                    >
-                      <div className="flex min-w-0 items-start gap-2.5">
-                        <span
-                          aria-hidden="true"
-                          className="mt-1.5 size-3 shrink-0 rounded-[4px]"
-                          style={{ backgroundColor: EXPENSE_COLORS[index % EXPENSE_COLORS.length] }}
-                        />
-                        <div className="min-w-0 flex-1">
-                          <span
-                            data-dashboard-mobile-expense-name="true"
-                            className="block min-w-0 whitespace-normal break-words text-[13px] font-bold leading-[1.4] text-[#294A66]"
-                          >
-                            {item.name}
-                          </span>
-                          {item.aggregateCount ? (
-                            <p data-dashboard-expense-aggregate="true" className="mt-0.5 text-[11px] font-medium leading-4 text-[#607990]">
-                              Gộp {item.aggregateCount} danh mục còn lại
-                            </p>
-                          ) : null}
-                          <p data-dashboard-mobile-expense-amount="true" className="mt-1 min-w-0 whitespace-nowrap text-[clamp(10px,3vw,13px)] font-semibold leading-5 tabular-nums text-[#44647D]">
-                            {formatVND(item.value)}
-                          </p>
-                        </div>
-                        <div className="flex shrink-0 flex-col items-end gap-0.5">
-                          <strong data-dashboard-mobile-expense-percent="true" title={share.toFixed(1) + "% tổng chi"} className="whitespace-nowrap text-[15px] font-extrabold leading-5 tabular-nums text-[#285D8B]">
-                            {Math.round(share)}%
-                          </strong>
-                          <span className="text-[10px] font-semibold leading-4 text-[#678097]">tổng chi</span>
-                        </div>
-                      </div>
-                      <div data-dashboard-expense-mobile-meter="true" aria-hidden="true" className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-[#EAF1F8]">
-                        <span
-                          className="block h-full rounded-full"
-                          style={{ width: share + "%", backgroundColor: EXPENSE_COLORS[index % EXPENSE_COLORS.length] }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-              <p className="px-0.5 text-[11px] font-medium leading-4 text-[#6A8297]">
-                Tỷ lệ hiển thị được làm tròn đến số nguyên.
-              </p>
-            </div>
-            {/* Balanced category rows: each label has equal reading space.
-                The exact ratio lives in the 100% rail and each row meter;
-                area is intentionally NOT encoded by tile size. */}
-            <div
-              data-dashboard-expense-mosaic="balanced"
-              data-dashboard-expense-layout="equal-height-rows"
-              role="list"
-              aria-label="Chi tiêu theo danh mục, tỷ trọng của từng nhóm"
-              className="hidden min-w-0 flex-1 flex-col gap-2 rounded-[20px] border border-[#E6EEF7] bg-[#F8FBFE] p-2.5 sm:flex sm:min-h-[330px]"
-            >
-              {expenses.map((item, index) => {
-                const share = (item.value / totalExpense) * 100;
-                const isLargest = index === dominantExpenseIndex;
-                return (
-                  <div
-                    key={item.name + index}
-                    data-dashboard-expense-tile="true"
-                    data-dashboard-expense-dominant={isLargest ? "true" : undefined}
-                    data-dashboard-expense-balanced-row="true"
-                    role="listitem"
-                    aria-label={item.name + ": " + formatVND(item.value) + ", " + Math.round(share) + "% tổng chi"}
-                    className={"group flex min-h-[64px] min-w-0 flex-1 flex-col justify-center gap-2 rounded-[15px] border border-white/90 px-3 py-2.5 shadow-[0_6px_18px_-15px_rgba(35,80,125,0.30)] transition-colors duration-200 hover:brightness-[0.985] " + EXPENSE_TILE_TONES[index % EXPENSE_TILE_TONES.length].surface}
-                  >
-                    <div className="flex min-w-0 items-center justify-between gap-2.5">
-                      <div className="flex min-w-0 flex-1 items-start gap-2">
-                        <span
-                          aria-hidden="true"
-                          className="mt-1.5 size-2.5 shrink-0 rounded-[4px]"
-                          style={{ backgroundColor: EXPENSE_COLORS[index % EXPENSE_COLORS.length] }}
-                        />
-                        <div className="min-w-0">
-                          <span
-                            data-dashboard-expense-name="true"
-                            title={item.name}
-                            className={"block min-w-0 whitespace-normal break-words text-[12px] font-extrabold leading-[1.3] sm:text-[13px] " + EXPENSE_TILE_TONES[index % EXPENSE_TILE_TONES.length].ink}
-                          >
-                            {item.name}
-                          </span>
-                          {item.aggregateCount ? (
-                            <span className="mt-0.5 block text-[10px] font-medium leading-3 text-[#607990]">
-                              Gộp {item.aggregateCount} danh mục
-                            </span>
-                          ) : null}
-                          {isLargest && share >= 35 ? (
-                            <span className="mt-0.5 block text-[10px] font-bold leading-3 text-[#356FAD]">
-                              Nhóm chi lớn nhất
-                            </span>
-                          ) : null}
-                        </div>
-                      </div>
-                      <div className="flex min-w-0 shrink-0 flex-col items-end text-right">
-                        <strong className="text-[17px] font-extrabold leading-5 tabular-nums text-[#254B6B] sm:text-[19px]">
-                          {Math.round(share)}%
-                        </strong>
-                        <span
-                          data-dashboard-expense-amount="true"
-                          className="block max-w-full whitespace-normal break-words text-[11px] font-bold leading-4 tabular-nums text-[#355976] sm:text-[12px]"
-                        >
-                          {formatVND(item.value)}
-                        </span>
-                      </div>
-                    </div>
-                    <div
-                      data-dashboard-expense-category-meter="true"
-                      role="progressbar"
-                      aria-label={item.name + ": tỷ trọng tổng chi"}
-                      aria-valuemin={0}
-                      aria-valuemax={100}
-                      aria-valuenow={share}
-                      aria-valuetext={share.toFixed(1) + "% tổng chi"}
-                      className="h-1.5 w-full overflow-hidden rounded-full bg-white/70"
-                    >
-                      <span
-                        aria-hidden="true"
-                        className="block h-full rounded-full"
-                        style={{
-                          width: share + "%",
-                          backgroundColor: EXPENSE_COLORS[index % EXPENSE_COLORS.length],
-                        }}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+            <ExpenseCategoryBarChart rows={expenses} total={totalExpense} />
           </div>
         )}
       </ChartCard>
