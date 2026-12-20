@@ -205,4 +205,29 @@ describe("MYFINANCE DASHBOARD PROFESSIONAL POLISH P1 visual semantics", () => {
     expect(render(transactions.slice(0, 1))).toContain(">100%");
   });
 
+  it("keeps a single compact annual summary with all amounts and an accessible view switch", () => {
+    const html = renderToStaticMarkup(React.createElement(DashboardVisualOverview, {
+      cashFlowChart: React.createElement("span", null, "cash-flow chart"),
+      cashFlowData: [
+        { label: "T1", cashIn: 20_000_000, cashOut: 25_000_000, netCashMovement: -5_000_000 },
+        { label: "T2", cashIn: null, cashOut: null, netCashMovement: null },
+      ],
+      cashFlowReady: true, spendingReady: true, budgetReady: true, walletsReady: true,
+      monthMode: true, year: 2026, month: 2,
+      categories: [], transactions: [], budgetSpending: [], wallets: [],
+    }));
+    expect((html.match(/data-dashboard-cashflow-summary="true"/g) ?? [])).toHaveLength(1);
+    expect(html).toContain('data-dashboard-cashflow-amount="in"');
+    expect(html).toContain('data-dashboard-cashflow-amount="out"');
+    expect(html).toContain('data-dashboard-cashflow-amount="net"');
+    expect(html).toContain("20.000.000 đ");
+    expect(html).toContain("25.000.000 đ");
+    expect(html).toContain("-5.000.000 đ");
+    expect(html).toContain("text-[#C8536A]");
+    expect(html).toContain('data-dashboard-cash-flow-tabs="true"');
+    expect(html).toContain("Luồng tiền");
+    expect(html).toContain("cash-flow chart");
+    expect(html).not.toContain(">Năm 2026<");
+  });
+
 });

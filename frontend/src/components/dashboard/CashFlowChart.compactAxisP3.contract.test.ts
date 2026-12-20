@@ -53,6 +53,6 @@ describe("MYFINANCE DASHBOARD CASH-FLOW COMPACT AXIS P3", () => {
     expect(source).toContain('dataKey="cashIn"');
     expect(source).toContain('dataKey="cashOut"');
     expect(source).toContain('dataKey="netCashMovement"');
-    expect(source).toContain('margin={{ top: 12, right: 4, bottom: 0, left: 0 }}');
+    expect(source).toContain('margin={{ top: 8, right: 6, bottom: 0, left: 0 }}');
   });
 });

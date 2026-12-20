@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { getCashFlowSelectedPoint, type CashFlowChartPoint } from "./CashFlowChart";
 
 const source = readFileSync(
   path.resolve(__dirname, "CashFlowChart.tsx"),
@@ -39,8 +40,9 @@ describe("CashFlowChart dashboard polish contract", () => {
     expect(source).toContain("firstActive - 1");
     expect(source).toContain("lastActive + 1");
     expect(source).toContain("if (firstActive === -1) return data");
-    expect(source).toContain('className="mt-4 flex flex-1 flex-col"');
-    expect(source).toContain('className="min-h-56 flex-1 xl:min-h-[300px]"');
+    expect(source).toContain('className="mt-1 flex min-w-0 flex-1 flex-col"');
+    expect(source).toContain('data-dashboard-cash-flow-plot="true"');
+    expect(source).toContain("h-[224px] min-w-0 shrink-0 sm:h-[280px] xl:h-[300px]");
     expect(source).toContain('height="100%"');
   });
 
@@ -64,8 +66,39 @@ describe("CashFlowChart dashboard polish contract", () => {
   });
 
   it("gives the net-cash line clear visual weight", () => {
-    expect(source).toContain("strokeWidth={3.75}");
-    expect(source).toContain("r: 4,");
-    expect(source).toContain("r: 5.5,");
+    expect(source).toContain("strokeWidth={2.75}");
+    expect(source).toContain("r: 3,");
+    expect(source).toContain("r: 4.5,");
+  });
+  it("keeps the selected-month values in a fixed accessible readout, never a floating overlay", () => {
+    expect(source).toContain('data-dashboard-cash-flow-readout="true"');
+    expect(source).toContain('data-dashboard-cash-flow-readout-amount="in"');
+    expect(source).toContain('data-dashboard-cash-flow-readout-amount="out"');
+    expect(source).toContain('data-dashboard-cash-flow-readout-amount="net"');
+    expect(source).toContain('content={() => null}');
+    expect(source).not.toContain('contentStyle=');
+    expect(source).toContain('aria-label="Tháng xem chi tiết dòng tiền"');
+    expect(source).toContain('onClick={(state) => selectChartPoint(state?.activeLabel)}');
+    expect(source).toContain('onChange={(event) => selectChartPoint(event.target.value)}');
+    expect(source).toContain('formatCashFlowReadoutValue(selectedPoint.netCashMovement)');
+    const plot = source.indexOf('data-dashboard-cash-flow-plot="true"');
+    const readout = source.indexOf('data-dashboard-cash-flow-readout="true"');
+    expect(readout).toBeGreaterThan(plot);
+  });
+
+  it("shows the latest observed month by default and never invents values for missing months", () => {
+    const months: CashFlowChartPoint[] = [
+      { label: "T1", cashIn: null, cashOut: null, netCashMovement: null },
+      { label: "T2", cashIn: 7_000_000, cashOut: 8_000_000, netCashMovement: -1_000_000 },
+      { label: "T3", cashIn: 0, cashOut: 0, netCashMovement: 0 },
+      { label: "T4", cashIn: 9_000_000, cashOut: 4_000_000, netCashMovement: 5_000_000 },
+      { label: "T5", cashIn: null, cashOut: null, netCashMovement: null },
+    ];
+    expect(getCashFlowSelectedPoint(months, null)).toEqual(months[3]);
+    expect(getCashFlowSelectedPoint(months, "T2")).toEqual(months[1]);
+    expect(getCashFlowSelectedPoint(months, "T3")).toEqual(months[3]);
+    expect(getCashFlowSelectedPoint(months, "T5")).toEqual(months[3]);
+    expect(getCashFlowSelectedPoint([], "T2")).toBeNull();
+    expect(getCashFlowSelectedPoint([months[0], months[2]], null)).toBeNull();
   });
 });

@@ -62,12 +62,12 @@ describe("MYFINANCE CASH FLOW IPHONE WIDE PLOT P4", () => {
     expect(source).toContain("maxBarSize={compactAxis ? 30 : 24}");
   });
 
-  it("exposes exact full-VND values for accessibility and tooltips despite compact mobile labels", () => {
+  it("exposes exact full-VND values for accessibility and the fixed readout despite compact mobile labels", () => {
     expect(source).toContain('<g role="img" aria-label={fullVND}>');
     expect(source).toContain("<title>{fullVND}</title>");
     expect(source).toContain("textAnchor=\"end\"");
     expect(source).toContain("tickFormatter={(value) => formatVND(Number(value))}");
-    expect(source).toContain("formatVND(Number(value))");
+    expect(source).toContain("formatCashFlowReadoutValue(selectedPoint.cashIn)");
     expect(source).toContain('dataKey="cashIn"');
     expect(source).toContain('dataKey="cashOut"');
     expect(source).toContain('dataKey="netCashMovement"');

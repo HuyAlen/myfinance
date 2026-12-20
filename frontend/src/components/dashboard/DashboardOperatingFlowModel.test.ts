@@ -76,7 +76,11 @@ describe("MYFINANCE-UI-P2 dashboard integration contract", () => {
   });
 
   it("uses native keyboard/touch controls and no automatic motion", () => {
-    expect(explorer).toContain('aria-pressed={view === "flow"}');
+    expect(explorer).toContain('aria-pressed={view === item.key}');
+    expect(explorer).toContain('onClick={() => setView(item.key)}');
+    expect(explorer).toContain('{ key: "trend", label: "Biểu đồ" }');
+    expect(explorer).toContain('{ key: "flow", label: "Luồng tiền" }');
+    expect(explorer).toContain('type="button"');
     expect(explorer).toContain('aria-label="Kỳ đối chiếu dòng tiền"');
     expect(explorer).toContain('aria-pressed={metric === item.key}');
     expect(explorer).toContain('aria-live="polite"');

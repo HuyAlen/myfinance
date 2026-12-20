@@ -78,18 +78,10 @@
 }
 
 /* CASHFLOW-EXPENSE-VISUAL-P2: scope to the two insight cards only. */
-:root[data-theme="dark"] .finance-shell [data-dashboard-insight-surface],
+:root[data-theme="dark"] .finance-shell [data-dashboard-insight-surface]:not([data-dashboard-insight-surface="cash-flow"]),
 :root[data-theme="dark"] .finance-shell [data-dashboard-visual-chart="expenses"] > div:first-child {
   background-color: #213545;
   border-color: #385268;
-}
-:root[data-theme="dark"] .finance-shell [data-dashboard-cashflow-summary] > div {
-  background: #233a4b;
-  border-color: #35566c;
-}
-:root[data-theme="dark"] .finance-shell [data-dashboard-cashflow-summary] strong,
-:root[data-theme="dark"] .finance-shell [data-dashboard-cashflow-summary] p {
-  color: #e4f0fa;
 }
 
 /* Expense summary dark colors. The shared monetary plot uses theme-aware utilities. */
