@@ -11,12 +11,20 @@ const ALLOCATION_STATUS_PRIORITY: Record<BudgetSpendingStatus, number> = {
   "no-spend": 2,
 };
 
-/** Over budget, near/at limit, then safe. Keep the existing limit order inside each group. */
+/** Over budget, near/at limit, then safe. */
 export function compareBudgetAllocationStatusPriority(
   a: BudgetSpendingStatus,
   b: BudgetSpendingStatus,
 ): number {
   return ALLOCATION_STATUS_PRIORITY[a] - ALLOCATION_STATUS_PRIORITY[b];
+}
+
+/** Greatest exceeded amount first; non-overspent rows tie at zero. */
+export function compareBudgetAllocationOverageAmount(
+  a: BudgetUsage,
+  b: BudgetUsage,
+): number {
+  return Math.max(0, b.spent - b.limit) - Math.max(0, a.spent - a.limit);
 }
 
 /** Highest attention first: over limit, exactly at limit, under limit. */

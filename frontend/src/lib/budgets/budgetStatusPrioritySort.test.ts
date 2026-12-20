@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compareBudgetAllocationStatusPriority, sortBudgetCardsByStatusPriority } from "./budgetStatusPrioritySort";
+import { compareBudgetAllocationOverageAmount, compareBudgetAllocationStatusPriority, sortBudgetCardsByStatusPriority } from "./budgetStatusPrioritySort";
 import { deriveBudgetSpendingStatus } from "@/src/services/finance/financeCalculations";
 
 type Case = { id: string; spent: number; limit: number };
@@ -38,6 +38,7 @@ describe("Budget allocation status priority", () => {
         deriveBudgetSpendingStatus(a.spent, a.limit),
         deriveBudgetSpendingStatus(b.spent, b.limit),
       ) ||
+      compareBudgetAllocationOverageAmount(a, b) ||
       b.limit - a.limit ||
       a.id.localeCompare(b.id, "vi"),
     );
@@ -79,13 +80,31 @@ describe("Budget allocation status priority", () => {
     ]).map((x) => x.id)).toEqual(["zero-over", "exact", "zero-spent"]);
   });
 
-  it("keeps descending limit and Vietnamese name ordering within each status group", () => {
+  it("ranks overspent rows by actual overage, not planned limit, total spend or utilization", () => {
+    const items = [
+      { id: "large-limit", spent: 10500, limit: 10000 },
+      { id: "small-limit", spent: 2200, limit: 1000 },
+      { id: "high-ratio", spent: 200, limit: 10 },
+      { id: "zero-limit", spent: 800, limit: 0 },
+      { id: "near", spent: 95000, limit: 100000 },
+      { id: "safe", spent: 40000, limit: 60000 },
+    ];
+    expect(sortAllocations(items).map((x) => x.id)).toEqual([
+      "small-limit", "zero-limit", "large-limit", "high-ratio", "near", "safe",
+    ]);
+    expect(compareBudgetAllocationOverageAmount(
+      { spent: 100, limit: 100 }, { spent: 10, limit: 1000 },
+    )).toBe(0);
+  });
+
+  it("keeps descending limit and Vietnamese name order when overage amounts tie", () => {
     expect(sortAllocations([
       { id: "Ỷ", spent: 101, limit: 100 },
-      { id: "Ă", spent: 102, limit: 100 },
+      { id: "Ă", spent: 101, limit: 100 },
+      { id: "larger-limit-tie", spent: 201, limit: 200 },
       { id: "A", spent: 20, limit: 100 },
       { id: "big", spent: 0, limit: 1000 },
-    ]).map((x) => x.id)).toEqual(["Ă", "Ỷ", "big", "A"]);
+    ]).map((x) => x.id)).toEqual(["larger-limit-tie", "Ă", "Ỷ", "big", "A"]);
     expect(compareBudgetAllocationStatusPriority("on-track", "no-spend")).toBe(0);
   });
 });
