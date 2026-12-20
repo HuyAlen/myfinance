@@ -5,9 +5,11 @@ import type { BudgetSpending } from "@/src/services/finance/financeCalculations"
 import type { Wallet } from "@/src/types/finance";
 import DashboardVisualOverview, {
   getDashboardWalletVisualRows,
+  getDashboardWalletDonutSegments,
   getDashboardBudgetVisualRows,
   groupDashboardExpenseSlices,
 } from "./DashboardVisualOverview";
+import { getDashboardWalletDistribution } from "./DashboardVisualMetrics";
 
 describe("MYFINANCE DASHBOARD PROFESSIONAL POLISH P1 visual semantics", () => {
   it("uses each positive wallet's share of all positive balances, never relative to the largest wallet", () => {
@@ -108,6 +110,56 @@ describe("MYFINANCE DASHBOARD PROFESSIONAL POLISH P1 visual semantics", () => {
     expect(excess[1]).toBeCloseTo(38 / 450 * 100);
     expect(excess[0]).toBeGreaterThan(excess[1]);
     expect(html).toContain('href="/transactions?categoryId=category-0&amp;month=2026-12&amp;type=expense"');
+  });
+
+  it("computes contiguous proportional donut arcs without losing the grouped long tail", () => {
+    const wallets: Wallet[] = [50, 20, 10, 8, 6, 4, 2].map((balance, i) => ({
+      id: "w" + i, name: "Ví " + i, balance, type: "cash",
+    }));
+    const rows = getDashboardWalletDistribution(getDashboardWalletVisualRows(wallets));
+    const segments = getDashboardWalletDonutSegments(rows);
+    expect(segments.map(({ startPercent, endPercent }) => [startPercent, endPercent])).toEqual([
+      [0, 50], [50, 70], [70, 80], [80, 88], [88, 94], [94, 100],
+    ]);
+    expect(segments[5].name).toBe("Ví khác");
+    expect(new Set(segments.map((segment) => segment.color)).size).toBe(6);
+    expect(getDashboardWalletDonutSegments([])).toEqual([]);
+    expect(getDashboardWalletDonutSegments(getDashboardWalletVisualRows([wallets[0]]))[0])
+      .toMatchObject({ startPercent: 0, endPercent: 100 });
+  });
+
+  it("renders the actual wallet donut, exact positive balance and a matching linked legend", () => {
+    const wallets: Wallet[] = [
+      { id: "momo", name: "Momo Con cái", balance: 750_000, type: "ewallet" },
+      { id: "bank", name: "Ngân hàng", balance: 250_000, type: "bank" },
+      { id: "negative", name: "Ví âm", balance: -100_000, type: "cash" },
+      { id: "zero", name: "Ví trống", balance: 0, type: "cash" },
+    ];
+    const render = (rows: Wallet[]) => renderToStaticMarkup(React.createElement(DashboardVisualOverview, {
+      cashFlowChart: null, cashFlowReady: true, spendingReady: true, budgetReady: true,
+      walletsReady: true, monthMode: true, year: 2026, month: 12,
+      categories: [], transactions: [], budgetSpending: [], wallets: rows,
+    }));
+    const html = render(wallets);
+    expect(html).toContain('data-dashboard-wallet-donut="true"');
+    expect(html).toContain("conic-gradient(#327DE3 0% 75%, #16A39B 75% 100%)");
+    expect(html).toContain("Tổng số dư dương");
+    expect(html).toContain("1.000.000 đ");
+    expect(html).toContain('data-dashboard-wallet-legend="true"');
+    expect(html).toContain("750.000 đ");
+    expect(html).toContain("250.000 đ");
+    expect(html).toContain('href="/wallets?walletId=momo"');
+    expect(html).toContain('href="/wallets?walletId=bank"');
+    expect(html).not.toContain('href="/wallets?walletId=negative"');
+    expect(html).not.toContain("flex-grow:75");
+    expect((html.match(/data-dashboard-wallet-swatch="true"/g) ?? [])).toHaveLength(2);
+    expect((html.match(/data-dashboard-wallet-row="true"/g) ?? [])).toHaveLength(2);
+    expect(html).toContain("1 ví số dư âm không nằm trong tổng số dư dương");
+
+    const noPositive = render(wallets.slice(2));
+    expect(noPositive).not.toContain('data-dashboard-wallet-donut="true"');
+    expect(noPositive).toContain("Chưa có ví với số dư dương");
+    expect(noPositive).toContain("1 ví số dư âm không nằm trong tổng số dư dương");
   });
 
 });

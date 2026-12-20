@@ -6,14 +6,8 @@ import DashboardCashFlowExplorer from "./DashboardCashFlowExplorer";
 import Link from "next/link";
 import {
   ArrowUpRight,
-  Banknote,
   BarChart3,
   ChartPie,
-  ChevronRight,
-  Coins,
-  CreditCard,
-  Landmark,
-  Layers,
   Wallet as WalletIcon,
 } from "lucide-react";
 import {
@@ -48,7 +42,7 @@ const EXPENSE_TILE_TONES = [
   { surface: "bg-linear-to-br from-[#EDF0FF] to-[#E0E5FA]", ink: "text-[#505D91]" },
   { surface: "bg-linear-to-br from-[#EAF2FA] to-[#DCE9F5]", ink: "text-[#365E7D]" },
 ] as const;
-const WALLET_COLORS = ["#3987E8", "#72AFE9", "#91C6EC", "#70C7BF", "#A4B5DD"];
+const WALLET_COLORS = ["#327DE3", "#16A39B", "#E3A044", "#8B79D6", "#E27A91", "#8193A8"];
 
 type ExpenseSlice = { name: string; value: number; aggregateCount?: number };
 
@@ -116,29 +110,29 @@ export function getDashboardWalletVisualRows(wallets: Wallet[]) {
 }
 
 
-const WALLET_ICON_TONES = [
-  "bg-[#E9F9F2] text-[#129C73]",
-  "bg-[#FFF0F1] text-[#D95470]",
-  "bg-[#EAF4FF] text-[#2F80D9]",
-  "bg-[#FFF4E7] text-[#C47A24]",
-  "bg-[#F0EDFF] text-[#7561BF]",
-];
+/** Cumulative, unrounded percentage stops for a true part-to-whole donut. */
+export function getDashboardWalletDonutSegments(
+  rows: ReturnType<typeof getDashboardWalletDistribution>,
+) {
+  let cursor = 0;
+  return rows.map((row, index) => {
+    const startPercent = cursor;
+    const endPercent = index === rows.length - 1
+      ? 100
+      : Math.min(100, cursor + row.sharePercent);
+    cursor = endPercent;
+    return {
+      ...row,
+      color: WALLET_COLORS[index % WALLET_COLORS.length],
+      startPercent,
+      endPercent,
+    };
+  });
+}
 
-function WalletCategoryGlyph({ type, index }: { type?: Wallet["type"]; index: number }) {
-  const Icon =
-    type === "cash" ? Banknote :
-    type === "bank" ? Landmark :
-    type === "ewallet" ? CreditCard :
-    type === "investment" ? Coins : Layers;
-
-  return (
-    <span
-      aria-hidden="true"
-      className={"flex size-10 shrink-0 items-center justify-center rounded-xl " + WALLET_ICON_TONES[index % WALLET_ICON_TONES.length]}
-    >
-      <Icon size={18} strokeWidth={2.1} />
-    </span>
-  );
+function formatWalletShare(percent: number) {
+  if (percent > 0 && percent < 0.1) return "<0,1%";
+  return percent.toLocaleString("vi-VN", { maximumFractionDigits: 1 }) + "%";
 }
 
 function LoadingChart({ height = "h-48" }: { height?: string }) {
@@ -326,6 +320,74 @@ function BudgetUsageChart({
   );
 }
 
+/** Actual proportional donut with a matching, compact, actionable legend. */
+function WalletBalanceDonut({
+  rows,
+  total,
+  negativeWalletCount,
+}: {
+  rows: ReturnType<typeof getDashboardWalletDistribution>;
+  total: number;
+  negativeWalletCount: number;
+}) {
+  const segments = getDashboardWalletDonutSegments(rows);
+  const gradient = "conic-gradient(" + segments.map((segment) =>
+    segment.color + " " + segment.startPercent + "% " + segment.endPercent + "%",
+  ).join(", ") + ")";
+
+  return (
+    <div data-dashboard-visual-chart="wallets" className="mt-3 flex min-w-0 flex-1 flex-col gap-3">
+      <div className="flex min-w-0 justify-center py-2">
+        <div
+          role="img"
+          data-dashboard-wallet-donut="true"
+          aria-label={"Phân bổ tổng số dư dương " + formatVND(total) + ": " + segments.map((wallet) => wallet.name + " " + formatWalletShare(wallet.sharePercent)).join(", ")}
+          className="relative aspect-square w-full max-w-[248px] shrink-0 rounded-full sm:max-w-[260px]"
+          style={{ backgroundImage: gradient }}
+        >
+          <div className="absolute inset-[20%] flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-full bg-white px-2 text-center [html[data-theme=dark]_&]:bg-[#172734]">
+            <p className="text-[10px] font-semibold leading-4 text-[#607A91] [html[data-theme=dark]_&]:text-[#B6CBDD] sm:text-[11px]">Tổng số dư dương</p>
+            <p data-dashboard-polish-amount="true" className="max-w-full break-words text-[clamp(16px,4.4vw,22px)] font-extrabold leading-tight tracking-tight tabular-nums text-[#183C5A] [html[data-theme=dark]_&]:text-[#E9F3FC]">{formatVND(total)}</p>
+          </div>
+        </div>
+      </div>
+      <div data-dashboard-wallet-legend="true" className="min-w-0">
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto_3rem] items-center gap-x-2 border-b border-[#E0EAF3] px-1 pb-1.5 text-[11px] font-semibold text-[#607A91] [html[data-theme=dark]_&]:border-[#344E62] [html[data-theme=dark]_&]:text-[#B6CBDD]">
+          <span>Ví</span>
+          <span className="text-right">Số dư</span>
+          <span className="text-right">Tỷ trọng</span>
+        </div>
+        {segments.map((wallet) => (
+          <Link
+            key={wallet.id}
+            data-dashboard-wallet-row="true"
+            href={wallet.id === "dashboard-wallet-other" ? buildWalletsHref() : buildWalletsHref({ walletId: wallet.id })}
+            aria-label={"Xem ví " + wallet.name + ": " + formatVND(wallet.balance) + ", " + formatWalletShare(wallet.sharePercent)}
+            title={wallet.name + ": " + formatVND(wallet.balance)}
+            className="group grid min-h-10 min-w-0 grid-cols-[minmax(0,1fr)_auto_3rem] items-center gap-x-2 rounded-md px-1 py-1.5 transition-colors hover:bg-blue-50/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3987E8] [html[data-theme=dark]_&]:hover:bg-[#29465D]"
+          >
+            <div className="flex min-w-0 items-start gap-2">
+              <span aria-hidden="true" data-dashboard-wallet-swatch="true" className="mt-1 size-2.5 shrink-0 rounded-full" style={{ backgroundColor: wallet.color }} />
+              <span data-dashboard-wallet-name="true" className="min-w-0 break-words text-[13px] font-bold leading-4 text-[#324F67] [html[data-theme=dark]_&]:text-[#E0EEF9]">{wallet.name}</span>
+            </div>
+            <strong data-dashboard-wallet-amount="true" className="text-right text-[13px] font-extrabold leading-5 tabular-nums text-[#173E5B] [html[data-theme=dark]_&]:text-[#E9F3FC]">{formatVND(wallet.balance)}</strong>
+            <span data-dashboard-wallet-percent="true" className="text-right text-[12px] font-bold leading-4 tabular-nums text-[#587791] [html[data-theme=dark]_&]:text-[#B6CBDD]">{formatWalletShare(wallet.sharePercent)}</span>
+          </Link>
+        ))}
+      </div>
+      {negativeWalletCount > 0 ? (
+        <p className="text-[12px] font-semibold leading-5 text-amber-700 [html[data-theme=dark]_&]:text-[#FFD18A]">{negativeWalletCount} ví số dư âm không nằm trong tổng số dư dương</p>
+      ) : null}
+      <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-[#E0EAF3] pt-2 [html[data-theme=dark]_&]:border-[#344E62]">
+        <span className="text-[11px] font-semibold text-[#607A91] [html[data-theme=dark]_&]:text-[#B6CBDD]">Chạm tên ví để xem chi tiết</span>
+        <Link href={buildWalletsHref()} className="inline-flex min-h-9 items-center gap-1 text-[12px] font-bold text-[#336C9C] hover:text-[#2874BC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 [html[data-theme=dark]_&]:text-[#A5D7FF]">
+          Xem tất cả ví <ArrowUpRight size={13} />
+        </Link>
+      </div>
+    </div>
+  );
+}
+
 /** Chart-first summary. All inputs are loaded/readied by DashboardPage. */
 export default function DashboardVisualOverview({
   cashFlowChart,
@@ -413,58 +475,13 @@ export default function DashboardVisualOverview({
         {!walletsReady ? (
           <div className="mt-4"><LoadingChart /></div>
         ) : walletRows.length === 0 ? (
-          <div className="mt-4"><EmptyChart>Chưa có ví với số dư dương</EmptyChart></div>
+          <div className="mt-4"><EmptyChart>Chưa có ví với số dư dương</EmptyChart>{negativeWalletCount > 0 ? <p className="mt-2 text-[12px] font-semibold text-amber-700 [html[data-theme=dark]_&]:text-[#FFD18A]">{negativeWalletCount} ví số dư âm không nằm trong tổng số dư dương</p> : null}</div>
         ) : (
-          <div data-dashboard-visual-chart="wallets" className="mt-3 flex min-w-0 flex-1 flex-col gap-3">
-            <div data-dashboard-polish-summary="true" className="rounded-2xl border border-[#DAE8F4] bg-[#F5FAFF] p-3 sm:p-3.5">
-              <div className="flex min-w-0 items-center gap-3">
-                <span aria-hidden="true" className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-[#FFF0E2] text-[#DB8B2E]">
-                  <Coins size={21} />
-                </span>
-                <div className="min-w-0">
-                  <p className="text-[11px] font-bold uppercase tracking-[.08em] text-[#516E86]">Tổng số dư dương</p>
-                  <p data-dashboard-polish-amount="true" className="mt-0.5 break-words text-[22px] font-extrabold leading-7 tracking-tight tabular-nums text-[#183C5A] sm:text-[25px]">{formatVND(positiveWalletTotal)}</p>
-                </div>
-              </div>
-              <div
-                role="img"
-                aria-label={"Phân bổ số dư dương: " + displayedWallets.map((w) => w.name + " " + Math.round(w.sharePercent) + "%").join(", ")}
-                className="mt-3 flex h-6 w-full min-w-0 gap-1 overflow-hidden rounded-lg bg-[#E5EEF7] p-[3px]"
-              >
-                {displayedWallets.map((wallet, index) => (
-                  <span
-                    key={wallet.id}
-                    title={wallet.name + ": " + formatVND(wallet.balance)}
-                    className="h-full min-w-0 rounded-[5px]"
-                    style={{ flexGrow: wallet.sharePercent, flexBasis: 0, backgroundColor: WALLET_COLORS[index % WALLET_COLORS.length] }}
-                  />
-                ))}
-              </div>
-            </div>
-            <div className="grid min-w-0 grid-cols-1 gap-2">
-              {displayedWallets.map((wallet, index) => (
-                <Link
-                  key={wallet.id}
-                  data-dashboard-polish-row="true"
-                  data-dashboard-wallet-row="true"
-                  href={wallet.id === "dashboard-wallet-other" ? buildWalletsHref() : buildWalletsHref({ walletId: wallet.id })}
-                  aria-label={"Xem ví " + wallet.name + ": " + formatVND(wallet.balance)}
-                  className="group flex min-h-[62px] min-w-0 items-center gap-2.5 rounded-xl border border-[#DCE8F2] bg-[#FCFEFF] px-2.5 py-2.5 transition-colors duration-200 hover:border-[#B1CEEA] hover:bg-[#F3F9FF] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3987E8] focus-visible:ring-offset-2"
-                >
-                  <WalletCategoryGlyph type={wallet.id === "dashboard-wallet-other" ? undefined : wallets.find((item) => item.id === wallet.id)?.type} index={index} />
-                  <span data-dashboard-wallet-name="true" className="min-w-0 flex-1 break-words text-[13px] font-bold leading-[1.3] text-[#324F67]" title={wallet.name}>{wallet.name}</span>
-                  <div className="flex min-w-[91px] shrink-0 flex-col items-end gap-0.5">
-                    <span data-dashboard-wallet-percent="true" className="text-[12px] font-bold leading-4 tabular-nums text-[#587791]">{Math.round(wallet.sharePercent)}%</span>
-                    <strong data-dashboard-wallet-amount="true" className="whitespace-nowrap text-[13px] font-extrabold leading-5 tabular-nums text-[#173E5B]">{formatVND(wallet.balance)}</strong>
-                  </div>
-                  <ChevronRight aria-hidden="true" size={15} className="shrink-0 text-[#93AFC7] transition-colors group-hover:text-[#2F80D9]" />
-                </Link>
-              ))}
-            </div>
-            {negativeWalletCount > 0 ? (
-              <p className="text-[12px] font-semibold leading-5 text-amber-700">{negativeWalletCount} ví số dư âm không nằm trong tổng số dư dương</p>
-            ) : null}
-          </div>
+          <WalletBalanceDonut
+            rows={displayedWallets}
+            total={positiveWalletTotal}
+            negativeWalletCount={negativeWalletCount}
+          />
         )}
       </ChartCard>
 
