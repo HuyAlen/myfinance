@@ -11,7 +11,7 @@ describe("SETTINGS-EFFECTIVE-PREFERENCES-1 Savings target", () => {
     expect(src).toContain('tiêu {financialTargets.emergencyFundMonths} tháng chi phí');
   });
   it("keeps the Savings hero month label dynamic and removes every retired constant reference", () => {
-    expect(src).toContain('note={`${savingsExperience.emergencyMonths.toFixed(1)} / ${financialTargets.emergencyFundMonths} tháng`}');
+    expect(src).toContain('sub={`${savingsExperience.emergencyMonths.toFixed(1)} / ${financialTargets.emergencyFundMonths} tháng`}');
     expect(src).not.toContain('EMERGENCY_MONTH_TARGET');
   });
   it("labels the existing hardcoded expense assumption honestly without changing ledgers", () => {

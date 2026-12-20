@@ -15,6 +15,7 @@ describe("SavingsPage action-first polish", () => {
     "utf8",
   );
 
+  const kpi = readFileSync(path.resolve(__dirname, "../ui/FinanceOverviewKpiCard.tsx"), "utf8");
   const heroStart = source.indexOf("SAVINGS-POLISH-3");
   const accountsStart = source.indexOf("{/* SAVING ACCOUNTS */}", heroStart);
   const progressStart = source.indexOf("{/* SAVINGS PROGRESS", accountsStart);
@@ -35,15 +36,14 @@ describe("SavingsPage action-first polish", () => {
 
   it("keeps the hero quiet and compact while retaining the four primary KPIs", () => {
     expect(hero).toContain(
-      "rounded-3xl border border-[#DCE6EF] bg-white px-4 py-4",
+      "overflow-hidden rounded-2xl border border-[#DCE6EF] bg-white",
     );
     expect(hero).toContain(
-      "mt-4 grid grid-cols-2 gap-2 sm:mt-5 sm:gap-3 xl:grid-cols-4",
+      "mt-3.5 grid grid-cols-2 gap-2.5 sm:mt-6 sm:gap-3 xl:grid-cols-4",
     );
-    expect(hero).not.toContain("bg-linear-to-br from-white");
-    expect(source).toContain(
-      "rounded-2xl border border-[#E3EAF1] bg-[#F8FBFE] p-3",
-    );
+    expect(hero).toContain("bg-linear-to-br from-white via-[#F9FCFF] to-[#F1F6FB] px-3.5 py-3.5");
+    expect(kpi).toContain("min-w-0 rounded-2xl border p-2.5 shadow-sm");
+    expect(hero.match(/<FinanceOverviewKpiCard\s/g)).toHaveLength(4);
   });
 
   it("puts the savings workspace before secondary insights in the source/mobile reading order", () => {
@@ -76,7 +76,7 @@ describe("SavingsPage action-first polish", () => {
 
   it("keeps secondary insight surfaces consistent and low-chrome", () => {
     expect(insights).toContain(
-      "rounded-3xl border border-[#DCE6EF] bg-white p-4 sm:p-5",
+      "rounded-2xl border border-[#DCE6EF] bg-white p-3.5 shadow-sm sm:rounded-4xl sm:p-5",
     );
     expect(insights).not.toContain("shadow-[0_6px_18px_rgba(54,83,107,0.06)]");
   });

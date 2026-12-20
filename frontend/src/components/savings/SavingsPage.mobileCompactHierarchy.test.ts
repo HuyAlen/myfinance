@@ -15,6 +15,7 @@ describe("SavingsPage compact mobile financial hierarchy", () => {
     "utf8",
   );
 
+  const kpi = readFileSync(path.resolve(__dirname, "../ui/FinanceOverviewKpiCard.tsx"), "utf8");
   const heroStart = source.indexOf("SAVINGS-POLISH-3");
   const accountsStart = source.indexOf("{/* SAVING ACCOUNTS */}", heroStart);
   const progressStart = source.indexOf("{/* SAVINGS PROGRESS", accountsStart);
@@ -36,14 +37,13 @@ describe("SavingsPage compact mobile financial hierarchy", () => {
 
   it("keeps the mobile hero compact with a 2x2 KPI snapshot", () => {
     expect(hero).toContain(
-      "mt-4 grid grid-cols-2 gap-2 sm:mt-5 sm:gap-3 xl:grid-cols-4",
+      "mt-3.5 grid grid-cols-2 gap-2.5 sm:mt-6 sm:gap-3 xl:grid-cols-4",
     );
     expect(hero).toContain(
-      "inline-flex min-h-10 shrink-0 items-center justify-center",
+      "flex min-h-10 w-full items-center justify-center",
     );
-    expect(source).toContain(
-      "rounded-2xl border border-[#E3EAF1] bg-[#F8FBFE] p-3",
-    );
+    expect(kpi).toContain("min-w-0 rounded-2xl border p-2.5 shadow-sm");
+    expect(hero.match(/<FinanceOverviewKpiCard\s/g)).toHaveLength(4);
   });
 
   it("puts search, filters, account cards, and money actions before secondary insight sections", () => {
