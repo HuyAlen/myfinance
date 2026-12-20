@@ -1,5 +1,15 @@
 type BudgetUsage = { spent: number; limit: number };
 
+/** Allocation rows with actual spending above the effective limit come first.
+ * Return zero within each group so allocation can retain its own limit order.
+ */
+export function compareBudgetAllocationOveragePriority(
+  a: BudgetUsage,
+  b: BudgetUsage,
+): number {
+  return Number(b.spent > b.limit) - Number(a.spent > a.limit);
+}
+
 /** Highest attention first: over limit, exactly at limit, under limit. */
 export function sortBudgetCardsByStatusPriority<T>(
   items: readonly T[],

@@ -10,13 +10,18 @@ assert.match(
 );
 assert.match(
   source,
+  /const overageDiff = compareBudgetAllocationOveragePriority\(a, b\);\s*if \(overageDiff !== 0\) return overageDiff;\s*const limitDiff = b\.limit - a\.limit/,
+  'allocation must prioritize actual overspending before descending limits',
+);
+assert.match(
+  source,
   /const limitDiff = b\.limit - a\.limit/,
   'allocation must sort budget limits descending',
 );
 assert.match(
   source,
   /if \(limitDiff !== 0\) return limitDiff/,
-  'descending budget limit must be the primary allocation order',
+  'descending budget limit must be retained within each overage group',
 );
 assert.match(
   source,
