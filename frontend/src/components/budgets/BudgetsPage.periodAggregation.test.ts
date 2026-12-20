@@ -20,7 +20,7 @@ describe("BUDGET-PERIOD-AGGREGATION-1 page integration", () => {
     expect(source).toContain("endDate: dateRange.endDate");
   });
 
-  it("uses rollups for KPI summary and sorts allocation by limit descending", () => {
+  it("uses rollups for KPI summary and prioritizes over, near/at-limit and safe allocations before descending limits", () => {
     expect(source).toContain("const realExpenseRollups = periodBudgetRollups.filter");
 
     const pieDataBlock = sliceBetween(
@@ -29,6 +29,7 @@ describe("BUDGET-PERIOD-AGGREGATION-1 page integration", () => {
     );
 
     expect(pieDataBlock).toContain("[...periodBudgetRollups]");
+    expect(pieDataBlock).toMatch(/const statusDiff = compareBudgetAllocationStatusPriority\(\s*deriveBudgetSpendingStatus\(a\.spent, a\.limit\),\s*deriveBudgetSpendingStatus\(b\.spent, b\.limit\),\s*\);\s*if \(statusDiff !== 0\) return statusDiff;\s*const limitDiff = b\.limit - a\.limit;/);
     expect(pieDataBlock).toContain("const limitDiff = b.limit - a.limit;");
     expect(pieDataBlock).toContain("if (limitDiff !== 0) return limitDiff;");
     expect(pieDataBlock).toContain('return nameA.localeCompare(nameB, "vi");');
@@ -36,7 +37,7 @@ describe("BUDGET-PERIOD-AGGREGATION-1 page integration", () => {
     expect(pieDataBlock).toContain("value: rollup.limit");
   });
 
-  it("renders desktop allocation in column-major descending order", () => {
+  it("renders desktop allocation in column-major priority order", () => {
     const columnBlock = sliceBetween(
       "// BUDGET-ALLOCATION-COLUMN-MAJOR-1",
       "// ── NEW: Health score",

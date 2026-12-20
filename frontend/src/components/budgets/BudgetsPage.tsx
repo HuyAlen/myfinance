@@ -1,5 +1,5 @@
 "use client";
-import { sortBudgetCardsByStatusPriority } from "@/src/lib/budgets/budgetStatusPrioritySort";
+import { compareBudgetAllocationStatusPriority, sortBudgetCardsByStatusPriority } from "@/src/lib/budgets/budgetStatusPrioritySort";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useRealtimeTable } from "@/src/components/realtime/RealtimeProvider";
@@ -741,13 +741,18 @@ function BudgetPeriodPage() {
     filterMode === "month" &&
     filteredBudgets.length === 0 &&
     previousMonthBudgets.length > 0;
-  // BUDGET-ALLOCATION-SORT-1: allocation is a ranked view of planned limits.
-  // Sort a copy from highest to lowest before assigning colors so the donut,
-  // legend and progress rows all share the same deterministic order.
+  // BUDGET-ALLOCATION-SORT-1: prioritize over, near/at-limit, then safe allocations.
+  // Preserve descending planned limits within each group, then assign colors
+  // so the donut, legend and progress rows share the same deterministic order.
   const pieData = useMemo(
     () =>
       [...periodBudgetRollups]
         .sort((a, b) => {
+          const statusDiff = compareBudgetAllocationStatusPriority(
+            deriveBudgetSpendingStatus(a.spent, a.limit),
+            deriveBudgetSpendingStatus(b.spent, b.limit),
+          );
+          if (statusDiff !== 0) return statusDiff;
           const limitDiff = b.limit - a.limit;
           if (limitDiff !== 0) return limitDiff;
           const nameA = categoryById.get(a.categoryId)?.name ?? "Khác";
@@ -772,7 +777,7 @@ function BudgetPeriodPage() {
     [periodBudgetRollups],
   );
   // BUDGET-ALLOCATION-COLUMN-MAJOR-1: on two-column layouts, keep the ranked
-  // sequence vertical: finish the descending left column before continuing
+  // sequence vertical: finish the prioritized left column before continuing
   // at the top of the right column. Odd counts keep the extra item on the left.
   const allocationColumns = useMemo(() => {
     const splitIndex = Math.ceil(pieData.length / 2);
@@ -1244,7 +1249,7 @@ function BudgetPeriodPage() {
                 </PieChart>
               </div>
               <div className="min-w-0 flex-1">
-                {/* Mobile remains one continuous descending list. */}
+                {/* Mobile remains one continuous prioritized list. */}
                 <div className="space-y-2 md:hidden">
                   {pieData.map((item) => (
                     <BudgetAllocationItem

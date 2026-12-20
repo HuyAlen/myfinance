@@ -1,4 +1,23 @@
+import type { BudgetSpendingStatus } from "@/src/services/finance/financeCalculations";
+
 type BudgetUsage = { spent: number; limit: number };
+
+const ALLOCATION_STATUS_PRIORITY: Record<BudgetSpendingStatus, number> = {
+  over: 0,
+  "no-budget": 0,
+  "at-limit": 1,
+  near: 1,
+  "on-track": 2,
+  "no-spend": 2,
+};
+
+/** Over budget, near/at limit, then safe. Keep the existing limit order inside each group. */
+export function compareBudgetAllocationStatusPriority(
+  a: BudgetSpendingStatus,
+  b: BudgetSpendingStatus,
+): number {
+  return ALLOCATION_STATUS_PRIORITY[a] - ALLOCATION_STATUS_PRIORITY[b];
+}
 
 /** Highest attention first: over limit, exactly at limit, under limit. */
 export function sortBudgetCardsByStatusPriority<T>(
