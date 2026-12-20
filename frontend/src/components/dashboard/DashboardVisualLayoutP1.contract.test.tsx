@@ -105,6 +105,8 @@ describe("MYFINANCE DASHBOARD VISUAL LAYOUT P1", () => {
     const html = render([], wallets);
     const total = wallets.reduce((sum, wallet) => sum + Math.max(0, wallet.balance), 0);
     expect(html).toContain(total.toLocaleString("vi-VN") + " đ");
+    expect(html).toContain('data-dashboard-wallet-donut="true"');
+    expect(html).toContain('data-dashboard-wallet-legend="true"');
     expect(html).toContain('href="/wallets?walletId=cash"');
     expect(html).toContain('href="/wallets?walletId=tpbank"');
     expect(html).toContain('href="/wallets"');
@@ -123,7 +125,7 @@ describe("MYFINANCE DASHBOARD VISUAL LAYOUT P1", () => {
     expect(html).toContain('data-dashboard-wallet-amount="true"');
     expect(html).toContain('data-dashboard-wallet-percent="true"');
     expect(html).toContain('data-dashboard-mobile-expense-list="true"');
-    expect(html).toContain("sm:grid-cols-[44px_minmax(0,1fr)_112px]");
+    expect(html).toContain("grid-cols-[minmax(0,1fr)_auto_3rem]");
     expect(html).toContain("focus-visible:ring-2");
   });
 
