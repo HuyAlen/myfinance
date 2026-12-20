@@ -40,33 +40,32 @@ function render(count: number) {
   }));
 }
 
-function getMosaicOpeningTag(html: string) {
-  const marker = 'data-dashboard-expense-mosaic="balanced"';
+function getChartOpeningTag(html: string) {
+  const marker = 'data-dashboard-expense-chart="horizontal"';
   const index = html.indexOf(marker);
   expect(index).toBeGreaterThan(0);
   return html.slice(html.lastIndexOf("<", index), html.indexOf(">", index) + 1);
 }
 
 describe("MYFINANCE DASHBOARD EXPENSE MOSAIC FILL P2.1", () => {
-  it("keeps equal-height desktop rows and stretches to the adjacent cash-flow card", () => {
+  it("keeps one responsive monetary chart next to the cash-flow card", () => {
     const html = render(5);
-    const opening = getMosaicOpeningTag(html);
-    expect(opening).toContain("sm:flex");
-    expect(opening).toContain("flex-1");
-    expect(opening).toContain("sm:min-h-[330px]");
-    expect(opening).not.toContain("sm:h-[268px]");
-    expect(html).toContain('data-dashboard-expense-layout="equal-height-rows"');
+    const opening = getChartOpeningTag(html);
+    expect(opening).toContain("min-w-0");
+    expect(opening).toContain("data-dashboard-expense-scale");
+    expect(html).toContain("grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]");
+    expect(html).toContain('data-dashboard-expense-chart="horizontal"');
     expect(html).toContain('data-dashboard-visual-chart="cash-flow"');
   });
 
   it("preserves equal height for two and five categories without shrinking a smaller group", () => {
     for (const count of [2, 5]) {
       const html = render(count);
-      const rows = [...html.matchAll(/<div[^>]*data-dashboard-expense-balanced-row="true"[^>]*>/g)];
+      const rows = [...html.matchAll(/<div[^>]*data-dashboard-expense-bar-row="true"[^>]*>/g)];
       expect(rows).toHaveLength(count);
       for (const row of rows) {
-        expect(row[0]).toContain("min-h-[64px]");
-        expect(row[0]).toContain("flex-1");
+        expect(row[0]).toContain("min-h-12");
+        expect(row[0]).toContain("grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]");
         expect(row[0]).not.toContain("flex:");
       }
     }
@@ -76,7 +75,7 @@ describe("MYFINANCE DASHBOARD EXPENSE MOSAIC FILL P2.1", () => {
     const html = render(5);
     expect(html).toContain("Con Cái (Sữa + Tã + Phát Sinh)");
     expect(html).toContain("5.092.425 đ");
-    expect((html.match(/data-dashboard-expense-tile="true"/g) ?? [])).toHaveLength(5);
+    expect((html.match(/data-dashboard-expense-bar-row="true"/g) ?? [])).toHaveLength(5);
     expect((html.match(/data-dashboard-expense-amount="true"/g) ?? [])).toHaveLength(5);
   });
 
@@ -89,16 +88,16 @@ describe("MYFINANCE DASHBOARD EXPENSE MOSAIC FILL P2.1", () => {
     expect(columns.flatMap((column) => column.tiles).every((item) => item.sharePercent > 0)).toBe(true);
     const html = render(5);
     expect(html).toContain("32.407.498 đ");
-    expect((html.match(/data-dashboard-expense-category-meter="true"/g) ?? [])).toHaveLength(5);
-    expect(html).toContain('data-dashboard-mobile-expense-list="true"');
+    expect((html.match(/data-dashboard-expense-bar="true"/g) ?? [])).toHaveLength(5);
+    expect(html).toContain('data-dashboard-expense-plot="true"');
   });
 
-  it("preserves accessible ranked rows and separate mobile breakdown", () => {
+  it("preserves accessible rows in a single plot", () => {
     const html = render(5);
-    expect(getMosaicOpeningTag(html)).toContain('role="list"');
-    expect(getMosaicOpeningTag(html)).toContain("Chi tiêu theo danh mục");
+    expect(html).toContain('role="list"');
+    expect(getChartOpeningTag(html)).toContain("Chi tiêu theo danh mục");
     expect(html).toContain('role="listitem"');
     expect(html).toContain('aria-label="Chi tiêu theo danh mục"');
-    expect(html).toContain('role="progressbar"');
+    expect(html).not.toContain('role="progressbar"');
   });
 });

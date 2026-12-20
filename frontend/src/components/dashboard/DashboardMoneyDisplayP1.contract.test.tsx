@@ -50,7 +50,7 @@ describe("MYFINANCE DASHBOARD FULL VND DISPLAY P1", () => {
     expect(source).not.toContain("formatCompactVND");
   });
 
-  it("renders the exact amount as visible text inside every expense mosaic tile, including the other category", () => {
+  it("renders exact amounts as visible chart labels, including the other category", () => {
     const categoryData: Category[] = [
       { id: "home", name: "Nhà ở", type: "expense" },
       { id: "food", name: "Ăn uống", type: "expense" },

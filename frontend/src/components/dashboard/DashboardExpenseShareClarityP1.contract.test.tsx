@@ -31,24 +31,23 @@ describe("MYFINANCE EXPENSE SHARE CLARITY P1", () => {
   it("explains shares as fractions of total spend, not budget utilization", () => {
     const html = render();
     expect(html).toContain("Tỷ trọng trong tổng chi");
-    expect(html).toContain("Cơ cấu tổng chi");
-    expect(html).toContain("không phải mức dùng ngân sách");
-    expect(html).toContain('data-dashboard-expense-composition="100"');
-    expect(html).toContain('role="img"');
-    expect(html).toContain("100%");
+    expect(html).toContain("Số tiền (triệu đồng)");
+    expect(html).toContain('data-dashboard-expense-chart="horizontal"');
+    expect(html).toContain('data-dashboard-expense-axis="true"');
+    expect(html).not.toContain('role="progressbar"');
   });
 
-  it("renders a complete real-data 100% stacked bar with consistent category markers", () => {
+  it("renders a single currency-axis chart with exact category amounts and shares", () => {
     const html = render();
-    expect((html.match(/data-dashboard-expense-composition-segment="true"/g) ?? [])).toHaveLength(5);
-    expect((html.match(/data-dashboard-expense-share-row="true"/g) ?? [])).toHaveLength(5);
+    expect((html.match(/data-dashboard-expense-bar="true"/g) ?? [])).toHaveLength(5);
+    expect((html.match(/data-dashboard-expense-bar-row="true"/g) ?? [])).toHaveLength(5);
     expect(html).toContain("33.416.798 đ");
     expect(html).toContain("7.954.900 đ");
     expect(html).toContain("6.713.423 đ");
-    expect(html).toContain('data-dashboard-mobile-expense-percent="true"');
+    expect(html).toContain('data-dashboard-expense-percent="true"');
     expect(html).not.toContain('aria-label="Giới hạn ngân sách"');
     for (const pct of [24, 21, 19, 15, 20]) {
-      expect(html).toContain(">" + pct + "%</strong>");
+      expect(html).toContain(">" + pct + "%</span>");
     }
   });
 
@@ -69,18 +68,18 @@ describe("MYFINANCE EXPENSE SHARE CLARITY P1", () => {
     const html = render(4);
     expect(html).toContain("4 nhóm chi tiêu");
     expect(html).not.toContain("Gộp 2 danh mục còn lại");
-    expect((html.match(/data-dashboard-expense-composition-segment="true"/g) ?? [])).toHaveLength(4);
+    expect((html.match(/data-dashboard-expense-bar="true"/g) ?? [])).toHaveLength(4);
     expect(render(0)).toContain("Chưa có khoản chi thực tế trong kỳ");
-    expect(render(0)).not.toContain('data-dashboard-expense-composition="100"');
+    expect(render(0)).not.toContain('data-dashboard-expense-chart="horizontal"');
   });
 
   it("preserves semantic list, full VND and honest proportional bars, with rounding disclosure", () => {
     const html = render();
-    expect(html).toContain('data-dashboard-mobile-expense-list="true"');
+    expect(html).toContain('data-dashboard-expense-plot="true"');
     expect(html).toContain('role="list"');
     expect(html).toContain('role="listitem"');
     expect(html).toContain("Tỷ lệ hiển thị được làm tròn đến số nguyên");
-    expect(html).toContain('aria-label="Cơ cấu 100% tổng chi:');
-    expect(html).toContain('data-dashboard-expense-mosaic="balanced"');
+    expect(html).toContain('aria-label="Biểu đồ chi tiêu theo danh mục"');
+    expect(html).toContain('data-dashboard-expense-axis="true"');
   });
 });

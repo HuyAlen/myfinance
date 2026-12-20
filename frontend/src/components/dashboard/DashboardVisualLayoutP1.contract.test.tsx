@@ -124,7 +124,7 @@ describe("MYFINANCE DASHBOARD VISUAL LAYOUT P1", () => {
     expect(html).toContain("Hạn mức 1.000.000 đ");
     expect(html).toContain('data-dashboard-wallet-amount="true"');
     expect(html).toContain('data-dashboard-wallet-percent="true"');
-    expect(html).toContain('data-dashboard-mobile-expense-list="true"');
+    expect(html).toContain('data-dashboard-expense-chart="horizontal"');
     expect(html).toContain("grid-cols-[minmax(0,1fr)_auto_3rem]");
     expect(html).toContain("focus-visible:ring-2");
   });

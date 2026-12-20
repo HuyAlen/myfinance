@@ -56,7 +56,7 @@ describe("MYFINANCE CASHFLOW + EXPENSE VISUAL P2", () => {
     expect(render([])).not.toContain('data-dashboard-cashflow-summary="true"');
   });
 
-  it("retains the treemap exact amounts, source-driven area weighting and readable labels", () => {
+  it("renders the shared monetary plot with exact amounts and readable labels", () => {
     const html = render();
     expect(html).toContain('data-dashboard-insight-card="expenses"');
     expect(html).toContain("14.101.650 đ");
@@ -65,7 +65,7 @@ describe("MYFINANCE CASHFLOW + EXPENSE VISUAL P2", () => {
     expect(html).toContain('data-dashboard-expense-name="true"');
     expect(html).toContain('data-dashboard-expense-amount="true"');
     expect(html).toContain("sm:text-[13px]");
-    expect(html).toContain('role="img"');
+    expect(html).toContain('data-dashboard-expense-chart="horizontal"');
   });
 
   it("integrates the same canonical cashFlowData and scopes dark-mode styles", () => {
