@@ -1,11 +1,10 @@
 "use client";
 
-import { useMemo } from "react";
+import { useId, useMemo, useState } from "react";
 import {
   Area,
   AreaChart,
   CartesianGrid,
-  LabelList,
   ReferenceDot,
   ResponsiveContainer,
   Tooltip,
@@ -13,16 +12,10 @@ import {
   YAxis,
 } from "recharts";
 import { formatVND } from "@/src/services/finance/financeCalculations";
-import { formatCompactVND } from "./dashboardFormat";
+import { getNetWorthRecordedRange, type NetWorthTrendPoint } from "@/src/lib/dashboard/netWorthHistory";
 import { usePrefersReducedMotion } from "@/src/lib/ui/usePrefersReducedMotion";
 
-export type NetWorthTrendPoint = {
-  label: string;
-  month: number;
-  value: number | null;
-  hasData: boolean;
-  isSnapshotMonth: boolean;
-};
+export type { NetWorthTrendPoint } from "@/src/lib/dashboard/netWorthHistory";
 
 type NetWorthDisplayPoint = NetWorthTrendPoint & {
   deltaFromPrevious: number | null;
@@ -41,32 +34,34 @@ function NetWorthTrendTooltip({ active, payload }: NetWorthTooltipProps) {
   if (!active || !point?.hasData || point.value === null) return null;
 
   return (
-    <div className="min-w-44 rounded-xl border border-[#D8E6F1] bg-white/95 px-3 py-2.5 shadow-[0_16px_36px_-18px_rgba(38,86,126,0.32)]">
+    <div className="max-w-[180px] min-w-0 rounded-xl border border-[var(--finance-border)] bg-[var(--finance-surface)] px-3 py-2.5 shadow-[var(--finance-shadow-card)]">
       <div className="flex items-center justify-between gap-4">
-        <span className="text-[10px] font-black uppercase tracking-[0.12em] text-[#71879A]">
+        <span className="text-[10px] font-black uppercase tracking-[0.12em] text-[var(--finance-text-secondary)]">
           Bản ghi {point.label}
         </span>
-        <span className="size-1.5 rounded-full bg-[#2F80ED]" />
+        <span className="size-1.5 rounded-full bg-[var(--finance-primary)]" />
       </div>
-      <p className="mt-1 text-sm font-black tabular-nums text-[#294A66]">
+      <p className="mt-1 break-words text-sm font-black tabular-nums text-[var(--finance-text)]">
         {formatVND(point.value)}
       </p>
       {point.deltaFromPrevious !== null ? (
-        <p className="mt-1.5 text-[10px] font-semibold text-[#71879A]">
-          So với snapshot trước{" "}
+        <p className="mt-1.5 text-[10px] font-semibold text-[var(--finance-text-secondary)]">
+          So với bản ghi trước{" "}
           <span
             className={
-              point.deltaFromPrevious >= 0
+              point.deltaFromPrevious > 0
                 ? "font-black text-emerald-600"
-                : "font-black text-rose-500"
+                : point.deltaFromPrevious < 0
+                  ? "font-black text-rose-600"
+                  : "font-black text-[var(--finance-text-secondary)]"
             }
           >
-            {point.deltaFromPrevious >= 0 ? "+" : ""}
+            {point.deltaFromPrevious > 0 ? "+" : ""}
             {formatVND(point.deltaFromPrevious)}
           </span>
         </p>
       ) : (
-        <p className="mt-1.5 text-[10px] font-semibold text-[#71879A]">
+        <p className="mt-1.5 text-[10px] font-semibold text-[var(--finance-text-secondary)]">
           Bản ghi đầu tiên trong chuỗi
         </p>
       )}
@@ -107,6 +102,14 @@ function getDynamicYAxisDomain(points: NetWorthDisplayPoint[]): [number, number]
   return [domainMin, domainMax];
 }
 
+const axisNumberFormat = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 });
+
+function formatNetWorthAxisValue(value: number) {
+  if (Math.abs(value) >= 1_000_000) return axisNumberFormat.format(value / 1_000_000) + "M";
+  if (Math.abs(value) >= 1_000) return axisNumberFormat.format(value / 1_000) + "K";
+  return axisNumberFormat.format(value);
+}
+
 export default function NetWorthTrendChart({
   trend,
 }: {
@@ -131,93 +134,79 @@ export default function NetWorthTrendChart({
       (point) => point.hasData && point.value !== null,
     );
     const latestPoint = snapshotPoints[snapshotPoints.length - 1] ?? null;
-    let snapshotLabelIndex = 0;
-    const labeledTrendWithDeltas = trendWithDeltas.map((point) => {
-      const hasSnapshot = point.hasData && point.value !== null;
-      const labelLane = hasSnapshot ? snapshotLabelIndex++ % 2 : -1;
-
-      return {
-        ...point,
-        chartLabelNear: hasSnapshot && labelLane === 0 ? point.value : null,
-        chartLabelFar: hasSnapshot && labelLane === 1 ? point.value : null,
-      };
-    });
-
-    return {
-      trendWithDeltas: labeledTrendWithDeltas,
-      snapshotPoints,
-      latestPoint,
-    };
+    return { trendWithDeltas, snapshotPoints, latestPoint };
   }, [trend]);
 
   const { trendWithDeltas, snapshotPoints, latestPoint } = display;
-  const yDomain = useMemo(
-    () => getDynamicYAxisDomain(trendWithDeltas),
+  const recordedTrend = useMemo(
+    () => getNetWorthRecordedRange(trendWithDeltas),
     [trendWithDeltas],
   );
+  const [showFullYear, setShowFullYear] = useState(false);
+  const canExpandTimeline = recordedTrend.length < trendWithDeltas.length;
+  const chartData = showFullYear ? trendWithDeltas : recordedTrend;
+  const yDomain = useMemo(
+    () => getDynamicYAxisDomain(chartData),
+    [chartData],
+  );
   const prefersReducedMotion = usePrefersReducedMotion();
+  const gradientId = "dashboardNetWorth-" + useId().replace(/:/g, "");
+  // Net worth direction is based on the latest recorded change, not cash flow.
+  const trendColor =
+    latestPoint?.deltaFromPrevious != null && latestPoint.deltaFromPrevious < 0
+      ? "#F43F5E"
+      : "var(--finance-primary)";
+  const surfaceColor = "var(--finance-surface)";
 
   return (
-    <div data-dashboard-chart-motion="net-worth" className="mt-3 h-44">
+    <div data-dashboard-chart-motion="net-worth" className="mt-3 min-w-0">
       <div
-        data-dashboard-chart="full-year-timeline"
-        className="flex min-h-6 items-center justify-between gap-2 px-1"
+        data-dashboard-chart={showFullYear ? "full-year-timeline" : "recorded-range"}
+        className="h-40 min-w-0 sm:h-52"
       >
-        <p className="min-w-0 truncate text-[10px] font-bold text-[#71879A] sm:text-[11px]">
-          {snapshotPoints.length}/12 tháng có bản ghi
-        </p>
-        {latestPoint && latestPoint.value !== null ? (
-          <div
-            data-dashboard-chart="latest-value"
-            className="inline-flex shrink-0 items-baseline gap-1.5 rounded-lg bg-[#EEF6FD] px-2 py-1 text-[10px] font-bold text-[#5C7388]"
-          >
-            <span>{latestPoint.label}</span>
-            <span className="text-[11px] font-black tabular-nums text-[#2F80ED] sm:text-xs">
-              {formatVND(latestPoint.value)}
-            </span>
-          </div>
-        ) : null}
-      </div>
-
-      <div className="mt-1 h-[148px]">
-        <ResponsiveContainer width="100%" height={148} minWidth={0}>
+        <ResponsiveContainer width="100%" height="100%" minWidth={0}>
           <AreaChart
-            data={trendWithDeltas}
-            margin={{ top: 34, right: 18, bottom: 0, left: 0 }}
+            data={chartData}
+            accessibilityLayer
+            margin={{ top: 10, right: 4, bottom: 0, left: 6 }}
           >
             <defs>
-              <linearGradient id="dashboardNetWorth" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="5%" stopColor="#60A5FA" stopOpacity={0.3} />
-                <stop offset="55%" stopColor="#74B4F2" stopOpacity={0.1} />
-                <stop offset="95%" stopColor="#B9DBF8" stopOpacity={0.015} />
+              <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor={trendColor} stopOpacity={0.24} />
+                <stop offset="65%" stopColor={trendColor} stopOpacity={0.07} />
+                <stop offset="100%" stopColor={trendColor} stopOpacity={0} />
               </linearGradient>
             </defs>
-            <CartesianGrid strokeDasharray="4 5" vertical={false} stroke="#E6EEF5" />
+            <CartesianGrid strokeDasharray="4 5" vertical={false} stroke="var(--finance-border)" strokeOpacity={0.55} />
             <XAxis
               dataKey="label"
               axisLine={false}
               tickLine={false}
               fontSize={11}
-              tick={{ fill: "#8AA0B5" }}
+              tick={{ fill: "var(--finance-muted)" }}
               tickMargin={8}
-              interval={0}
-              minTickGap={0}
+              interval="preserveStartEnd"
+              minTickGap={5}
+              padding={{ left: 3, right: 3 }}
             />
             <YAxis
+              orientation="right"
               axisLine={false}
               tickLine={false}
-              width={46}
+              width={48}
               fontSize={10}
-              tick={{ fill: "#8AA0B5" }}
+              tick={{ fill: "var(--finance-muted)" }}
               tickCount={4}
               domain={yDomain}
-              tickFormatter={(value) => formatCompactVND(Number(value))}
+              tickFormatter={(value) => formatNetWorthAxisValue(Number(value))}
             />
             <Tooltip
+              trigger="click"
               cursor={{
-                stroke: "#A9CBEA",
+                stroke: trendColor,
                 strokeWidth: 1,
                 strokeDasharray: "4 4",
+                opacity: 0.55,
               }}
               content={<NetWorthTrendTooltip />}
               wrapperStyle={{ outline: "none" }}
@@ -226,63 +215,55 @@ export default function NetWorthTrendChart({
               type="monotone"
               dataKey="value"
               connectNulls={false}
-              stroke="#60A5FA"
-              strokeWidth={3.25}
+              stroke={trendColor}
+              strokeWidth={3}
               strokeLinecap="round"
               strokeLinejoin="round"
-              fill="url(#dashboardNetWorth)"
+              fill={`url(#${gradientId})`}
               isAnimationActive={!prefersReducedMotion}
               animationBegin={60}
               animationDuration={620}
               animationEasing="ease-out"
               dot={{
-                r: 4,
-                strokeWidth: 2.5,
-                fill: "#FFFFFF",
-                stroke: "#60A5FA",
+                r: 2.5,
+                strokeWidth: 1.5,
+                fill: surfaceColor,
+                stroke: trendColor,
               }}
               activeDot={{
                 r: 5.5,
-                strokeWidth: 3,
-                fill: "#FFFFFF",
-                stroke: "#2F80ED",
+                strokeWidth: 2.5,
+                fill: surfaceColor,
+                stroke: trendColor,
               }}
-            >
-              <LabelList
-                dataKey="chartLabelNear"
-                position="top"
-                offset={7}
-                fill="#41627C"
-                fontSize={10}
-                fontWeight={800}
-                formatter={(value) =>
-                  value == null ? "" : formatCompactVND(Number(value))
-                }
-              />
-              <LabelList
-                dataKey="chartLabelFar"
-                position="top"
-                offset={20}
-                fill="#41627C"
-                fontSize={10}
-                fontWeight={800}
-                formatter={(value) =>
-                  value == null ? "" : formatCompactVND(Number(value))
-                }
-              />
-            </Area>
+            />
             {latestPoint && latestPoint.value !== null ? (
               <ReferenceDot
                 x={latestPoint.label}
                 y={latestPoint.value}
                 r={5.5}
-                fill="#2F80ED"
-                stroke="#FFFFFF"
-                strokeWidth={3}
+                fill={trendColor}
+                stroke={surfaceColor}
+                strokeWidth={2}
               />
             ) : null}
           </AreaChart>
         </ResponsiveContainer>
+      </div>
+      <div className="mt-2 flex min-h-11 flex-wrap items-center justify-between gap-x-2 border-t border-[var(--finance-border)] pt-1">
+        <p className="min-w-0 text-[11px] font-medium text-[var(--finance-text-secondary)]">
+          {snapshotPoints.length}/12 tháng có bản ghi
+        </p>
+        {canExpandTimeline ? (
+          <button
+            type="button"
+            aria-pressed={showFullYear}
+            onClick={() => setShowFullYear((value) => !value)}
+            className={`min-h-11 shrink-0 rounded-lg px-2.5 text-[11px] font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 ${showFullYear ? "bg-[var(--finance-surface-muted)] text-[var(--finance-primary-text)]" : "text-[var(--finance-text-secondary)] hover:bg-[var(--finance-surface-soft)]"}`}
+          >
+            Cả năm
+          </button>
+        ) : null}
       </div>
     </div>
   );

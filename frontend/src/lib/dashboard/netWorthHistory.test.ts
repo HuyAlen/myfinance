@@ -3,6 +3,8 @@ import type { NetWorthSnapshot } from "@/src/types/finance";
 import {
   buildCanonicalNetWorthTrend,
   getNetWorthSnapshotMonthKey,
+  getNetWorthRecordedRange,
+  getNetWorthHistoryChangeRate,
   summarizeCanonicalNetWorthHistory,
 } from "./netWorthHistory";
 
@@ -209,4 +211,39 @@ describe("NETWORTH-HISTORY-1 canonical Dashboard trend", () => {
     expect(summary.changeFromPrevious).toBe(30);
   });
 
+});
+
+describe("Modern Net Worth trend presentation", () => {
+  const now = new Date("2026-12-20T10:00:00");
+  const build = (snapshots: NetWorthSnapshot[], selectedMonth = 12) =>
+    buildCanonicalNetWorthTrend({ snapshots, selectedYear: 2026, selectedMonth, now });
+
+  it("zooms to recorded bounds without mutating the annual timeline or filling gaps", () => {
+    const trend = build([snapshot("2026-08-01", 0), snapshot("2026-10-01", 20)]);
+    const recorded = getNetWorthRecordedRange(trend);
+    expect(recorded.map((point) => point.label)).toEqual(["T8", "T9", "T10"]);
+    expect(recorded.map((point) => point.value)).toEqual([0, null, 20]);
+    expect(trend).toHaveLength(12);
+    expect(trend[0].value).toBeNull();
+    expect(trend[11].value).toBeNull();
+    expect(getNetWorthRecordedRange(build([]))).toEqual([]);
+    expect(getNetWorthRecordedRange(build([snapshot("2026-11-01", -20)]))).toHaveLength(1);
+  });
+
+  it("never exposes snapshots after the selected period in the zoomed range", () => {
+    const trend = build([snapshot("2026-08-01", 20), snapshot("2026-10-01", 30)], 9);
+    expect(getNetWorthRecordedRange(trend).map((point) => point.label)).toEqual(["T8"]);
+  });
+
+  it("calculates percentage change only against the previous actual positive snapshot", () => {
+    const summary = (prev: number, next: number) =>
+      summarizeCanonicalNetWorthHistory(build([snapshot("2026-08-01", prev), snapshot("2026-12-01", next)]));
+    expect(getNetWorthHistoryChangeRate(summary(27_202_098, 29_953_835))).toBeCloseTo(0.10115899, 6);
+    expect(getNetWorthHistoryChangeRate(summary(100, 75))).toBe(-0.25);
+    expect(getNetWorthHistoryChangeRate(summary(100, 100))).toBe(0);
+    expect(getNetWorthHistoryChangeRate(summary(0, 100))).toBeNull();
+    expect(getNetWorthHistoryChangeRate(summary(-100, -50))).toBeNull();
+    expect(getNetWorthHistoryChangeRate(summarizeCanonicalNetWorthHistory(build([])))).toBeNull();
+    expect(getNetWorthHistoryChangeRate(summarizeCanonicalNetWorthHistory(build([snapshot("2026-12-01", 100)])))).toBeNull();
+  });
 });

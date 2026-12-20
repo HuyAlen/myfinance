@@ -49,6 +49,7 @@ import {
 import { buildDashboardBudgetAttention } from "@/src/lib/dashboard/dashboardBudgetAttention";
 import {
   buildCanonicalNetWorthTrend,
+  getNetWorthHistoryChangeRate,
   summarizeCanonicalNetWorthHistory,
 } from "@/src/lib/dashboard/netWorthHistory";
 import {
@@ -209,7 +210,7 @@ const LOCAL_UI_MODE =
 const NetWorthTrendChart = dynamic(() => import("./NetWorthTrendChart"), {
   ssr: false,
   loading: () => (
-    <div className="mt-3 h-44 animate-pulse rounded-2xl bg-slate-100" />
+    <div className="mt-3 h-[212px] animate-pulse rounded-2xl bg-slate-100 sm:h-[260px]" />
   ),
 });
 const DashboardVisualOverview = dynamic(() => import("./DashboardVisualOverview"), {
@@ -2212,6 +2213,7 @@ function DashboardWorkspace() {
     () => summarizeCanonicalNetWorthHistory(netWorthTrend),
     [netWorthTrend],
   );
+  const netWorthHistoryChangeRate = getNetWorthHistoryChangeRate(netWorthHistorySummary);
 
   // ── Cash-flow trend (real monthly transaction data) ───────────────────────
   const selectedYearTransactions = useMemo(
@@ -3968,46 +3970,63 @@ function DashboardWorkspace() {
             >
               <TrendingUp size={15} />
             </div>
-            <div className="flex flex-wrap items-start justify-between gap-3 pl-10 sm:pl-11">
-              <div className="min-w-0">
-                <p
-                  data-dashboard-ink="history-title"
-                  className="text-sm font-extrabold text-[#294A66]"
-                >
-                  Biến động tài sản ròng
-                </p>
-                <p
-                  data-dashboard-ink="history-copy"
-                  className="mt-1 text-[11px] font-medium leading-4 text-[#5C7388] sm:text-xs"
-                >
-                  Bản ghi Tài sản ròng đã ghi nhận đến kỳ đang xem trong năm {selectedPeriodEndYear}.
-                </p>
-              </div>
-
-              {netWorthTrendReady && hasNetWorthHistoryComparison ? (
-                <div
-                  data-dashboard-surface="networth-history-delta"
-                  className="rounded-xl border border-[#CFE0ED] bg-white/90 px-3 py-2 text-right shadow-[0_6px_16px_rgba(45,76,102,0.08)] sm:backdrop-blur-sm"
-                >
-                  <p className="text-[10px] font-bold uppercase tracking-wide text-[#60778D]">
-                    So với bản ghi trước
-                  </p>
-                  <p
-                    className={`text-sm font-black ${
-                      netWorthHistorySummary.changeFromPrevious! >= 0
-                        ? "text-emerald-600"
-                        : "text-rose-500"
-                    }`}
-                  >
-                    {netWorthHistorySummary.changeFromPrevious! >= 0 ? "+" : ""}
-                    {formatVND(netWorthHistorySummary.changeFromPrevious!)}
-                  </p>
-                </div>
-              ) : null}
+            <div className="min-w-0 pl-10 sm:pl-11">
+              <p
+                data-dashboard-ink="history-title"
+                className="text-sm font-extrabold text-[#294A66]"
+              >
+                Biến động tài sản ròng
+              </p>
+              <p
+                data-dashboard-ink="history-copy"
+                className="mt-1 text-[11px] font-medium leading-4 text-[#5C7388] sm:text-xs"
+              >
+                Bản ghi đến kỳ đang xem · {selectedPeriodEndYear}
+              </p>
             </div>
 
+            {netWorthTrendReady && hasNetWorthHistoryComparison ? (
+              <div data-dashboard-surface="networth-history-delta" className="mt-4 min-w-0">
+                <p className="text-[11px] font-semibold text-[var(--finance-text-secondary)]">
+                  Bản ghi gần nhất · {netWorthHistorySummary.latestPoint!.label}/{selectedPeriodEndYear}
+                </p>
+                <p
+                  data-dashboard-chart="latest-value"
+                  className="mt-1 whitespace-normal [overflow-wrap:anywhere] text-[clamp(1.4rem,6.8vw,1.85rem)] font-extrabold leading-tight tracking-tight tabular-nums text-[var(--finance-text)] sm:text-3xl"
+                >
+                  {formatVND(netWorthHistorySummary.latestPoint!.value!)}
+                </p>
+                <div className="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                  <span
+                    className={`inline-flex max-w-full items-baseline rounded-lg px-2 py-1 text-xs font-extrabold tabular-nums [overflow-wrap:anywhere] ${
+                      netWorthHistorySummary.changeFromPrevious! > 0
+                        ? "bg-emerald-50/70 text-emerald-600"
+                        : netWorthHistorySummary.changeFromPrevious! < 0
+                          ? "bg-rose-50/70 text-rose-600"
+                          : "bg-[var(--finance-surface-muted)] text-[var(--finance-text-secondary)]"
+                    }`}
+                  >
+                    {netWorthHistorySummary.changeFromPrevious! > 0 ? "+" : ""}
+                    {formatVND(netWorthHistorySummary.changeFromPrevious!)}
+                  </span>
+                  {netWorthHistoryChangeRate !== null ? (
+                    <span className={`text-xs font-bold tabular-nums ${
+                      netWorthHistoryChangeRate > 0 ? "text-emerald-600" : netWorthHistoryChangeRate < 0 ? "text-rose-600" : "text-[var(--finance-text-secondary)]"
+                    }`}>
+                      {netWorthHistoryChangeRate > 0 ? "+" : ""}
+                      {new Intl.NumberFormat("vi-VN", { style: "percent", maximumFractionDigits: 2 }).format(netWorthHistoryChangeRate)}
+                    </span>
+                  ) : null}
+                  <span className="text-[11px] font-medium text-[var(--finance-text-secondary)]">So với bản ghi trước</span>
+                </div>
+              </div>
+            ) : null}
+
             {!netWorthTrendReady ? (
-              <div className="mt-3 h-44 animate-pulse rounded-xl bg-slate-100 sm:rounded-2xl" />
+              <>
+                <div className="mt-4 h-[84px] animate-pulse rounded-xl bg-slate-100" />
+                <div className="mt-3 h-[212px] animate-pulse rounded-xl bg-slate-100 sm:h-[260px] sm:rounded-2xl" />
+              </>
             ) : !hasNetWorthHistoryData ? (
               <div className="mt-3 rounded-xl border border-dashed border-[#C8D8E6] bg-[#F7FAFD] p-3.5 sm:rounded-2xl sm:p-4">
                 <p className="text-sm font-black text-[#294A66]">
