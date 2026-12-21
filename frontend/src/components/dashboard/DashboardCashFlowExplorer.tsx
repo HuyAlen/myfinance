@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type ReactNode, type PointerEvent, type KeyboardEvent } from "react";
+import { useMemo, useRef, useState, type ReactNode, type PointerEvent, type KeyboardEvent } from "react";
 import { DashboardChartTooltip, useDashboardChartSelection } from "./DashboardChartTooltip";
 import type { CashFlowChartPoint } from "./CashFlowChart";
 import { formatVND } from "@/src/services/finance/financeCalculations";
@@ -12,7 +12,8 @@ const selectedStyle = " bg-[var(--finance-surface-muted)] ring-1 ring-inset ring
 
 /** Static proportional ribbons: comparison of totals, never a transaction trace. */
 function OperatingFlowDiagram({ model, metric }: { model: Extract<OperatingFlowModel, { state: "ready" }>; metric: Metric }) {
-  const selection = useDashboardChartSelection();
+  const rootRef = useRef<HTMLDivElement>(null);
+  const selection = useDashboardChartSelection(rootRef);
   const parts = {
     matched: { title: "Phần thu – chi tương ứng", value: Math.min(model.cashIn, model.cashOut) },
     gap: { title: model.direction === "shortfall" ? "Phần chi vượt thu" : "Thặng dư thu – chi", value: Math.abs(model.netCashMovement) },
@@ -49,7 +50,7 @@ function OperatingFlowDiagram({ model, metric }: { model: Extract<OperatingFlowM
   const ribbon = (y: number, h: number, offset: number) =>
     `M 18 ${y} C 102 ${y}, 198 ${y + offset}, 282 ${y + offset} L 282 ${y + offset + h} C 198 ${y + offset + h}, 102 ${y + h}, 18 ${y + h} Z`;
   return (
-    <div ref={selection.rootRef} className="min-w-0 rounded-xl border border-[var(--finance-border)] bg-[var(--finance-surface)] p-3">
+    <div ref={rootRef} className="min-w-0 rounded-xl border border-[var(--finance-border)] bg-[var(--finance-surface)] p-3">
       <div className="flex justify-between gap-2 text-xs font-bold text-[var(--finance-text-secondary)]">
         <span>Thu vào</span><span className="text-right">Chi ra / chênh lệch</span>
       </div>

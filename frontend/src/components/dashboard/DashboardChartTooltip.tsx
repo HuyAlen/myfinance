@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
 
 export type DashboardChartTooltipRow = { label: string; value: string; color?: string };
 
@@ -88,9 +88,8 @@ export function reduceDashboardChartSelection(state: ItemState, action: ItemActi
 }
 
 /** One selection per plot. Pointer previews restore the pinned item on leave. */
-export function useDashboardChartSelection() {
+export function useDashboardChartSelection(rootRef: RefObject<HTMLDivElement | null>) {
   const [state, setState] = useState(EMPTY_DASHBOARD_CHART_SELECTION);
-  const rootRef = useRef<HTMLDivElement>(null);
   const dispatch = (action: ItemAction) => setState((current) => reduceDashboardChartSelection(current, action));
   useEffect(() => {
     if (state.pin === null) return;
@@ -101,9 +100,8 @@ export function useDashboardChartSelection() {
     };
     document.addEventListener("pointerdown", outside);
     return () => document.removeEventListener("pointerdown", outside);
-  }, [state.pin]);
+  }, [rootRef, state.pin]);
   return {
-    rootRef,
     activeKey: state.hover ?? state.pin,
     pinnedKey: state.pin,
     preview: (key: string, pointerType: string) => {
@@ -121,10 +119,11 @@ export function DashboardChartDatum({
 }: {
   title: string; rows: DashboardChartTooltipRow[]; note?: string; children: ReactNode; className?: string;
 }) {
-  const selection = useDashboardChartSelection();
+  const rootRef = useRef<HTMLDivElement>(null);
+  const selection = useDashboardChartSelection(rootRef);
   const label = [title, ...rows.map((row) => row.label + ": " + row.value), note].filter(Boolean).join(" · ");
   return (
-    <div ref={selection.rootRef} className="relative min-w-0">
+    <div ref={rootRef} className="relative min-w-0">
       <div
         data-dashboard-chart-datum="true"
         role="button"

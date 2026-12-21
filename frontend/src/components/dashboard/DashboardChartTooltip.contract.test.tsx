@@ -34,9 +34,7 @@ describe("dashboard shared chart tooltip and pointer focus", () => {
   });
 
   it("exposes static bar data to keyboard and screen readers without a tooltip initially", () => {
-    const html = renderToStaticMarkup(React.createElement(DashboardChartDatum, {
-      title: "Nhà ở", rows: [{ label: "Đã chi", value: "6.500.000 đ" }], children: "Bar",
-    }));
+    const html = renderToStaticMarkup(<DashboardChartDatum title="Nhà ở" rows={[{ label: "Đã chi", value: "6.500.000 đ" }]}>Bar</DashboardChartDatum>);
     expect(html).toContain('role="button"');
     expect(html).toContain('tabindex="0"');
     expect(html).toContain('aria-pressed="false"');
