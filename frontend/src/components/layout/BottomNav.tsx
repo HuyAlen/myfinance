@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Check, MoreHorizontal, X } from "lucide-react";
@@ -10,6 +10,7 @@ import {
   isMobileMorePath,
   isMobileNavigationPathActive,
 } from "./mobileNavigation";
+import { scrollMobileNavigationToTop } from "./mobileNavScrollToTop";
 
 type BottomNavProps = {
   onMoreMenuOpenChange?: (open: boolean) => void;
@@ -22,12 +23,35 @@ export default function BottomNav({
   const [moreOpen, setMoreOpen] = useState(false);
   const moreTriggerRef = useRef<HTMLButtonElement>(null);
   const restoreMoreTriggerFocusRef = useRef(false);
+  const pendingScrollPathRef = useRef<string | null>(null);
   const moreRouteActive = isMobileMorePath(pathname);
 
   const [menuPath, setMenuPath] = useState(pathname);
   if (menuPath !== pathname) {
     setMenuPath(pathname);
     setMoreOpen(false);
+  }
+
+  // The authenticated shell persists across routes. Next Link's document
+  // scroll handling does not reliably reset its nested finance-main scroller.
+  useLayoutEffect(() => {
+    const target = pendingScrollPathRef.current;
+    pendingScrollPathRef.current = null;
+    if (target === pathname) scrollMobileNavigationToTop();
+  }, [pathname]);
+
+  function handleMobileNavigation(href: string, event: { preventDefault: () => void }) {
+    if (href === pathname) {
+      // Re-tapping the current tab is a scroll shortcut, not a navigation.
+      // Keep the current URL (including the selected period and filters).
+      event.preventDefault();
+      pendingScrollPathRef.current = null;
+      scrollMobileNavigationToTop();
+      return;
+    }
+
+    // Wait until the destination is committed so the old page does not jump.
+    pendingScrollPathRef.current = href;
   }
 
   useEffect(() => {
@@ -177,6 +201,8 @@ export default function BottomNav({
               <Link
                 key={href}
                 href={href}
+                scroll={false}
+                onNavigate={(event) => handleMobileNavigation(href, event)}
                 className={primaryItemClass(active)}
                 aria-current={active ? "page" : undefined}
               >
@@ -296,9 +322,11 @@ export default function BottomNav({
                           <Link
                             key={item.href}
                             href={item.href}
-                            onClick={() => {
+                            scroll={false}
+                            onNavigate={(event) => {
                               restoreMoreTriggerFocusRef.current = false;
                               setMoreOpen(false);
+                              handleMobileNavigation(item.href, event);
                             }}
                             aria-current={active ? "page" : undefined}
                             className={[
