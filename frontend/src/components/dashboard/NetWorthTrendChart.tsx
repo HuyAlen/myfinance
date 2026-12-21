@@ -36,7 +36,7 @@ function NetWorthTrendTooltip({ active, payload }: NetWorthTooltipProps) {
 
   return (
     <DashboardChartTooltip
-      title={"Bản ghi " + point.label}
+      title={`Bản ghi ${point.label}`}
       rows={[
         { label: "Tài sản ròng", value: formatVND(point.value), color: "var(--finance-primary)" },
         ...(point.deltaFromPrevious !== null ? [{
