@@ -147,7 +147,7 @@ const checks = [
   {
     file: "dashboard/NetWorthTrendChart.tsx",
     forbidden: ["Snapshot", "Snapshot đầu tiên trong chuỗi", "tháng có snapshot"],
-    required: ["Bản ghi {point.label}", "Bản ghi đầu tiên trong chuỗi", "tháng có bản ghi"],
+    required: ["Bản ghi ${point.label}", "Bản ghi đầu tiên trong chuỗi", "tháng có bản ghi"],
   },
   {
     file: "reports/ReportsPage.tsx",

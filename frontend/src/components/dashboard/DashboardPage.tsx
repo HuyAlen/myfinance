@@ -22,6 +22,7 @@ import { useRealtimeTable } from "@/src/components/realtime/RealtimeProvider";
 import { useDateFilter } from "@/src/components/layout/DateFilterProvider";
 import { useSuppressGlobalFabsWhileOpen } from "@/src/components/layout/FabVisibilityProvider";
 import { formatCompactVND } from "./dashboardFormat";
+import { DashboardChartDatum, DashboardChartLinkHint } from "./DashboardChartTooltip";
 import { markInstant, measureAndReport } from "@/src/lib/performance/performanceMarks";
 import { reportPerformanceMetric } from "@/src/lib/performance/performanceReporter";
 import {
@@ -4973,12 +4974,14 @@ function DashboardWorkspace() {
             <CalendarClock className="text-blue-600" size={24} />
           </div>
 
-          <div className="mt-5 h-3 overflow-hidden rounded-full bg-slate-100">
+          <DashboardChartDatum title="Tiến độ tháng" rows={[{ label: "Thời gian đã qua", value: `${monthlyPulse.progress}%` }, { label: "Số ngày", value: `${monthlyPulse.elapsedDays}/${monthlyPulse.daysInMonth}` }]} className="mt-5">
+          <div className="h-3 overflow-hidden rounded-full bg-slate-100">
             <div
               className="h-full rounded-full bg-linear-to-r from-blue-500 to-cyan-400"
               style={{ width: `${Math.min(monthlyPulse.progress, 100)}%` }}
             />
           </div>
+          </DashboardChartDatum>
           <div className="mt-2 flex justify-between text-xs font-bold text-slate-500">
             <span>{monthlyPulse.progress}% thời gian</span>
             <span>
@@ -5017,15 +5020,15 @@ function DashboardWorkspace() {
                 </span>
               </div>
               <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                <div>
+                <DashboardChartDatum title="Thời gian" rows={[{ label: "Đã qua", value: `${monthlySpendingPace.timeProgress}%` }]}>
                   <div className="flex justify-between text-[10px] font-bold text-[#6B8296]">
                     <span>Thời gian</span><span>{monthlySpendingPace.timeProgress}%</span>
                   </div>
                   <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-white">
                     <div className="h-full rounded-full bg-[#8ABBE8]" style={{ width: `${monthlySpendingPace.timeProgress}%` }} />
                   </div>
-                </div>
-                <div>
+                </DashboardChartDatum>
+                <DashboardChartDatum title="Ngân sách" rows={[{ label: "Đã dùng", value: `${monthlySpendingPace.spendingProgress}%` }, { label: "Còn lại", value: formatVND(monthlySpendingPace.remainingBudget) }]}>
                   <div className="flex justify-between text-[10px] font-bold text-[#6B8296]">
                     <span>Ngân sách</span><span>{monthlySpendingPace.spendingProgress}%</span>
                   </div>
@@ -5035,7 +5038,7 @@ function DashboardWorkspace() {
                       style={{ width: `${Math.min(monthlySpendingPace.spendingProgress, 100)}%` }}
                     />
                   </div>
-                </div>
+                </DashboardChartDatum>
               </div>
               <p className="mt-2 text-[11px] text-[#60778D]">
                 Mức lý tưởng đến hôm nay {formatVND(monthlySpendingPace.idealSpendToDate)} · còn {formatVND(monthlySpendingPace.remainingBudget)} ngân sách.
@@ -5247,7 +5250,8 @@ function DashboardWorkspace() {
                   </div>
                   {item.currentAssets.length === 0 && (
                     <>
-                      <div className="mt-3 h-2 overflow-hidden rounded-full bg-white/95">
+                      <DashboardChartDatum title={item.title} rows={[{ label: "Giá trị", value: item.amount }, { label: "Tỷ lệ", value: item.value }]} note={item.note} className="mt-3">
+                      <div className="h-2 overflow-hidden rounded-full bg-white/95">
                         <div
                           className={`h-full rounded-full ${
                             item.tone === "good"
@@ -5266,6 +5270,7 @@ function DashboardWorkspace() {
                           }}
                         />
                       </div>
+                      </DashboardChartDatum>
                       <p className="mt-2 text-xs font-semibold text-slate-600">
                         {item.note}
                       </p>
@@ -5748,7 +5753,7 @@ function DashboardWorkspace() {
                   Math.round((item.amount / maxAmount) * 100),
                 );
                 return (
-                  <div key={item.categoryId}>
+                  <DashboardChartDatum key={item.categoryId} title={item.name} rows={[{ label: "Đã chi", value: formatVND(item.amount) }]}>
                     <div className="flex items-center justify-between gap-3 text-sm">
                       <span className="min-w-0 truncate font-bold text-slate-700">
                         {index + 1}. {item.name}
@@ -5763,7 +5768,7 @@ function DashboardWorkspace() {
                         style={{ width: `${width}%` }}
                       />
                     </div>
-                  </div>
+                  </DashboardChartDatum>
                 );
               })
             )}
@@ -5837,7 +5842,7 @@ function DashboardWorkspace() {
                 <p className="mt-1 text-xl font-black tabular-nums text-[#2F80ED]">{formatVND(investmentAllocationOverview.total)}</p>
               </div>
               {investmentAllocationOverview.buckets.map((bucket) => (
-                <div key={bucket.key}>
+                <DashboardChartDatum key={bucket.key} title={bucket.label} rows={[{ label: "Giá trị", value: formatVND(bucket.value) }, { label: "Tỷ trọng", value: `${bucket.percent}%` }]}>
                   <div className="flex items-center justify-between gap-3 text-sm">
                     <span className="font-bold text-[#3F5F79]">{bucket.label}</span>
                     <span className="font-black tabular-nums text-[#31536F]">{bucket.percent}% · {formatVND(bucket.value)}</span>
@@ -5845,7 +5850,7 @@ function DashboardWorkspace() {
                   <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-slate-100">
                     <div className="h-full rounded-full bg-linear-to-r from-[#2F80ED] to-[#17B6D4]" style={{ width: `${Math.max(3, bucket.percent)}%` }} />
                   </div>
-                </div>
+                </DashboardChartDatum>
               ))}
             </div>
           )}
@@ -5989,7 +5994,7 @@ function DashboardWorkspace() {
                   onClick={() =>
                     router.push(buildGoalsHref({ goalId: goal.id }))
                   }
-                  className="w-full min-w-0 rounded-2xl border border-slate-100 bg-slate-50/80 p-3 text-left transition-all duration-200 hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-2 sm:p-4"
+                  className="group/chart-row relative w-full min-w-0 rounded-2xl border border-slate-100 bg-slate-50/80 p-3 text-left transition-all duration-200 hover:bg-slate-100 outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-2 sm:p-4"
                 >
                   <div className="flex min-w-0 items-center justify-between gap-3">
                     <p className="min-w-0 truncate text-sm font-black text-[#23466F]">
@@ -6009,6 +6014,7 @@ function DashboardWorkspace() {
                       style={{ width: `${goal.percent}%` }}
                     />
                   </div>
+                  <DashboardChartLinkHint title={goal.name} rows={[{ label: "Đã tích lũy", value: formatVND(goal.effectiveCurrentAmount) }, { label: "Mục tiêu", value: formatVND(goal.targetAmount) }, { label: "Tiến độ", value: `${goal.percent}%` }]} />
                 </button>
               ))
             )}

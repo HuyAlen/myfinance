@@ -14,6 +14,7 @@ import {
 import { formatVND } from "@/src/services/finance/financeCalculations";
 import { getNetWorthRecordedRange, type NetWorthTrendPoint } from "@/src/lib/dashboard/netWorthHistory";
 import { usePrefersReducedMotion } from "@/src/lib/ui/usePrefersReducedMotion";
+import { DashboardChartTooltip, DASHBOARD_PLOT_FOCUS, useDashboardRechartsTooltip } from "./DashboardChartTooltip";
 
 export type { NetWorthTrendPoint } from "@/src/lib/dashboard/netWorthHistory";
 
@@ -34,38 +35,18 @@ function NetWorthTrendTooltip({ active, payload }: NetWorthTooltipProps) {
   if (!active || !point?.hasData || point.value === null) return null;
 
   return (
-    <div className="max-w-[180px] min-w-0 rounded-xl border border-[var(--finance-border)] bg-[var(--finance-surface)] px-3 py-2.5 shadow-[var(--finance-shadow-card)]">
-      <div className="flex items-center justify-between gap-4">
-        <span className="text-[10px] font-black uppercase tracking-[0.12em] text-[var(--finance-text-secondary)]">
-          Bản ghi {point.label}
-        </span>
-        <span className="size-1.5 rounded-full bg-[var(--finance-primary)]" />
-      </div>
-      <p className="mt-1 break-words text-sm font-black tabular-nums text-[var(--finance-text)]">
-        {formatVND(point.value)}
-      </p>
-      {point.deltaFromPrevious !== null ? (
-        <p className="mt-1.5 text-[10px] font-semibold text-[var(--finance-text-secondary)]">
-          So với bản ghi trước{" "}
-          <span
-            className={
-              point.deltaFromPrevious > 0
-                ? "font-black text-emerald-600"
-                : point.deltaFromPrevious < 0
-                  ? "font-black text-rose-600"
-                  : "font-black text-[var(--finance-text-secondary)]"
-            }
-          >
-            {point.deltaFromPrevious > 0 ? "+" : ""}
-            {formatVND(point.deltaFromPrevious)}
-          </span>
-        </p>
-      ) : (
-        <p className="mt-1.5 text-[10px] font-semibold text-[var(--finance-text-secondary)]">
-          Bản ghi đầu tiên trong chuỗi
-        </p>
-      )}
-    </div>
+    <DashboardChartTooltip
+      title={`Bản ghi ${point.label}`}
+      rows={[
+        { label: "Tài sản ròng", value: formatVND(point.value), color: "var(--finance-primary)" },
+        ...(point.deltaFromPrevious !== null ? [{
+          label: "So với bản ghi trước",
+          value: (point.deltaFromPrevious > 0 ? "+" : "") + formatVND(point.deltaFromPrevious),
+          color: point.deltaFromPrevious < 0 ? "#F43F5E" : "#10B981",
+        }] : []),
+      ]}
+      note={point.deltaFromPrevious === null ? "Bản ghi đầu tiên trong chuỗi" : undefined}
+    />
   );
 }
 
@@ -150,6 +131,7 @@ export default function NetWorthTrendChart({
     [chartData],
   );
   const prefersReducedMotion = usePrefersReducedMotion();
+  const { trigger, pointerHandlers } = useDashboardRechartsTooltip();
   const gradientId = "dashboardNetWorth-" + useId().replace(/:/g, "");
   // Net worth direction is based on the latest recorded change, not cash flow.
   const trendColor =
@@ -165,7 +147,8 @@ export default function NetWorthTrendChart({
       <div
         data-dashboard-chart={showFullYear ? "full-year-timeline" : "recorded-range"}
         data-net-worth-chart-focus="true"
-        className="h-40 min-w-0 rounded-lg sm:h-52 [&_:focus]:outline-none [&:has(:focus-visible)]:outline-2 [&:has(:focus-visible)]:outline-solid [&:has(:focus-visible)]:outline-offset-2 [&:has(:focus-visible)]:outline-[var(--finance-primary)]"
+        {...pointerHandlers}
+        className={"h-40 min-w-0 rounded-lg sm:h-52 " + DASHBOARD_PLOT_FOCUS}
       >
         <ResponsiveContainer width="100%" height="100%" minWidth={0}>
           <AreaChart
@@ -204,7 +187,8 @@ export default function NetWorthTrendChart({
               tickFormatter={(value) => formatNetWorthAxisValue(Number(value))}
             />
             <Tooltip
-              trigger="click"
+              trigger={trigger}
+              isAnimationActive={false}
               cursor={{
                 stroke: trendColor,
                 strokeWidth: 1,
@@ -212,7 +196,7 @@ export default function NetWorthTrendChart({
                 opacity: 0.55,
               }}
               content={<NetWorthTrendTooltip />}
-              wrapperStyle={{ outline: "none" }}
+              wrapperStyle={{ outline: "none", pointerEvents: "none" }}
             />
             <Area
               type="monotone"
