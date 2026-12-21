@@ -7,6 +7,8 @@ const source = readFileSync(
   "utf8",
 ).replace(/\r\n/g, "\n");
 
+const monthOverlay = readFileSync(path.resolve(__dirname, "DashboardMonthHitOverlay.tsx"), "utf8");
+
 describe("NETWORTH-MONTH-LABEL-CONTINUITY-1", () => {
   it("keeps interior calendar months and actual data accessible in recorded range or full year", () => {
     expect(source).toContain("getNetWorthRecordedRange(trendWithDeltas)");
@@ -20,8 +22,9 @@ describe("NETWORTH-MONTH-LABEL-CONTINUITY-1", () => {
     expect(source).not.toContain("LabelList");
     expect(source).not.toContain("chartLabelNear");
     expect(source).not.toContain("chartLabelFar");
-    expect(source).toContain("data-net-worth-month-target={target.label}");
-    expect(source).toContain("onClick={() => selection.toggle(target.label)}");
+    expect(source).toContain("<DashboardMonthHitOverlay");
+    expect(monthOverlay).toContain("data-dashboard-month-target={target.label}");
+    expect(monthOverlay).toContain("selection.toggle(target.label)");
     expect(source).toContain("formatVND(point.value)");
     expect(source).toContain("accessibilityLayer");
     expect(source).toContain('interval="preserveStartEnd"');

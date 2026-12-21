@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
 export type DashboardChartTooltipRow = { label: string; value: string; color?: string };
 
@@ -8,25 +8,6 @@ export const DASHBOARD_PLOT_FOCUS =
   "[&_:focus]:outline-none [&:has(:focus-visible)]:outline-2 [&:has(:focus-visible)]:outline-solid [&:has(:focus-visible)]:outline-offset-2 [&:has(:focus-visible)]:outline-[var(--finance-primary)]";
 
 const rowFocus = "outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[#3987E8]";
-
-/** Shared Recharts mode: mouse previews, pointer activation pins, touch never relies on hover. */
-export function useDashboardRechartsTooltip() {
-  const [trigger, setTrigger] = useState<"hover" | "click">("hover");
-  const preview = (event: ReactPointerEvent<HTMLElement>) => {
-    if (event.pointerType === "mouse" || event.pointerType === "pen") setTrigger("hover");
-  };
-  return {
-    trigger,
-    pointerHandlers: {
-      onPointerEnter: preview,
-      onPointerMove: preview,
-      onPointerDownCapture: () => setTrigger("click"),
-      onKeyDownCapture: (event: KeyboardEvent<HTMLElement>) => {
-        if (event.key === "ArrowLeft" || event.key === "ArrowRight" || event.key === "ArrowUp" || event.key === "ArrowDown") setTrigger("hover");
-      },
-    },
-  };
-}
 
 /** Shared compact, theme-aware tooltip; never intercepts chart hit targets. */
 export function DashboardChartTooltip({

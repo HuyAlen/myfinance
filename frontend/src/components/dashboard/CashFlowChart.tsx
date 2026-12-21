@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 import {
   Bar,
   CartesianGrid,
@@ -8,13 +8,13 @@ import {
   Line,
   ReferenceLine,
   ResponsiveContainer,
-  Tooltip,
   XAxis,
   YAxis,
 } from "recharts";
 import { formatVND } from "@/src/services/finance/financeCalculations";
 import { usePrefersReducedMotion } from "@/src/lib/ui/usePrefersReducedMotion";
-import { DashboardChartTooltip, DASHBOARD_PLOT_FOCUS, useDashboardRechartsTooltip } from "./DashboardChartTooltip";
+import { DashboardChartTooltip, DASHBOARD_PLOT_FOCUS, useDashboardChartSelection } from "./DashboardChartTooltip";
+import { DashboardMonthHitOverlay } from "./DashboardMonthHitOverlay";
 
 export type CashFlowChartPoint = {
   label: string;
@@ -63,13 +63,14 @@ export function getVisibleCashFlowPoints(data: CashFlowChartPoint[]) {
   return data.slice(Math.max(0, firstActive - 1), lastActive + 1);
 }
 
-/** Select an actual observed month; fall back to the latest with activity. */
+/** Explicit month selection never falls through to a different month. Only the default/stale selection falls back to the latest observed month. */
 export function getCashFlowSelectedPoint(
   data: CashFlowChartPoint[],
   label: string | null,
 ): CashFlowChartPoint | null {
-  const observed = data.filter(hasCashFlowActivity);
-  return observed.find((point) => point.label === label) ?? observed.at(-1) ?? null;
+  const selected = data.find((point) => point.label === label);
+  if (selected) return normalizeCashFlowPointForChart(selected);
+  return data.filter(hasCashFlowActivity).at(-1) ?? null;
 }
 
 function formatCashFlowMonth(label: string) {
@@ -250,9 +251,10 @@ function CashFlowMoneyTick({
   );
 }
 
-function CashFlowHoverTooltip({ active, payload }: { active?: boolean; payload?: Array<{ payload?: CashFlowChartPoint }> }) {
-  const point = payload?.[0]?.payload;
-  if (!active || !point || !hasCashFlowActivity(point)) return null;
+function CashFlowMonthTooltip({ point }: { point: CashFlowChartPoint }) {
+  if (!hasCashFlowActivity(point)) {
+    return <DashboardChartTooltip title={formatCashFlowMonth(point.label)} rows={[]} note="Chưa ghi nhận dòng tiền hoạt động" />;
+  }
   return (
     <DashboardChartTooltip
       title={formatCashFlowMonth(point.label)}
@@ -276,11 +278,13 @@ export default function CashFlowChart({
   const activeMonths = data.filter(hasCashFlowActivity);
   const activeMonthCount = activeMonths.length;
   const [selectedLabel, setSelectedLabel] = useState<string | null>(null);
-  const selectedPoint = getCashFlowSelectedPoint(data, selectedLabel);
-  const selectChartPoint = (label: string | number | undefined) => {
-    if (label == null) return;
-    const month = String(label);
-    if (activeMonths.some((point) => point.label === month)) setSelectedLabel(month);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [tooltipHost, setTooltipHost] = useState<HTMLDivElement | null>(null);
+  const selection = useDashboardChartSelection(rootRef);
+  // Preview follows hover; the last explicit click/dropdown choice remains after dismissal.
+  const selectedPoint = getCashFlowSelectedPoint(chartData, selection.activeKey ?? selectedLabel);
+  const selectChartPoint = (label: string) => {
+    if (chartData.some((point) => point.label === label)) setSelectedLabel(label);
   };
   const cashFlowDomain = getCashFlowDomain(chartData);
   const cashFlowTicks = getCashFlowTicks(chartData);
@@ -293,7 +297,6 @@ export default function CashFlowChart({
     ? getCashFlowMobileYAxisWidth(cashFlowTicks)
     : getCashFlowYAxisWidth(cashFlowTicks);
   const prefersReducedMotion = usePrefersReducedMotion();
-  const { trigger, pointerHandlers } = useDashboardRechartsTooltip();
 
   return (
     <div data-dashboard-chart-motion="cash-flow" className="mt-1 flex min-w-0 flex-1 flex-col">
@@ -326,7 +329,7 @@ export default function CashFlowChart({
         </div>
       </div>
 
-      <div data-dashboard-cash-flow-plot="true" {...pointerHandlers} className={"h-[224px] min-w-0 shrink-0 sm:h-[280px] xl:h-[300px] rounded-lg " + DASHBOARD_PLOT_FOCUS}>
+      <div data-dashboard-cash-flow-plot="true" ref={rootRef} className={"h-[224px] min-w-0 shrink-0 sm:h-[280px] xl:h-[300px] rounded-lg relative " + DASHBOARD_PLOT_FOCUS}>
         <ResponsiveContainer width="100%" height="100%" minWidth={0}>
           <ComposedChart
             data={chartData}
@@ -334,17 +337,18 @@ export default function CashFlowChart({
             barGap={3}
             barCategoryGap={compactAxis ? 8 : 12}
             margin={{ top: 8, right: 6, bottom: 0, left: 0 }}
-            onClick={(state) => selectChartPoint(state?.activeLabel)}
-            onMouseMove={(state) => { if (!compactAxis) selectChartPoint(state?.activeLabel); }}
           >
             <CartesianGrid
+              xAxisId={0}
+              yAxisId={0}
               strokeDasharray="3 5"
               vertical={false}
               stroke="var(--finance-border, #E0EAF3)"
             />
-            <ReferenceLine y={0} stroke="#A4B9CC" strokeWidth={1.1} />
-            {selectedPoint ? <ReferenceLine x={selectedPoint.label} stroke="var(--finance-border, #A4B9CC)" strokeDasharray="3 4" /> : null}
+            <ReferenceLine xAxisId={0} yAxisId={0} y={0} stroke="#A4B9CC" strokeWidth={1.1} />
+            {!selection.activeKey && selectedPoint ? <ReferenceLine xAxisId={0} yAxisId={0} x={selectedPoint.label} stroke="var(--finance-border, #A4B9CC)" strokeDasharray="3 4" /> : null}
             <XAxis
+              xAxisId={0}
               dataKey="label"
               axisLine={false}
               tickLine={false}
@@ -355,6 +359,7 @@ export default function CashFlowChart({
               tickMargin={7}
             />
             <YAxis
+              yAxisId={0}
               axisLine={false}
               tickLine={false}
               width={cashFlowAxisWidth}
@@ -365,16 +370,9 @@ export default function CashFlowChart({
               domain={cashFlowDomain}
               ticks={cashFlowTicks}
             />
-            {/* A compact hover/tap tooltip complements the fixed month readout. */}
-            <Tooltip
-              trigger={trigger}
-              filterNull
-              cursor={{ fill: "#93B7DF", opacity: 0.10 }}
-              content={<CashFlowHoverTooltip />}
-              isAnimationActive={false}
-              wrapperStyle={{ pointerEvents: "none", outline: "none" }}
-            />
             <Bar
+              xAxisId={0}
+              yAxisId={0}
               dataKey="cashIn"
               name="Thu vào"
               fill="#34D399"
@@ -388,6 +386,8 @@ export default function CashFlowChart({
               animationEasing="ease-out"
             />
             <Bar
+              xAxisId={0}
+              yAxisId={0}
               dataKey="cashOut"
               name="Chi ra"
               fill="#FB7185"
@@ -401,6 +401,8 @@ export default function CashFlowChart({
               animationEasing="ease-out"
             />
             <Line
+              xAxisId={0}
+              yAxisId={0}
               type="monotone"
               dataKey="netCashMovement"
               name="Dòng tiền ròng"
@@ -419,15 +421,26 @@ export default function CashFlowChart({
                 stroke: "#3B82F6",
                 strokeWidth: 1.75,
               }}
-              activeDot={{
-                r: 4.5,
-                fill: "#3B82F6",
-                stroke: "#FFFFFF",
-                strokeWidth: 2,
-              }}
+              activeDot={false}
+            />
+            <DashboardMonthHitOverlay
+              data={chartData.map((point) => ({
+                label: point.label,
+                ariaLabel: hasCashFlowActivity(point)
+                  ? point.label + ": Thu vào " + formatCashFlowReadoutValue(point.cashIn) + ", Chi ra " + formatCashFlowReadoutValue(point.cashOut) + ", Dòng tiền ròng " + formatCashFlowReadoutValue(point.netCashMovement)
+                  : point.label + ": Chưa ghi nhận dòng tiền hoạt động",
+                markerValue: hasCashFlowActivity(point) ? point.netCashMovement : null,
+                tooltip: <CashFlowMonthTooltip point={point} />,
+              }))}
+              host={tooltipHost}
+              selection={selection}
+              guideColor="#3B82F6"
+              surfaceColor="var(--finance-surface)"
+              onSelect={selectChartPoint}
             />
           </ComposedChart>
         </ResponsiveContainer>
+        <div ref={setTooltipHost} data-cash-flow-month-hit-layer="true" className="pointer-events-none absolute inset-0 z-10" />
       </div>
       {selectedPoint ? (
         <div data-dashboard-cash-flow-readout="true" className="mt-1.5 min-w-0 rounded-xl border border-[var(--finance-border)] bg-[var(--finance-surface)] px-2.5 py-2">
@@ -437,10 +450,10 @@ export default function CashFlowChart({
               <select
                 aria-label="Tháng xem chi tiết dòng tiền"
                 value={selectedPoint.label}
-                onChange={(event) => selectChartPoint(event.target.value)}
+                onChange={(event) => { selection.dismiss(); selectChartPoint(event.target.value); }}
                 className="min-h-8 min-w-0 rounded-md border border-[var(--finance-border)] bg-[var(--finance-surface-muted)] px-1.5 text-[12px]! font-bold! text-[var(--finance-text)] focus-visible:outline-2 focus-visible:outline-[var(--finance-primary)]"
               >
-                {activeMonths.map((month) => <option key={month.label} value={month.label}>{formatCashFlowMonth(month.label)}</option>)}
+                {chartData.map((month) => <option key={month.label} value={month.label}>{formatCashFlowMonth(month.label)}</option>)}
               </select>
             </label>
             <div className="min-w-0 text-right">
@@ -448,6 +461,7 @@ export default function CashFlowChart({
               <strong data-dashboard-cash-flow-readout-amount="net" className={"block break-words text-[13px] font-extrabold leading-5 tabular-nums " + (selectedPoint.netCashMovement !== null && selectedPoint.netCashMovement < 0 ? "text-[#C8536A] [html[data-theme=dark]_&]:text-[#FF93A3]" : "text-[#2874BF] [html[data-theme=dark]_&]:text-[#A5D7FF]")}>{formatCashFlowReadoutValue(selectedPoint.netCashMovement)}</strong>
             </div>
           </div>
+          {!hasCashFlowActivity(selectedPoint) ? <p className="mt-1 text-[10px] font-semibold text-[var(--finance-text-secondary)]">Chưa ghi nhận dòng tiền hoạt động trong tháng này.</p> : null}
           <div className="mt-1.5 grid min-w-0 grid-cols-2 gap-2 border-t border-[var(--finance-border)] pt-1.5">
             <div className="min-w-0">
               <span className="text-[10px] font-semibold text-[var(--finance-text-secondary)]">Thu vào</span>

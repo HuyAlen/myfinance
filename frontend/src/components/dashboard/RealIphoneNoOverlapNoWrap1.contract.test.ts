@@ -17,6 +17,8 @@ const netWorthChart = readFileSync(
   "utf8",
 ).replace(/\r\n/g, "\n");
 
+const monthOverlay = readFileSync(path.resolve(__dirname, "DashboardMonthHitOverlay.tsx"), "utf8");
+
 const reconciliation = readFileSync(
   path.resolve(__dirname, "../wallets/WalletReconciliationCenter.tsx"),
   "utf8",
@@ -57,8 +59,9 @@ describe("REAL-IPHONE-NO-OVERLAP-NOWRAP-1", () => {
     expect(netWorthChart).toContain("getNetWorthRecordedRange(trendWithDeltas)");
     expect(netWorthChart).toContain("data={chartData}");
     expect(netWorthChart).toContain("connectNulls={false}");
-    expect(netWorthChart).toContain("data-net-worth-month-target={target.label}");
-    expect(netWorthChart).toContain("onClick={() => selection.toggle(target.label)}");
+    expect(netWorthChart).toContain("<DashboardMonthHitOverlay");
+    expect(monthOverlay).toContain("data-dashboard-month-target={target.label}");
+    expect(monthOverlay).toContain("selection.toggle(target.label)");
     expect(netWorthChart).toContain("formatVND(point.value)");
     expect(netWorthChart).toContain('interval="preserveStartEnd"');
   });

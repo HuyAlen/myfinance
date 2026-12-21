@@ -47,21 +47,22 @@ describe("dashboard shared chart tooltip and pointer focus", () => {
     expect(DASHBOARD_PLOT_FOCUS).toContain("[&_:focus]:outline-none");
     expect(DASHBOARD_PLOT_FOCUS).toContain("[&:has(:focus-visible)]:outline-[var(--finance-primary)]");
     const shared = source("DashboardChartTooltip.tsx");
-    expect(shared).toContain('useState<"hover" | "click">("hover")');
-    expect(shared).toContain('onPointerDownCapture: () => setTrigger("click")');
-    expect(shared).toContain('event.pointerType === "mouse" || event.pointerType === "pen"');
-    const cash = source("CashFlowChart.tsx");
-    expect(cash).toContain("DASHBOARD_PLOT_FOCUS");
-    expect(cash).toContain("...pointerHandlers");
-    expect(cash).toContain("trigger={trigger}");
-    expect(cash).toContain("DashboardChartTooltip");
-    expect(cash).toContain("accessibilityLayer");
-    const net = source("NetWorthTrendChart.tsx");
-    expect(net).toContain("DASHBOARD_PLOT_FOCUS");
-    expect(net).toContain("useDashboardChartSelection");
-    expect(net).toContain("onClick={() => selection.toggle(target.label)}");
-    expect(net).toContain("DashboardChartTooltip");
-    expect(net).toContain("accessibilityLayer");
+    expect(shared).not.toContain("useDashboardRechartsTooltip");
+    expect(shared).toContain('pointerType === "mouse" || pointerType === "pen"');
+    const overlay = source("DashboardMonthHitOverlay.tsx");
+    expect(overlay).toContain("selection.toggle(target.label)");
+    expect(overlay).toContain("xScale(label, { position: \"middle\" })");
+    expect(overlay).toContain("pointer-events-none absolute z-20");
+    for (const file of ["CashFlowChart.tsx", "NetWorthTrendChart.tsx"]) {
+      const chart = source(file);
+      expect(chart).toContain("DASHBOARD_PLOT_FOCUS");
+      expect(chart).toContain("useDashboardChartSelection");
+      expect(chart).toContain("<DashboardMonthHitOverlay");
+      expect(chart).toContain("DashboardChartTooltip");
+      expect(chart).toContain("accessibilityLayer");
+      expect(chart).not.toContain("trigger={trigger}");
+      expect(chart).not.toContain("state?.activeLabel");
+    }
   });
 
   it("applies shared tooltip behavior to the wallet, budget, expense, flow and detail charts while keeping linked rows navigable", () => {
