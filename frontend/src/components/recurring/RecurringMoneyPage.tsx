@@ -1155,9 +1155,9 @@ function EmptyState({ onCreate, calendar = false }: { onCreate: () => void; cale
 
 function ScheduleCard({
   schedule,
-  wallet,
   dateDisplayFormat,
   dueAction,
+  wallet,
   monthlyStatus,
   monthLabel,
   canRecordInMonth,
