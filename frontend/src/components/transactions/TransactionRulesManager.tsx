@@ -1,5 +1,7 @@
 "use client";
 
+import { WalletIdentity, WalletSelectPreview } from "@/src/components/wallets/WalletBrandLogo";
+
 import { useMemo, useState } from "react";
 import { Plus, Sparkles, Trash2, X } from "lucide-react";
 import type { Category, Wallet } from "@/src/types/finance";
@@ -275,16 +277,18 @@ export default function TransactionRulesManager({
 
                 <label>
                   <span className="mb-1.5 block text-xs font-black text-slate-600">Ví điều kiện</span>
-                  <select
-                    value={form.walletId}
-                    onChange={(event) => setForm((current) => ({ ...current, walletId: event.target.value }))}
-                    className="min-h-11 w-full rounded-2xl border border-slate-200 bg-white px-3 text-sm font-bold text-slate-700"
-                  >
-                    <option value="">Bất kỳ ví nào</option>
-                    {wallets.map((wallet) => (
-                      <option key={wallet.id} value={wallet.id}>{wallet.name}</option>
-                    ))}
-                  </select>
+                  <WalletSelectPreview wallet={wallets.find((wallet) => wallet.id === form.walletId)}>
+                    <select
+                      value={form.walletId}
+                      onChange={(event) => setForm((current) => ({ ...current, walletId: event.target.value }))}
+                      className="min-h-11 w-full rounded-2xl border border-slate-200 bg-white px-3 text-sm font-bold text-slate-700"
+                    >
+                      <option value="">Bất kỳ ví nào</option>
+                      {wallets.map((wallet) => (
+                        <option key={wallet.id} value={wallet.id}>{wallet.name}</option>
+                      ))}
+                    </select>
+                  </WalletSelectPreview>
                 </label>
 
                 <div className="grid grid-cols-2 gap-2">
@@ -328,16 +332,18 @@ export default function TransactionRulesManager({
 
                 <label>
                   <span className="mb-1.5 block text-xs font-black text-violet-700">Đặt ví</span>
-                  <select
-                    value={form.actionWalletId}
-                    onChange={(event) => setForm((current) => ({ ...current, actionWalletId: event.target.value }))}
-                    className="min-h-11 w-full rounded-2xl border border-violet-200 bg-white px-3 text-sm font-bold text-slate-700"
-                  >
-                    <option value="">Không đổi ví</option>
-                    {wallets.map((wallet) => (
-                      <option key={wallet.id} value={wallet.id}>{wallet.name}</option>
-                    ))}
-                  </select>
+                  <WalletSelectPreview wallet={wallets.find((wallet) => wallet.id === form.actionWalletId)}>
+                    <select
+                      value={form.actionWalletId}
+                      onChange={(event) => setForm((current) => ({ ...current, actionWalletId: event.target.value }))}
+                      className="min-h-11 w-full rounded-2xl border border-violet-200 bg-white px-3 text-sm font-bold text-slate-700"
+                    >
+                      <option value="">Không đổi ví</option>
+                      {wallets.map((wallet) => (
+                        <option key={wallet.id} value={wallet.id}>{wallet.name}</option>
+                      ))}
+                    </select>
+                  </WalletSelectPreview>
                 </label>
               </div>
 
@@ -409,19 +415,14 @@ export default function TransactionRulesManager({
                           <p className="mt-1 text-[11px] leading-4 text-slate-500">
                             {rule.transactionType === "income" ? "Thu" : "Chi"}
                             {rule.noteContains ? ` · chứa “${rule.noteContains}”` : ""}
-                            {rule.walletId ? ` · ${walletName.get(rule.walletId) ?? "Ví"}` : ""}
+                            {rule.walletId ? <> · <WalletIdentity wallet={wallets.find((wallet) => wallet.id === rule.walletId)} label={walletName.get(rule.walletId) ?? "Ví"} /></> : ""}
                             {rule.amountMin !== null ? ` · ≥ ${rule.amountMin.toLocaleString("vi-VN")}đ` : ""}
                             {rule.amountMax !== null ? ` · ≤ ${rule.amountMax.toLocaleString("vi-VN")}đ` : ""}
                           </p>
                           <p className="mt-1 text-[11px] font-bold text-violet-700">
-                            → {[
-                              rule.actionCategoryId
-                                ? categoryName.get(rule.actionCategoryId) ?? "Danh mục"
-                                : null,
-                              rule.actionWalletId
-                                ? walletName.get(rule.actionWalletId) ?? "Ví"
-                                : null,
-                            ].filter(Boolean).join(" · ")}
+                            → {rule.actionCategoryId ? categoryName.get(rule.actionCategoryId) ?? "Danh mục" : null}
+                            {rule.actionCategoryId && rule.actionWalletId ? " · " : null}
+                            {rule.actionWalletId ? <WalletIdentity wallet={wallets.find((wallet) => wallet.id === rule.actionWalletId)} label={walletName.get(rule.actionWalletId) ?? "Ví"} /> : null}
                           </p>
                         </button>
                         <button

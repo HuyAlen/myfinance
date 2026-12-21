@@ -1,10 +1,12 @@
 "use client";
+
+import { WalletIdentity, type WalletLogoIdentity } from "@/src/components/wallets/WalletBrandLogo";
 import { useState } from "react";
 import { formatVND } from "@/src/services/finance/financeCalculations";
 import { formatISODateForDisplay, type DateDisplayFormat } from "@/src/lib/date/dateDisplay";
 import type { Transaction } from "@/src/types/finance";
 
-export function BudgetSpendingEvidence({ categoryName, months, rangeLabel, ready, error, rows, total, walletNames, dateFormat, onExit, onBack }: {
+export function BudgetSpendingEvidence({ categoryName, months, rangeLabel, ready, error, rows, total, walletNames, walletsById, dateFormat, onExit, onBack }: {
   categoryName: string;
   months: string[];
   rangeLabel: string;
@@ -13,6 +15,7 @@ export function BudgetSpendingEvidence({ categoryName, months, rangeLabel, ready
   rows: Transaction[];
   total: number;
   walletNames: Map<string, string>;
+  walletsById?: ReadonlyMap<string, WalletLogoIdentity>;
   dateFormat: DateDisplayFormat;
   onExit: () => void;
   onBack: () => void;
@@ -45,7 +48,7 @@ export function BudgetSpendingEvidence({ categoryName, months, rangeLabel, ready
         <div key={row.id} className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,auto)] items-start gap-3 border-b border-slate-100 pb-3 text-sm">
           <div className="min-w-0">
             <p className="break-words font-bold text-slate-800">{row.note || categoryName}</p>
-            <p className="mt-1 text-xs text-slate-500">{formatISODateForDisplay(row.date.slice(0, 10), dateFormat)} · {walletNames.get(row.walletId) ?? "Ví không xác định"}</p>
+            <p className="mt-1 text-xs text-slate-500">{formatISODateForDisplay(row.date.slice(0, 10), dateFormat)} · <WalletIdentity wallet={walletsById?.get(row.walletId)} label={walletNames.get(row.walletId) ?? "Ví không xác định"} /></p>
           </div>
           <p className="min-w-0 max-w-[45vw] text-right [overflow-wrap:anywhere] font-bold tabular-nums text-slate-800 sm:max-w-48">{formatVND(row.amount)}</p>
         </div>

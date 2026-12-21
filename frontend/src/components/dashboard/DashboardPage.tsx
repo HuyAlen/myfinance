@@ -1,4 +1,6 @@
 "use client";
+
+import { WalletIdentity, type WalletLogoIdentity } from "@/src/components/wallets/WalletBrandLogo";
 import { useAccountDateFormat } from "@/src/lib/date/dateFormatPreference";
 import { useAccountFinancialTargets } from "@/src/lib/settings/useAccountFinancialTargets";
 import { formatDateFromDate, formatISODateForDisplay, type DateDisplayFormat } from "@/src/lib/date/dateDisplay";
@@ -388,6 +390,7 @@ type RecentActivityKind =
   | "transfer";
 
 type RecentActivityItem = {
+  wallet?: WalletLogoIdentity;
   id: string;
   title: string;
   subtitle: string;
@@ -2581,9 +2584,8 @@ function DashboardWorkspace() {
         const categoryName =
           categories.find((category) => category.id === transaction.categoryId)
             ?.name ?? "Khác";
-        const walletName =
-          wallets.find((wallet) => wallet.id === transaction.walletId)?.name ??
-          "Ví";
+        const activityWallet = wallets.find((wallet) => wallet.id === transaction.walletId);
+        const walletName = activityWallet?.name ?? "Ví";
         const kind: RecentActivityKind =
           transaction.type === "income" ? "income" : "expense";
         const displayDateTime = pickRecentDateTime(
@@ -2595,6 +2597,7 @@ function DashboardWorkspace() {
           id: `finance-${transaction.id}`,
           title: transaction.note?.trim() || categoryName,
           subtitle: `${categoryName} · ${walletName}`,
+          wallet: activityWallet,
           amount: Math.abs(Number(transaction.amount ?? 0)),
           date: displayDateTime,
           dayLabel: getRecentDayLabel(displayDateTime,dateDisplayFormat),
@@ -2634,9 +2637,8 @@ function DashboardWorkspace() {
         forexAccounts.find(
           (account) => account.id === transaction.forexAccountId,
         )?.name ?? "Ngoại hối";
-      const walletName =
-        wallets.find((wallet) => wallet.id === transaction.walletId)?.name ??
-        "Ví";
+      const activityWallet = wallets.find((wallet) => wallet.id === transaction.walletId);
+      const walletName = activityWallet?.name ?? "Ví";
       const displayDateTime = pickRecentDateTime(transaction.transactionDate, {
         transactionDate: transaction.transactionDate,
       });
@@ -2650,6 +2652,7 @@ function DashboardWorkspace() {
         subtitle: isDeposit
           ? `${walletName} → ${accountName}`
           : `${accountName} → ${walletName}`,
+        wallet: activityWallet,
         amount: Math.abs(transaction.amount),
         date: displayDateTime,
         dayLabel: getRecentDayLabel(displayDateTime,dateDisplayFormat),
@@ -6082,10 +6085,7 @@ function DashboardWorkspace() {
                             {transaction.title}
                           </p>
                           <p className="truncate text-xs text-slate-500">
-                            {transaction.subtitle}
-                            {transaction.timeLabel
-                              ? ` · ${transaction.timeLabel}`
-                              : ""}
+                            <WalletIdentity wallet={transaction.wallet} label={transaction.subtitle + (transaction.timeLabel ? ` · ${transaction.timeLabel}` : "")} />
                           </p>
                         </div>
                         <p

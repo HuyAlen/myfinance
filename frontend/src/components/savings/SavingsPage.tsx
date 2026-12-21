@@ -1,4 +1,6 @@
 "use client";
+
+import { WalletIdentity, WalletSelectPreview } from "@/src/components/wallets/WalletBrandLogo";
 import { useAccountDateFormat } from "@/src/lib/date/dateFormatPreference";
 import { useAccountFinancialTargets } from "@/src/lib/settings/useAccountFinancialTargets";
 import { formatStoredDateForDisplay, type DateDisplayFormat } from "@/src/lib/date/dateDisplay";
@@ -2457,7 +2459,7 @@ function SavingsWorkspace({
                           className="mt-0.5 truncate text-[11px] font-bold text-[#426789] sm:text-xs"
                           title={walletLabel}
                         >
-                          {walletLabel}
+                          <WalletIdentity wallet={wallets.find((wallet) => wallet.id === transaction.walletId)} label={walletLabel} />
                         </p>
                       ) : null}
                       <p className="mt-0.5 truncate text-[11px] font-semibold text-[#8CA0B3] sm:text-xs">
@@ -2633,27 +2635,29 @@ function SavingsWorkspace({
                       <span className="text-[10px] font-black uppercase tracking-wide text-slate-500 sm:text-xs">
                         {isEditing ? "Ví liên kết" : "Ví nguồn"}
                       </span>
-                      <select
-                        value={form.walletId}
-                        title={selectedInitialWallet?.name}
-                        onChange={(event) => updateForm("walletId", event.target.value)}
-                        className="mt-1 min-h-10 w-full min-w-0 truncate rounded-xl border border-slate-200 bg-white px-3 pr-10 text-base font-semibold text-slate-700 outline-none transition focus:border-blue-300 focus:ring-4 focus:ring-blue-100 sm:mt-1.5 sm:min-h-11 sm:rounded-2xl sm:px-4 sm:pr-10 sm:text-sm"
-                      >
-                        <option value="">
-                          {isEditing ? "Chọn ví liên kết" : "Chọn ví nguồn"}
-                        </option>
-                        {wallets.map((wallet) => (
-                          <option key={wallet.id} value={wallet.id}>
-                            {wallet.name}
+                      <WalletSelectPreview wallet={selectedInitialWallet}>
+                        <select
+                          value={form.walletId}
+                          title={selectedInitialWallet?.name}
+                          onChange={(event) => updateForm("walletId", event.target.value)}
+                          className="mt-1 min-h-10 w-full min-w-0 truncate rounded-xl border border-slate-200 bg-white px-3 pr-10 text-base font-semibold text-slate-700 outline-none transition focus:border-blue-300 focus:ring-4 focus:ring-blue-100 sm:mt-1.5 sm:min-h-11 sm:rounded-2xl sm:px-4 sm:pr-10 sm:text-sm"
+                        >
+                          <option value="">
+                            {isEditing ? "Chọn ví liên kết" : "Chọn ví nguồn"}
                           </option>
-                        ))}
-                      </select>
+                          {wallets.map((wallet) => (
+                            <option key={wallet.id} value={wallet.id}>
+                              {wallet.name}
+                            </option>
+                          ))}
+                        </select>
+                      </WalletSelectPreview>
                       {selectedInitialWallet ? (
                         <div
                           data-saving-wallet-balance
                           className="mt-1.5 flex items-center justify-between gap-3 rounded-xl bg-slate-100/70 px-3 py-2 text-[11px] font-semibold text-slate-500 sm:rounded-2xl sm:px-4 sm:text-xs"
                         >
-                          <span className="truncate">{selectedInitialWallet.name}</span>
+                          <WalletIdentity wallet={selectedInitialWallet} label={selectedInitialWallet.name} />
                           <span className="shrink-0 font-black tabular-nums text-slate-700">
                             {formatCurrency(selectedInitialWallet.balance)}
                           </span>
@@ -2966,20 +2970,22 @@ function SavingsWorkspace({
                   <span className="text-[10px] font-bold uppercase tracking-wide text-[#64748B] sm:text-xs">
                     {transactionForm.type === "deposit" ? "Ví nguồn" : "Ví nhận"}
                   </span>
-                  <select
-                    value={transactionForm.walletId}
-                    onChange={(event) =>
-                      updateTransactionForm("walletId", event.target.value)
-                    }
-                    className="mt-1.5 min-h-12 w-full min-w-0 rounded-xl border border-slate-200 bg-[#FBFDFF] px-3 text-base font-semibold text-[#4A6783] outline-none transition focus:border-blue-300 focus:bg-white focus:ring-4 focus:ring-blue-100 sm:mt-1.5 sm:min-h-12 sm:rounded-2xl sm:px-4 sm:text-sm"
-                  >
-                    <option value="">Chọn ví</option>
-                    {wallets.map((wallet) => (
-                      <option key={wallet.id} value={wallet.id}>
-                        {wallet.name}
-                      </option>
-                    ))}
-                  </select>
+                  <WalletSelectPreview wallet={selectedWallet}>
+                    <select
+                      value={transactionForm.walletId}
+                      onChange={(event) =>
+                        updateTransactionForm("walletId", event.target.value)
+                      }
+                      className="mt-1.5 min-h-12 w-full min-w-0 rounded-xl border border-slate-200 bg-[#FBFDFF] px-3 text-base font-semibold text-[#4A6783] outline-none transition focus:border-blue-300 focus:bg-white focus:ring-4 focus:ring-blue-100 sm:mt-1.5 sm:min-h-12 sm:rounded-2xl sm:px-4 sm:text-sm"
+                    >
+                      <option value="">Chọn ví</option>
+                      {wallets.map((wallet) => (
+                        <option key={wallet.id} value={wallet.id}>
+                          {wallet.name}
+                        </option>
+                      ))}
+                    </select>
+                  </WalletSelectPreview>
                   {selectedWallet ? (
                     <p className="mt-1 truncate text-[10px] font-semibold leading-4 text-slate-400 sm:mt-1.5 sm:text-xs">
                       Số dư: {formatCurrency(selectedWallet.balance)}
@@ -3191,7 +3197,7 @@ function SavingsWorkspace({
                             </p>
                             {walletLabel ? (
                               <p className="mt-1 wrap-anywhere text-xs font-bold text-blue-700">
-                                {walletLabel}
+                                <WalletIdentity wallet={wallets.find((wallet) => wallet.id === transaction.walletId)} label={walletLabel} />
                               </p>
                             ) : null}
                             <p className="mt-1 text-xs font-bold text-slate-400">

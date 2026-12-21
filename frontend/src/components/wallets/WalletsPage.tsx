@@ -65,7 +65,7 @@ import { CurrencyInput } from "@/src/components/ui/CurrencyInput";
 import { SaveError } from "@/src/components/ui/SaveError";
 import { useToast } from "@/src/components/ui/ToastProvider";
 import WalletReconciliationCenter from "@/src/components/wallets/WalletReconciliationCenter";
-import { WalletBrandLogo } from "@/src/components/wallets/WalletBrandLogo";
+import { WalletBrandLogo, WalletIdentity } from "@/src/components/wallets/WalletBrandLogo";
 import { WALLET_BRANDS, applyWalletBrandToName, detectWalletBrand } from "@/src/lib/walletBrands";
 import type { WalletReconciliationRecord } from "@/src/services/finance/financeStorage";
 import {
@@ -1948,7 +1948,7 @@ export default function WalletsPage() {
                   Đối soát số dư
                 </p>
                 <h2 id="wallet-reconcile-title" className="mt-1 truncate text-xl font-black text-slate-900">
-                  Đối soát {reconcileTarget.name}
+                  Đối soát <WalletIdentity wallet={reconcileTarget} size="xs" />
                 </h2>
                 <p className="mt-1 text-xs leading-5 text-slate-500">
                   Nhập số dư thực tế đang thấy ở ngân hàng, tiền mặt hoặc ví điện tử.
@@ -2334,7 +2334,7 @@ export default function WalletsPage() {
               <p className="mt-2 text-sm font-medium leading-6 text-slate-500">
                 Bạn sắp xóa{" "}
                 <span className="font-black text-slate-800">
-                  {deleteTarget.name}
+                  <WalletIdentity wallet={deleteTarget} />
                 </span>
                 . Hành động này không thể hoàn tác.
               </p>

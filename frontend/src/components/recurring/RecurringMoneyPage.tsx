@@ -1,4 +1,6 @@
 "use client";
+
+import { WalletIdentity, WalletSelectPreview, type WalletLogoIdentity } from "@/src/components/wallets/WalletBrandLogo";
 import { useAccountDateFormat } from "@/src/lib/date/dateFormatPreference";
 import { formatISODateForDisplay, type DateDisplayFormat } from "@/src/lib/date/dateDisplay";
 
@@ -822,6 +824,7 @@ export default function RecurringMoneyPage({ focusScheduleId = "" }: { focusSche
               <ScheduleCard
                 key={schedule.id}
                 schedule={schedule}
+                wallet={wallets.find((wallet) => wallet.id === schedule.walletId)}
                 dateDisplayFormat={dateDisplayFormat}
                 dueAction={dueActionByScheduleId.get(schedule.id)}
                 monthlyStatus={monthlyStatus.get(schedule.id)}
@@ -911,15 +914,17 @@ export default function RecurringMoneyPage({ focusScheduleId = "" }: { focusSche
             </label>
             <label className="text-sm font-bold text-slate-700">
               Ví thực tế
-              <select
-                value={actualDraft.walletId}
-                onChange={(event) => setActualDraft((previous) =>
-                  previous ? { ...previous, walletId: event.target.value } : previous,
-                )}
-                className="mt-1.5 w-full rounded-xl border border-slate-200 p-3"
-              >
-                {wallets.map((wallet) => <option key={wallet.id} value={wallet.id}>{wallet.name}</option>)}
-              </select>
+              <WalletSelectPreview wallet={wallets.find((wallet) => wallet.id === actualDraft.walletId)}>
+                <select
+                  value={actualDraft.walletId}
+                  onChange={(event) => setActualDraft((previous) =>
+                    previous ? { ...previous, walletId: event.target.value } : previous,
+                  )}
+                  className="mt-1.5 w-full rounded-xl border border-slate-200 p-3"
+                >
+                  {wallets.map((wallet) => <option key={wallet.id} value={wallet.id}>{wallet.name}</option>)}
+                </select>
+              </WalletSelectPreview>
             </label>
             <label className="text-sm font-bold text-slate-700">
               Ngày giao dịch
@@ -1053,23 +1058,25 @@ export default function RecurringMoneyPage({ focusScheduleId = "" }: { focusSche
 
                 <label className="block">
                   <span className="text-sm font-black text-slate-700">Ví tiền</span>
-                  <select
-                    value={editor.walletId}
-                    disabled={editor.source === "transaction"}
-                    onChange={(event) =>
-                      setEditor((prev) =>
-                        prev ? { ...prev, walletId: event.target.value } : prev,
-                      )
-                    }
-                    className="mt-1.5 min-h-11 w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 text-base font-semibold text-slate-700 outline-none transition focus:border-blue-300 focus:bg-white focus:ring-4 focus:ring-blue-100 disabled:cursor-not-allowed disabled:text-slate-400 sm:text-sm"
-                  >
-                    <option value="">Chọn ví</option>
-                    {wallets.map((wallet) => (
-                      <option key={wallet.id} value={wallet.id}>
-                        {wallet.name}
-                      </option>
-                    ))}
-                  </select>
+                  <WalletSelectPreview wallet={wallets.find((wallet) => wallet.id === editor.walletId)}>
+                    <select
+                      value={editor.walletId}
+                      disabled={editor.source === "transaction"}
+                      onChange={(event) =>
+                        setEditor((prev) =>
+                          prev ? { ...prev, walletId: event.target.value } : prev,
+                        )
+                      }
+                      className="mt-1.5 min-h-11 w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 text-base font-semibold text-slate-700 outline-none transition focus:border-blue-300 focus:bg-white focus:ring-4 focus:ring-blue-100 disabled:cursor-not-allowed disabled:text-slate-400 sm:text-sm"
+                    >
+                      <option value="">Chọn ví</option>
+                      {wallets.map((wallet) => (
+                        <option key={wallet.id} value={wallet.id}>
+                          {wallet.name}
+                        </option>
+                      ))}
+                    </select>
+                  </WalletSelectPreview>
                 </label>
               </div>
 
@@ -1150,6 +1157,7 @@ function ScheduleCard({
   schedule,
   dateDisplayFormat,
   dueAction,
+  wallet,
   monthlyStatus,
   monthLabel,
   canRecordInMonth,
@@ -1160,6 +1168,7 @@ function ScheduleCard({
   onClear,
 }: {
   schedule: RecurringMoneySchedule;
+  wallet?: WalletLogoIdentity;
   dateDisplayFormat: DateDisplayFormat;
   dueAction?: RecurringDueAction;
   monthlyStatus?: ReturnType<typeof reconcileCurrentMonthlyOccurrence>;
@@ -1181,7 +1190,7 @@ function ScheduleCard({
             </span>
             <div className="min-w-0 flex-1">
               <p title={schedule.title} className="truncate text-sm font-black text-[#294A66]">{schedule.title}</p>
-              <p title={`${schedule.categoryName} · ${schedule.walletName}`} className="mt-0.5 truncate text-xs text-[#71879A]">{schedule.categoryName} · {schedule.walletName}</p>
+              <p title={`${schedule.categoryName} · ${schedule.walletName}`} className="mt-0.5 truncate text-xs text-[#71879A]"><WalletIdentity wallet={wallet} label={`${schedule.categoryName} · ${schedule.walletName}`} /></p>
             </div>
           </div>
         </div>

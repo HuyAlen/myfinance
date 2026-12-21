@@ -1,5 +1,7 @@
 "use client";
 
+import { WalletIdentity } from "@/src/components/wallets/WalletBrandLogo";
+
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { buildMonthlyReportRows } from "./reportMonthlyModel";
 import { captureFinanceReadScope, isFinanceReadScopeCurrent, readScopedSavingsAccounts, readScopedSavingsMovements } from "@/src/services/finance/scopedSavingsReads";
@@ -2612,10 +2614,10 @@ function ReportsWorkspace() {
                     {wallets.map((w) => (
                       <div
                         key={w.id}
-                        className="flex justify-between rounded-2xl bg-slate-50 px-4 py-3 text-sm"
+                        className="flex min-w-0 items-center justify-between gap-3 rounded-2xl bg-slate-50 px-4 py-3 text-sm"
                       >
-                        <span className="text-slate-600">{w.name}</span>
-                        <span className="font-black text-blue-600">
+                        <WalletIdentity wallet={w} size="xs" className="text-slate-600" />
+                        <span className="shrink-0 font-black text-blue-600">
                           {formatVND(w.balance)}
                         </span>
                       </div>

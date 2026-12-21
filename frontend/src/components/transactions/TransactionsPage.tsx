@@ -1,4 +1,6 @@
 "use client";
+
+import { WalletBrandLogo, WalletIdentity, WalletSelectPreview, type WalletLogoIdentity } from "@/src/components/wallets/WalletBrandLogo";
 import { useAccountDateFormat } from "@/src/lib/date/dateFormatPreference";
 import { formatISODateForDisplay, formatShortISODate, type DateDisplayFormat } from "@/src/lib/date/dateDisplay";
 
@@ -491,6 +493,29 @@ function getTransferWalletLabel(
     to: destinationWalletName ?? "—",
     title: (sourceWalletName ?? "—") + " → " + (destinationWalletName ?? "—"),
   };
+}
+
+/** The saving-side endpoint is not a wallet. Use the recorded wallet leg only. */
+function getTransactionWalletEndpoints(transaction: Transaction, sourceWallet?: Wallet, destinationWallet?: Wallet) {
+  const savingKind = getSavingTransferKind(transaction);
+  if (savingKind === "deposit") return { from: sourceWallet, to: undefined };
+  if (savingKind === "withdraw" || savingKind === "close") return { from: undefined, to: sourceWallet ?? destinationWallet };
+  return { from: sourceWallet, to: getTransactionDisplayType(transaction) === "transfer" ? destinationWallet : undefined };
+}
+
+function TransactionWalletLogos({ transaction, sourceWallet, destinationWallet }: {
+  transaction: Transaction;
+  sourceWallet?: Wallet;
+  destinationWallet?: Wallet;
+}) {
+  const { from, to } = getTransactionWalletEndpoints(transaction, sourceWallet, destinationWallet);
+  if (!from && !to) return null;
+  return (
+    <span className="inline-flex shrink-0 items-center gap-0.5 align-middle">
+      {from ? <WalletBrandLogo wallet={from} size="inline" /> : null}
+      {to ? <WalletBrandLogo wallet={to} size="inline" /> : null}
+    </span>
+  );
 }
 
 // Bursts of realtime events from a single multi-table write are coalesced
@@ -2322,6 +2347,7 @@ export default function TransactionsPage() {
       rows={budgetEvidence.rows}
       total={budgetEvidence.total}
       walletNames={new Map(wallets.map(wallet => [wallet.id, wallet.name]))}
+          walletsById={walletById}
       dateFormat={dateDisplayFormat}
       onBack={() => router.push("/budgets")}
       onExit={clearFilters}
@@ -2447,8 +2473,9 @@ export default function TransactionsPage() {
                         {candidate.occurrences} lần
                       </span>
                     </div>
-                    <p className="mt-1 truncate text-[10px] font-semibold text-slate-400">
-                      {detail}
+                    <p className="mt-1 truncate text-[10px] font-semibold text-slate-400 flex min-w-0 items-center gap-1">
+                      <TransactionWalletLogos transaction={transaction} sourceWallet={wallet} destinationWallet={destinationWallet} />
+                      <span className="min-w-0 truncate">{detail}</span>
                     </p>
                     <div className="mt-1.5 flex items-center justify-between gap-2">
                       <span className="whitespace-nowrap text-xs font-black text-slate-700">
@@ -2604,23 +2631,25 @@ export default function TransactionsPage() {
                   <span className="mb-1 block text-[10px] font-black uppercase tracking-[0.12em] text-slate-400">
                     Ví
                   </span>
-                  <select
-                    value={reviewFilters.walletId}
-                    onChange={(event) =>
-                      setReviewFilters((current) => ({
-                        ...current,
-                        walletId: event.target.value,
-                      }))
-                    }
-                    className="min-h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-bold text-slate-700 outline-none"
-                  >
-                    <option value="">Tất cả ví</option>
-                    {wallets.map((wallet) => (
-                      <option key={wallet.id} value={wallet.id}>
-                        {wallet.name}
-                      </option>
-                    ))}
-                  </select>
+                  <WalletSelectPreview wallet={walletById.get(reviewFilters.walletId)}>
+                    <select
+                      value={reviewFilters.walletId}
+                      onChange={(event) =>
+                        setReviewFilters((current) => ({
+                          ...current,
+                          walletId: event.target.value,
+                        }))
+                      }
+                      className="min-h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-bold text-slate-700 outline-none"
+                    >
+                      <option value="">Tất cả ví</option>
+                      {wallets.map((wallet) => (
+                        <option key={wallet.id} value={wallet.id}>
+                          {wallet.name}
+                        </option>
+                      ))}
+                    </select>
+                  </WalletSelectPreview>
                 </label>
 
                 <label className="block">
@@ -2707,7 +2736,7 @@ export default function TransactionsPage() {
                     <div className="min-w-0">
                       <p className="truncate text-base font-black text-slate-900">{getTransactionDisplayNote(activeReviewTransaction)}</p>
                       <p className="mt-1 text-xs text-slate-500">
-                        {formatTransactionDayLabel(activeReviewTransaction.date, dateDisplayFormat)} · {walletById.get(activeReviewTransaction.walletId)?.name ?? "—"}
+                        {formatTransactionDayLabel(activeReviewTransaction.date, dateDisplayFormat)} · <WalletIdentity wallet={walletById.get(activeReviewTransaction.walletId)} label={walletById.get(activeReviewTransaction.walletId)?.name ?? "—"} />
                       </p>
                     </div>
                     <p className="shrink-0 text-base font-black tabular-nums text-slate-800">{formatVND(activeReviewTransaction.amount)}</p>
@@ -2733,7 +2762,7 @@ export default function TransactionsPage() {
                             ? " · "
                             : ""}
                           {activeReviewRuleSuggestion.patch.walletId
-                            ? `Ví → ${walletById.get(activeReviewRuleSuggestion.patch.walletId)?.name ?? "Ví"}`
+                            ? <WalletIdentity wallet={walletById.get(activeReviewRuleSuggestion.patch.walletId)} label={`Ví → ${walletById.get(activeReviewRuleSuggestion.patch.walletId)?.name ?? "Ví"}`} />
                             : ""}
                         </p>
                       </div>
@@ -3167,6 +3196,7 @@ export default function TransactionsPage() {
                   label={
                     wallets.find((w) => w.id === walletFilter)?.name ?? "Ví"
                   }
+                  wallet={walletById.get(walletFilter)}
                   onRemove={() => setWalletFilter("")}
                 />
               )}
@@ -3230,18 +3260,20 @@ export default function TransactionsPage() {
                   <p className="mb-1.5 text-xs font-black text-slate-600">
                     Ví tiền
                   </p>
-                  <select
-                    value={walletFilter}
-                    onChange={(e) => setWalletFilter(e.target.value)}
-                    className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-sm outline-none transition-colors focus:border-blue-400"
-                  >
-                    <option value="">Tất cả ví</option>
-                    {wallets.map((w) => (
-                      <option key={w.id} value={w.id}>
-                        {w.name}
-                      </option>
-                    ))}
-                  </select>
+                  <WalletSelectPreview wallet={walletById.get(walletFilter)}>
+                    <select
+                      value={walletFilter}
+                      onChange={(e) => setWalletFilter(e.target.value)}
+                      className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-sm outline-none transition-colors focus:border-blue-400"
+                    >
+                      <option value="">Tất cả ví</option>
+                      {wallets.map((w) => (
+                        <option key={w.id} value={w.id}>
+                          {w.name}
+                        </option>
+                      ))}
+                    </select>
+                  </WalletSelectPreview>
                 </div>
                 <div>
                   <p className="mb-1.5 text-xs font-black text-slate-600">
@@ -3516,6 +3548,7 @@ export default function TransactionsPage() {
                         const isIncome = displayType === "income";
                         const isTransfer = displayType === "transfer";
                         const categoryLabel = getCompactCategoryName(cat);
+                        const walletEndpoints = getTransactionWalletEndpoints(t, wal, dstWal);
 
                         return (
                           <div key={t.id} className="relative overflow-hidden">
@@ -3623,8 +3656,9 @@ export default function TransactionsPage() {
                                   <p className="truncate whitespace-nowrap text-[13px] font-black leading-4 text-slate-900 sm:max-w-65 sm:text-sm sm:leading-5">
                                     {getTransactionDisplayNote(t)}
                                   </p>
-                                  <p className="mt-0.5 truncate whitespace-nowrap text-[10px] font-medium leading-3.5 text-slate-400 sm:max-w-none sm:text-xs sm:leading-4 lg:hidden">
-                                    {isTransfer
+                                  <p className="mt-0.5 truncate whitespace-nowrap text-[10px] font-medium leading-3.5 text-slate-400 sm:max-w-none sm:text-xs sm:leading-4 lg:hidden flex min-w-0 items-center gap-1">
+                                    <TransactionWalletLogos transaction={t} sourceWallet={wal} destinationWallet={dstWal} />
+                                    <span className="min-w-0 truncate">{isTransfer
                                       ? getTransferWalletLabel(
                                           t,
                                           wal?.name,
@@ -3634,7 +3668,7 @@ export default function TransactionsPage() {
                                         " · " +
                                         (wal?.name ?? "—")}{" "}
                                     · {formatTransactionDayLabel(t.date, dateDisplayFormat)}{" "}
-                                    {formatTransactionTime(t)}
+                                    {formatTransactionTime(t)}</span>
                                   </p>
                                 </div>
                               </div>
@@ -3675,7 +3709,8 @@ export default function TransactionsPage() {
                                       ).title
                                     }
                                   >
-                                    <span className="max-w-16 truncate">
+                                    {walletEndpoints.from ? <WalletBrandLogo wallet={walletEndpoints.from} size="inline" /> : null}
+                                    <span className="max-w-16 truncate min-w-0">
                                       {
                                         getTransferWalletLabel(
                                           t,
@@ -3687,7 +3722,8 @@ export default function TransactionsPage() {
                                     <span className="px-1 text-slate-300">
                                       →
                                     </span>
-                                    <span className="max-w-16 truncate">
+                                    {walletEndpoints.to ? <WalletBrandLogo wallet={walletEndpoints.to} size="inline" /> : null}
+                                    <span className="max-w-16 truncate min-w-0">
                                       {
                                         getTransferWalletLabel(
                                           t,
@@ -3702,9 +3738,7 @@ export default function TransactionsPage() {
                                     className="inline-flex max-w-full items-center rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-bold text-slate-600"
                                     title={wal?.name ?? ""}
                                   >
-                                    <span className="max-w-32 truncate">
-                                      {wal?.name ?? "—"}
-                                    </span>
+                                    <WalletIdentity wallet={wal} label={wal?.name ?? "—"} className="max-w-32" />
                                   </span>
                                 )}
                               </div>
@@ -3861,14 +3895,15 @@ export default function TransactionsPage() {
                           <p className="truncate text-sm font-bold text-slate-900">
                             {getTransactionDisplayNote(t)}
                           </p>
-                          <p className="mt-0.5 text-xs text-slate-400">
-                            {isTransferRow
+                          <p className="mt-0.5 text-xs text-slate-400 flex min-w-0 items-center gap-1">
+                            <TransactionWalletLogos transaction={t} sourceWallet={wal} destinationWallet={tDstWal} />
+                            <span className="min-w-0 truncate">{isTransferRow
                               ? getTransferWalletLabel(
                                   t,
                                   wal?.name,
                                   tDstWal?.name,
                                 ).title
-                              : (cat?.name ?? "—") + " · " + (wal?.name ?? "—")}
+                              : (cat?.name ?? "—") + " · " + (wal?.name ?? "—")}</span>
                           </p>
                         </div>
                         <span
@@ -4216,6 +4251,7 @@ export default function TransactionsPage() {
                 {form.type === "transfer" ? (
                   <FormSelect
                     label="Ví nguồn"
+                    wallet={selectedWallet}
                     value={form.walletId}
                     onChange={(v) =>
                       setForm((p) => ({
@@ -4233,6 +4269,7 @@ export default function TransactionsPage() {
                 ) : (
                   <FormSelect
                     label="Ví tiền"
+                    wallet={selectedWallet}
                     value={form.walletId}
                     onChange={(v) => setForm((p) => ({ ...p, walletId: v }))}
                     options={wallets.map((w) => ({
@@ -4246,6 +4283,7 @@ export default function TransactionsPage() {
                   <div className="space-y-1.5">
                     <FormSelect
                       label="Ví đích"
+                      wallet={destinationWallet}
                       value={form.transferToWalletId}
                       onChange={(v) =>
                         setForm((p) => ({ ...p, transferToWalletId: v }))
@@ -4354,7 +4392,7 @@ export default function TransactionsPage() {
                           ? " · "
                           : ""}
                         {activeRuleSuggestion.patch.walletId
-                          ? `Ví → ${walletById.get(activeRuleSuggestion.patch.walletId)?.name ?? "Ví"}`
+                          ? <WalletIdentity wallet={walletById.get(activeRuleSuggestion.patch.walletId)} label={`Ví → ${walletById.get(activeRuleSuggestion.patch.walletId)?.name ?? "Ví"}`} />
                           : ""}
                       </p>
                     </div>
@@ -4459,7 +4497,7 @@ export default function TransactionsPage() {
                         Xem trước ví
                       </p>
                       <p className="mt-1 text-sm font-black text-slate-800">
-                        {selectedWallet?.name}
+                        <WalletIdentity wallet={selectedWallet} size="xs" />
                       </p>
                     </div>
                     <span
@@ -4503,7 +4541,7 @@ export default function TransactionsPage() {
                             Ví đích
                           </span>
                           <span className="font-black text-slate-800">
-                            {destinationWallet.name}
+                            <WalletIdentity wallet={destinationWallet} />
                           </span>
                         </div>
                         <div className="flex items-center justify-between gap-3">
@@ -4651,8 +4689,10 @@ function FilterChip({
   label,
   onRemove,
   color = "slate",
+  wallet,
 }: {
   label: string;
+  wallet?: WalletLogoIdentity;
   onRemove: () => void;
   color?: "slate" | "blue" | "emerald" | "rose";
 }) {
@@ -4669,7 +4709,7 @@ function FilterChip({
         styles[color]
       }
     >
-      {label}
+      {wallet ? <WalletIdentity wallet={wallet} label={label} /> : label}
       <button
         onClick={onRemove}
         aria-label={`Xóa bộ lọc ${label}`}
@@ -5019,30 +5059,34 @@ function FormSelect({
   value,
   onChange,
   options,
+  wallet,
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
   options: { label: string; value: string }[];
+  wallet?: WalletLogoIdentity;
 }) {
   return (
     <label className="block">
       <span className="mb-1.5 block text-[13px] font-black text-slate-700 sm:text-sm">
         {label}
       </span>
-      <select
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        style={{ fontSize: 16 }}
-        className="min-h-9 w-full rounded-2xl border border-slate-200 bg-slate-50 px-3.5 py-1.5 text-base outline-none transition-all focus:border-blue-400 focus:bg-white sm:min-h-11 sm:px-4 sm:py-2.5"
-      >
-        <option value="">Chọn</option>
-        {options.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-          </option>
-        ))}
-      </select>
+      <WalletSelectPreview wallet={wallet}>
+        <select
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          style={{ fontSize: 16 }}
+          className="min-h-9 w-full rounded-2xl border border-slate-200 bg-slate-50 px-3.5 py-1.5 text-base outline-none transition-all focus:border-blue-400 focus:bg-white sm:min-h-11 sm:px-4 sm:py-2.5"
+        >
+          <option value="">Chọn</option>
+          {options.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      </WalletSelectPreview>
     </label>
   );
 }
