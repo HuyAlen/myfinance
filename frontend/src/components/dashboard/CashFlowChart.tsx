@@ -345,7 +345,7 @@ export default function CashFlowChart({
               vertical={false}
               stroke="var(--finance-border, #E0EAF3)"
             />
-            <ReferenceLine xAxisId={0} yAxisId={0} y={0} stroke="#A4B9CC" strokeWidth={1.1} />
+            <ReferenceLine y={0} xAxisId={0} yAxisId={0} stroke="#A4B9CC" strokeWidth={1.1} />
             {!selection.activeKey && selectedPoint ? <ReferenceLine xAxisId={0} yAxisId={0} x={selectedPoint.label} stroke="var(--finance-border, #A4B9CC)" strokeDasharray="3 4" /> : null}
             <XAxis
               xAxisId={0}
