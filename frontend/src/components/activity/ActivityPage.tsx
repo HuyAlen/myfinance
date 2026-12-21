@@ -1,4 +1,6 @@
 "use client";
+
+import { WalletBrandLogo, type WalletLogoIdentity } from "@/src/components/wallets/WalletBrandLogo";
 import { useAccountDateFormat } from "@/src/lib/date/dateFormatPreference";
 import { formatISODateForDisplay, formatTimestampForDisplay, type DateDisplayFormat } from "@/src/lib/date/dateDisplay";
 
@@ -728,6 +730,10 @@ export default function ActivityPage() {
                   );
                   const detailRows = presentation.rows;
                   const entityName = getEntityName(event, entityMeta.label);
+                  const walletSnapshot = event.after_data ?? event.before_data;
+                  const snapshotType = walletSnapshot && typeof walletSnapshot === "object" && !Array.isArray(walletSnapshot) ? walletSnapshot.type : undefined;
+                  const auditWallet: WalletLogoIdentity | undefined = entityType === "wallets" && (snapshotType === "cash" || snapshotType === "bank" || snapshotType === "ewallet" || snapshotType === "investment")
+                    ? { name: entityName, type: snapshotType } : undefined;
 
                   return (
                     <details
@@ -738,9 +744,11 @@ export default function ActivityPage() {
                         <span className="hidden w-10 shrink-0 text-center text-[10px] font-black tabular-nums text-slate-400 sm:block">
                           {formatEventClock(event.created_at)}
                         </span>
-                        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
-                          <EntityIcon size={16} />
-                        </span>
+                        {auditWallet ? <WalletBrandLogo wallet={auditWallet} size="sm" /> : (
+                          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+                            <EntityIcon size={16} />
+                          </span>
+                        )}
 
                         <div className="min-w-0 flex-1 sm:grid sm:grid-cols-[minmax(220px,0.9fr)_minmax(0,1.1fr)] sm:items-center sm:gap-5 xl:grid-cols-[minmax(260px,0.85fr)_minmax(0,1.35fr)]">
                           <div className="min-w-0">

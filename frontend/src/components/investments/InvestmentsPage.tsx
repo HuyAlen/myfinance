@@ -1,5 +1,7 @@
 "use client";
 
+import { WalletIdentity, WalletSelectPreview, type WalletLogoIdentity } from "@/src/components/wallets/WalletBrandLogo";
+
 import {
   useCallback,
   useEffect,
@@ -1535,17 +1537,15 @@ export default function InvestmentsPage() {
                           {capitalHistory.slice(0, 3).map((movement) => {
                             const kind =
                               getInvestmentCapitalMovementKind(movement);
-                            const walletName =
-                              wallets.find(
-                                (wallet) => wallet.id === movement.walletId,
-                              )?.name ?? "Ví";
+                            const movementWallet = wallets.find((wallet) => wallet.id === movement.walletId);
+                            const walletName = movementWallet?.name ?? "Ví";
                             return (
                               <div
                                 key={movement.id}
                                 className="flex items-center justify-between gap-3 text-xs"
                               >
                                 <span className="min-w-0 truncate font-semibold text-slate-500">
-                                  {movement.date} · {walletName}
+                                  <WalletIdentity wallet={movementWallet} label={`${movement.date} · ${walletName}`} />
                                 </span>
                                 <span
                                   className={`shrink-0 font-black tabular-nums ${
@@ -1866,7 +1866,7 @@ export default function InvestmentsPage() {
                           {account?.name ?? "Tài khoản đã xóa"}
                         </p>
                         <p className="mt-0.5 break-words text-[11px] leading-4 text-[#687E93]">
-                          {wallet?.name ?? "Ví đã xóa"}
+                          <WalletIdentity wallet={wallet} label={wallet?.name ?? "Ví đã xóa"} />
                         </p>
                       </div>
                       <p className="mt-1 text-[11px] font-medium text-[#687E93] md:mt-0 md:text-xs">
@@ -2109,6 +2109,7 @@ export default function InvestmentsPage() {
                     : "Ví nhận tiền rút *"
                 }
                 value={portfolioCapitalForm.walletId}
+                wallet={wallets.find((wallet) => wallet.id === portfolioCapitalForm.walletId)}
                 onChange={(value) =>
                   setPortfolioCapitalForm((current) => ({
                     ...current,
@@ -2362,6 +2363,7 @@ export default function InvestmentsPage() {
                     : "Ví nhận tiền rút *"
                 }
                 value={transactionForm.walletId}
+                wallet={wallets.find((wallet) => wallet.id === transactionForm.walletId)}
                 onChange={(value) =>
                   setTransactionForm((current) => ({
                     ...current,
@@ -2605,29 +2607,33 @@ function SelectField({
   value,
   onChange,
   options,
+  wallet,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
   options: Array<{ value: string; label: string }>;
+  wallet?: WalletLogoIdentity;
 }) {
   return (
     <label>
       <span className="mb-1.5 block text-[13px] font-black text-slate-700">
         {label}
       </span>
-      <select
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className="min-h-11 w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 text-base font-semibold outline-none sm:text-sm"
-      >
-        <option value="">Chọn</option>
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </select>
+      <WalletSelectPreview wallet={wallet}>
+        <select
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          className="min-h-11 w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 text-base font-semibold outline-none sm:text-sm"
+        >
+          <option value="">Chọn</option>
+          {options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+      </WalletSelectPreview>
     </label>
   );
 }

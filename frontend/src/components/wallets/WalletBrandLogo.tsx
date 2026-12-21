@@ -1,25 +1,26 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import Image from "next/image";
 import { Banknote, Landmark, Wallet } from "lucide-react";
 import type { Wallet as FinanceWallet } from "@/src/types/finance";
 import { detectWalletBrand } from "@/src/lib/walletBrands";
 
-type Size = "xs" | "sm" | "md" | "card";
+type Size = "inline" | "xs" | "sm" | "md" | "card";
+export type WalletLogoIdentity = Pick<FinanceWallet, "name" | "type">;
 
 /** Brand artwork has a consistent light tile, including in dark mode. */
 export function WalletBrandLogo({
   wallet,
   size = "sm",
 }: {
-  wallet?: Pick<FinanceWallet, "name" | "type"> | null;
+  wallet?: WalletLogoIdentity | null;
   size?: Size;
 }) {
   const type = wallet?.type ?? "cash";
   const brand = detectWalletBrand(wallet?.name ?? "", type);
   const [failedId, setFailedId] = useState<string | null>(null);
-  const dimension = size === "xs"
+  const dimension = size === "inline" ? "size-4 rounded-sm" : size === "xs"
     ? "size-6 rounded-lg"
     : size === "card" ? "size-10 rounded-2xl sm:size-12"
       : size === "md" ? "size-10 rounded-2xl" : "size-8 rounded-xl";
@@ -30,7 +31,7 @@ export function WalletBrandLogo({
       <span
         data-wallet-brand={brand.id}
         title={brand.label}
-        className={base + " overflow-hidden border border-slate-200/80 bg-white p-0.5"}
+        className={base + " overflow-hidden border border-slate-200/80 bg-white " + (size === "inline" ? "p-0" : "p-0.5")}
       >
         <Image
           src={brand.logo}
@@ -60,7 +61,40 @@ export function WalletBrandLogo({
 
   return (
     <span data-wallet-brand="generic" aria-hidden="true" className={base + " " + tone}>
-      <Icon size={size === "xs" ? 12 : size === "sm" ? 15 : 18} />
+      <Icon size={size === "inline" ? 10 : size === "xs" ? 12 : size === "sm" ? 15 : 18} />
+    </span>
+  );
+}
+
+/** Render real wallet identity in compact text rows; an unresolved reference has no misleading logo. */
+export function WalletIdentity({
+  wallet, label, size = "inline", className = "",
+}: {
+  wallet?: WalletLogoIdentity | null;
+  label?: ReactNode;
+  size?: Size;
+  className?: string;
+}) {
+  return (
+    <span className={"inline-flex min-w-0 max-w-full items-center gap-1.5 align-middle " + className}>
+      {wallet ? <WalletBrandLogo wallet={wallet} size={size} /> : null}
+      <span className="min-w-0 truncate">{label ?? wallet?.name ?? "Ví"}</span>
+    </span>
+  );
+}
+
+/** Keep the browser's native select; display the currently selected wallet beside it. */
+export function WalletSelectPreview({
+  wallet, children,
+}: {
+  wallet?: WalletLogoIdentity | null;
+  children: ReactNode;
+}) {
+  if (!wallet) return <>{children}</>;
+  return (
+    <span data-wallet-select-preview="true" className="flex w-full min-w-0 items-center gap-2 [&>select]:min-w-0 [&>select]:flex-1">
+      <WalletBrandLogo wallet={wallet} size="xs" />
+      {children}
     </span>
   );
 }

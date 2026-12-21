@@ -1,5 +1,7 @@
 "use client";
 
+import { WalletBrandLogo, type WalletLogoIdentity } from "@/src/components/wallets/WalletBrandLogo";
+
 import {
   useCallback,
   useEffect,
@@ -191,6 +193,7 @@ const PAGE_META: Record<string, { title: string; desc: string }> = {
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 type SearchResult = {
+  wallet?: WalletLogoIdentity;
   id: string;
   label: string;
   sub: string;
@@ -267,6 +270,7 @@ function buildSearchResults(query: string, data: AppData): SearchResult[] {
         label: w.name,
         sub: "Ví tiền",
         href: buildWalletsHref({ walletId: w.id }),
+        wallet: w,
         kind: "wallet",
       }),
     );
@@ -1495,7 +1499,7 @@ export default function Header({
                       }}
                       className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm transition-colors hover:bg-blue-50"
                     >
-                      <KindIcon kind={r.kind} />
+                      {r.wallet ? <WalletBrandLogo wallet={r.wallet} size="xs" /> : <KindIcon kind={r.kind} />}
                       <div className="min-w-0 flex-1">
                         <p className="truncate font-semibold text-slate-800">
                           {r.label}

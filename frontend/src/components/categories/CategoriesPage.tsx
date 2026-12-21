@@ -1,5 +1,7 @@
 "use client";
 
+import { WalletSelectPreview } from "@/src/components/wallets/WalletBrandLogo";
+
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Archive,
@@ -1335,23 +1337,25 @@ export default function CategoriesPage() {
                       <span className="mb-1.5 flex items-center gap-1.5 text-xs font-black text-slate-700">
                         <WalletCards size={13} /> Ví mặc định
                       </span>
-                      <select
-                        value={form.defaultWalletId}
-                        onChange={(event) =>
-                          setForm((current) => ({
-                            ...current,
-                            defaultWalletId: event.target.value,
-                          }))
-                        }
-                        className="w-full rounded-2xl border border-slate-200 bg-white px-3.5 py-2.5 text-base font-bold text-slate-700 outline-none focus:border-cyan-400 sm:text-sm"
-                      >
-                        <option value="">Chọn ví</option>
-                        {wallets.map((wallet) => (
-                          <option key={wallet.id} value={wallet.id}>
-                            {wallet.name}
-                          </option>
-                        ))}
-                      </select>
+                      <WalletSelectPreview wallet={wallets.find((wallet) => wallet.id === form.defaultWalletId)}>
+                        <select
+                          value={form.defaultWalletId}
+                          onChange={(event) =>
+                            setForm((current) => ({
+                              ...current,
+                              defaultWalletId: event.target.value,
+                            }))
+                          }
+                          className="w-full rounded-2xl border border-slate-200 bg-white px-3.5 py-2.5 text-base font-bold text-slate-700 outline-none focus:border-cyan-400 sm:text-sm"
+                        >
+                          <option value="">Chọn ví</option>
+                          {wallets.map((wallet) => (
+                            <option key={wallet.id} value={wallet.id}>
+                              {wallet.name}
+                            </option>
+                          ))}
+                        </select>
+                      </WalletSelectPreview>
                     </label>
 
                     <label className="block">

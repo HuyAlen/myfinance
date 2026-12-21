@@ -1,5 +1,7 @@
 "use client";
 
+import { WalletIdentity } from "@/src/components/wallets/WalletBrandLogo";
+
 import { useState } from "react";
 import {
   CheckCircle2, ChevronDown, ChevronUp, Clock3, RefreshCcw, ShieldCheck,
@@ -264,7 +266,7 @@ export default function WalletReconciliationCenter({
                        className="flex min-w-0 items-center justify-between gap-2 px-3 py-2 sm:px-4 sm:py-2.5">
                     <div className="min-w-0 flex-1">
                       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                        <p className="min-w-0 max-w-full truncate text-xs font-black text-slate-800 sm:text-sm">{wallet.name}</p>
+                        <p className="min-w-0 max-w-full truncate text-xs font-black text-slate-800 sm:text-sm"><WalletIdentity wallet={wallet} size="xs" /></p>
                         <span className={"inline-flex max-w-full shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold " + getStatusClass(status)}>
                           {walletReconciliationStatusLabels[status]}
                         </span>
@@ -325,7 +327,7 @@ export default function WalletReconciliationCenter({
                 <div key={record.id} className="flex items-center gap-3 bg-white px-3 py-2.5">
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-xs font-black text-slate-800 sm:text-sm">
-                      {wallet?.name ?? "Ví"}
+                      <WalletIdentity wallet={wallet} label={wallet?.name ?? "Ví"} />
                     </p>
                     <p className="mt-0.5 truncate text-[10px] font-medium text-slate-400 sm:text-xs">
                       {formatDateTime(record.reconciledAt)}
