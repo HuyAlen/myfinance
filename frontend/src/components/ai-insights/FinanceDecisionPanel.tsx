@@ -1,5 +1,6 @@
 "use client";
 
+import { CategoryLabel } from "@/src/components/categories/CategoryIcon";
 import Link from "next/link";
 import { formatVND } from "@/src/services/finance/financeCalculations";
 import type { FinanceDecisionPlan } from "@/src/services/finance/analytics/decisionIntelligence";
@@ -59,7 +60,7 @@ export default function FinanceDecisionPanel({plan,stale}:{plan:FinanceDecisionP
     </div>
     <div className="grid gap-4 xl:grid-cols-2">
       <div className="min-w-0 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6"><h3 className="text-lg font-black text-slate-900">Chi tiêu cần kiểm tra</h3><p className="mt-1 text-xs leading-5 text-slate-600">So tháng đã kết thúc với ba tháng trước; tăng ít nhất 50% và 100.000 ₫, có ít nhất hai tháng chi trong nhóm so sánh. Không gồm chuyển tiền hay phân bổ vốn.</p>
-        {!plan.anomalyReady?<p className="mt-3 text-sm text-amber-700">Thiếu bốn tháng liên tiếp có ghi nhận thu/chi để so sánh.</p>:plan.anomalies.length===0?<p className="mt-3 text-sm text-slate-600">Không có danh mục đạt ngưỡng rà soát.</p>:<div className="mt-3 space-y-2">{plan.anomalies.slice(0,5).map(a=><div key={a.categoryId} className="rounded-xl border border-slate-200 p-3"><p className="font-bold text-slate-800 [overflow-wrap:anywhere]">{a.name} · +{a.increasePercent}%</p><p className="mt-1 text-xs text-slate-600 [overflow-wrap:anywhere]">{month(a.month)}: {money(a.amount)} · Bình quân trước đó: {money(a.baseline)}</p></div>)}</div>}
+        {!plan.anomalyReady?<p className="mt-3 text-sm text-amber-700">Thiếu bốn tháng liên tiếp có ghi nhận thu/chi để so sánh.</p>:plan.anomalies.length===0?<p className="mt-3 text-sm text-slate-600">Không có danh mục đạt ngưỡng rà soát.</p>:<div className="mt-3 space-y-2">{plan.anomalies.slice(0,5).map(a=><div key={a.categoryId} className="rounded-xl border border-slate-200 p-3"><p className="font-bold text-slate-800 [overflow-wrap:anywhere]"><CategoryLabel category={{ name: a.name, type: "expense" }} wrap /> · +{a.increasePercent}%</p><p className="mt-1 text-xs text-slate-600 [overflow-wrap:anywhere]">{month(a.month)}: {money(a.amount)} · Bình quân trước đó: {money(a.baseline)}</p></div>)}</div>}
       </div>
       <div className="min-w-0 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6"><h3 className="text-lg font-black text-slate-900">Mục tiêu & mức tiếp xúc đầu tư</h3>
         <p className="mt-2 text-xs leading-5 text-slate-600">Kịch bản chia đều dòng tiền dư trung bình ba tháng đã kết thúc cho các mục tiêu còn thiếu. Không phải số tiền đã dành sẵn hoặc lịch chuyển tiền.</p>

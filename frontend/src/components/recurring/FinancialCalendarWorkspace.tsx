@@ -1,5 +1,6 @@
 "use client";
 
+import { CategoryIcon } from "@/src/components/categories/CategoryIcon";
 import { Fragment,useCallback,useEffect,useMemo,useRef,useState } from "react";
 import Link from "next/link";
 import { AlertTriangle,ArrowDownRight,ArrowUpRight,CalendarDays,CheckCircle2,ChevronLeft,ChevronRight,Landmark,PiggyBank,RefreshCw,Repeat2,Target,Wallet } from "lucide-react";
@@ -56,7 +57,7 @@ function EventRow({event,onManage}:{event:CalendarEvent|ScenarioCalendarEvent;on
   const sign=event.source==="transaction"||event.source==="recurring"?event.kind==="income"?"+":"−":"";
   return <article className="min-w-0 rounded-2xl border border-[#DCE8F1] bg-[#FCFEFF] p-2.5 sm:p-3" data-p12-event-source={event.source}>
     <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)] items-start gap-2">
-      <div className="flex min-w-0 items-start gap-2"><span className={"flex size-8 shrink-0 items-center justify-center rounded-xl bg-[#F1F7FC] "+kindStyles[event.kind]}><Icon size={15}/></span><div className="min-w-0"><p className="break-words text-xs font-black text-[#294A66] sm:text-sm">{event.title}</p><p className="mt-0.5 text-[10px] font-medium text-[#71879A]">{kindLabels[event.kind]} · {event.source==="recurring"?"Định kỳ":event.source==="transaction"?"Thực tế":event.source==="scenario"?"Kịch bản":"Mốc tài sản"}</p></div></div>
+      <div className="flex min-w-0 items-start gap-2"><span className={"flex size-8 shrink-0 items-center justify-center rounded-xl bg-[#F1F7FC] "+kindStyles[event.kind]}>{event.category ? <CategoryIcon category={event.category} /> : <Icon size={15}/>}</span><div className="min-w-0"><p className="break-words text-xs font-black text-[#294A66] sm:text-sm">{event.title}</p><p className="mt-0.5 text-[10px] font-medium text-[#71879A]">{kindLabels[event.kind]} · {event.source==="recurring"?"Định kỳ":event.source==="transaction"?"Thực tế":event.source==="scenario"?"Kịch bản":"Mốc tài sản"}</p></div></div>
       <div className="min-w-0 text-right"><PlannerValue value={sign+formatVND(event.amount)} compact className={"font-black "+kindStyles[event.kind]}/><p className="mt-1 text-[10px] font-bold text-[#71879A]">{event.source==="recurring"?"Dự tính":event.source==="milestone"?"Tham chiếu":event.source==="scenario"?"Giả định":"Đã ghi nhận"}</p></div>
     </div>
     <div className="mt-2 flex flex-wrap items-center justify-between gap-1.5">

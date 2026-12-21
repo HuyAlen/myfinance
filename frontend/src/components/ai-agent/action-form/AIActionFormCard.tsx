@@ -1,5 +1,6 @@
 "use client";
 
+import { CategorySelectPreview } from "@/src/components/categories/CategoryIcon";
 import { useEffect, useMemo, useState } from "react";
 import { CheckCircle2, Loader2, ShieldCheck, X } from "lucide-react";
 
@@ -173,6 +174,7 @@ export default function AIActionFormCard({
         {form.schema.fields.map((field) => {
           const value = values[field.name] ?? "";
           const fieldOptions = options[field.name] ?? field.options ?? [];
+          const selectedCategory = field.entity === "expense_category" ? fieldOptions.find((option) => option.value === value) : undefined;
 
           return (
             <label key={field.name} className="block">
@@ -184,6 +186,7 @@ export default function AIActionFormCard({
               </span>
 
               {field.type === "entity-select" ? (
+                <CategorySelectPreview category={selectedCategory ? { name: selectedCategory.label, type: "expense" } : undefined}>
                 <select
                   value={value}
                   disabled={loadingOptions}
@@ -201,6 +204,7 @@ export default function AIActionFormCard({
                     </option>
                   ))}
                 </select>
+                </CategorySelectPreview>
               ) : field.type === "currency" ? (
                 <div className="relative">
                   <input

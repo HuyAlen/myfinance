@@ -18,6 +18,7 @@ export type CalendarEvent = {
   source:"recurring"|"transaction"|"milestone"|"scenario";
   status:CalendarStatus; amount:number; actualAmount?:number; href?:string;
   transactionIds?:string[]; scheduleId?:string; detail?:string;
+  category?: Pick<Category, "name" | "type">;
 };
 export type ScenarioCalendarEvent = Omit<CalendarEvent,"date"> & { month:string };
 export type CalendarDay={date:string;day:number;inMonth:boolean;events:CalendarEvent[]};
@@ -72,14 +73,16 @@ export function buildFinancialCalendar(data:CalendarData,month:string,today:stri
       transactionIds:recorded?ids:undefined,scheduleId:schedule.id,
       href:recorded&&ids.length===1?buildTransactionsHref({transactionId:ids[0],month:txById.get(ids[0])?.date.slice(0,7)}):undefined,
       detail:schedule.walletName,
+      category: schedule.categoryName ? { name: schedule.categoryName, type: schedule.type } : undefined,
     });
   }
   // Actual ledger events are displayed on their actual dates. Recurring
   // reconciliation above is a schedule status, not another ledger receipt.
-  const cats=new Map(data.categories.map(c=>[c.id,c.name]));
+  const cats=new Map(data.categories.map(c=>[c.id,{name:c.name,type:c.type}]));
   for(const t of data.transactions){
     if(!inRange(t.date,view.startDate,view.endDate)||!(t.type==="income"||t.type==="expense")||!validMoney(t.amount))continue;
-    events.push({id:"transaction:"+t.id,date:t.date,title:t.note.trim()||cats.get(t.categoryId)||"Giao dịch",
+    events.push({id:"transaction:"+t.id,date:t.date,title:t.note.trim()||cats.get(t.categoryId)?.name||"Giao dịch",
+      category: cats.get(t.categoryId),
       kind:t.type,source:"transaction",status:"recorded",amount:t.amount,
       href:buildTransactionsHref({transactionId:t.id,month:t.date.slice(0,7)}),
       detail:matched.has(t.id)?"Đã đối chiếu kỳ định kỳ":"Giao dịch thực tế"});

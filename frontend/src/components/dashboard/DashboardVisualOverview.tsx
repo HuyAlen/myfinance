@@ -1,5 +1,6 @@
 "use client";
 
+import { CategoryIcon, CategoryLabel } from "@/src/components/categories/CategoryIcon";
 import { useEffect, useMemo, useReducer, useRef, type ReactNode } from "react";
 import type { CashFlowChartPoint } from "./CashFlowChart";
 import DashboardCashFlowExplorer from "./DashboardCashFlowExplorer";
@@ -324,7 +325,7 @@ function BudgetUsageChart({
                 aria-label={description}
                 className={columns + " group group/chart-row relative min-h-10 rounded-md text-left transition-colors hover:bg-blue-50/60 [html[data-theme=dark]_&]:hover:bg-[#29465D] outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[#3987E8]"}
               >
-                <span data-dashboard-budget-name="true" className="min-w-0 break-words py-1.5 text-[12px] font-bold leading-4 text-[#294A66] [html[data-theme=dark]_&]:text-[#E0EEF9] group-hover:text-[#2874BC] sm:text-[13px]">{item.name}</span>
+                <span data-dashboard-budget-name="true" className="min-w-0 break-words py-1.5 text-[12px] font-bold leading-4 text-[#294A66] [html[data-theme=dark]_&]:text-[#E0EEF9] group-hover:text-[#2874BC] sm:text-[13px]"><CategoryLabel category={{ name: item.name, type: "expense" }} wrap /></span>
                 <div aria-hidden="true" data-dashboard-budget-plot="true" className="relative flex h-full min-h-10 items-center border-x border-[#E0EAF3] [html[data-theme=dark]_&]:border-[#344E62]">
                   <span className="absolute inset-y-0 left-1/2 border-l border-[#E0EAF3] [html[data-theme=dark]_&]:border-[#344E62]" />
                   <div className="relative flex h-4 w-full items-stretch sm:h-5">
@@ -336,7 +337,7 @@ function BudgetUsageChart({
                   <span data-dashboard-budget-reference="true" className="pointer-events-none absolute inset-y-0 border-l-2 border-dashed border-[#8397AE]" style={{ left: limitPosition + "%" }} />
                 </div>
                 <span data-dashboard-budget-percent="true" className={"text-right text-[12px] font-extrabold tabular-nums " + (isOver ? "text-[#B83E57] [html[data-theme=dark]_&]:text-[#FF93A3]" : isAtLimit ? "text-[#9F671E] [html[data-theme=dark]_&]:text-[#FFD18A]" : "text-[#2F719E] [html[data-theme=dark]_&]:text-[#A5D7FF]")}>{item.percent}%</span>
-                <DashboardChartLinkHint title={item.name} rows={hintRowsFor(item)} note={statusFor(item)} />
+                <DashboardChartLinkHint title={item.name} titleIcon={<CategoryIcon category={{ name: item.name, type: "expense" }} size="inline" />} rows={hintRowsFor(item)} note={statusFor(item)} />
               </Link>
             );
           })}
@@ -347,9 +348,9 @@ function BudgetUsageChart({
           <p className="font-semibold text-[#607A91] [html[data-theme=dark]_&]:text-[#B6CBDD]">Chưa đặt hạn mức</p>
           {unavailableRows.map((item) => (
             <Link key={item.budgetId} data-dashboard-budget-drilldown="transactions" href={hrefFor(item)} aria-label={descriptionFor(item)} className="group/chart-row relative flex min-h-9 items-center justify-between gap-2 rounded-md font-semibold text-[#294A66] [html[data-theme=dark]_&]:text-[#E0EEF9] hover:text-[#2874BC] outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">
-              <span className="min-w-0 break-words">{item.name}</span>
+              <span className="min-w-0 break-words"><CategoryLabel category={{ name: item.name, type: "expense" }} wrap /></span>
               <span className="shrink-0 tabular-nums">{formatVND(item.spent)}</span>
-              <DashboardChartLinkHint title={item.name} rows={hintRowsFor(item)} note={statusFor(item)} />
+              <DashboardChartLinkHint title={item.name} titleIcon={<CategoryIcon category={{ name: item.name, type: "expense" }} size="inline" />} rows={hintRowsFor(item)} note={statusFor(item)} />
             </Link>
           ))}
         </div>
@@ -627,6 +628,7 @@ function ExpenseCategoryBarChart({
             >
               <DashboardChartDatum
                 title={item.name}
+                titleIcon={<CategoryIcon category={{ name: item.name, type: "expense" }} size="inline" />}
                 rows={[
                   { label: "Đã chi", value: formatVND(item.value), color },
                   { label: "Tỷ trọng", value: share.toLocaleString("vi-VN", { maximumFractionDigits: 1 }) + "%" },
@@ -636,7 +638,7 @@ function ExpenseCategoryBarChart({
               >
               <div data-dashboard-expense-row-label="true" className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,46%)] items-start gap-x-2">
                 <div className="min-w-0">
-                  <span data-dashboard-expense-name="true" className="block min-w-0 whitespace-normal break-words text-[12px] font-bold leading-4 text-[#294A66] [html[data-theme=dark]_&]:text-[#E0EEF9] sm:text-[13px]">{item.name}</span>
+                  <span data-dashboard-expense-name="true" className="block min-w-0 whitespace-normal break-words text-[12px] font-bold leading-4 text-[#294A66] [html[data-theme=dark]_&]:text-[#E0EEF9] sm:text-[13px]"><CategoryLabel category={{ name: item.name, type: "expense" }} wrap /></span>
                   {item.aggregateCount ? <span data-dashboard-expense-aggregate="true" className="block text-[10px] font-medium leading-3 text-[#607A91] [html[data-theme=dark]_&]:text-[#B6CBDD]">Gộp {item.aggregateCount} danh mục còn lại</span> : null}
                 </div>
                 <div className="flex min-w-0 flex-wrap items-baseline justify-end gap-x-1.5 gap-y-0 text-right">

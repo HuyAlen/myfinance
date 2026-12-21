@@ -1,5 +1,6 @@
 "use client";
 
+import { CategoryIcon, CategoryLabel, CategorySelectPreview } from "@/src/components/categories/CategoryIcon";
 import { WalletIdentity, WalletSelectPreview, type WalletLogoIdentity } from "@/src/components/wallets/WalletBrandLogo";
 import { useAccountDateFormat } from "@/src/lib/date/dateFormatPreference";
 import { formatISODateForDisplay, type DateDisplayFormat } from "@/src/lib/date/dateDisplay";
@@ -861,7 +862,7 @@ export default function RecurringMoneyPage({ focusScheduleId = "" }: { focusSche
                   <div key={item.id} className="flex items-center justify-between gap-3 py-3">
                     <div className="min-w-0">
                       <p className="truncate text-sm font-black text-[#294A66]">{item.title}</p>
-                      <p className="mt-0.5 truncate text-xs text-[#71879A]">{item.categoryName ?? "Chưa phân loại"}</p>
+                      <p className="mt-0.5 truncate text-xs text-[#71879A]"><CategoryLabel category={item.categoryName ? { name: item.categoryName, type: item.type === "income" ? "income" : "expense" } : undefined} label={item.categoryName ?? "Chưa phân loại"} /></p>
                     </div>
                     <p className={`shrink-0 text-sm font-black tabular-nums ${item.type === "income" ? "text-emerald-600" : "text-rose-500"}`}>
                       {item.type === "income" ? "+" : "−"}{formatVND(item.amount)}
@@ -983,6 +984,7 @@ export default function RecurringMoneyPage({ focusScheduleId = "" }: { focusSche
               {editor.source === "category" ? (
                 <label className="block">
                   <span className="text-sm font-black text-slate-700">Danh mục</span>
+                  <CategorySelectPreview category={categories.find((category) => category.id === editor.categoryId)}>
                   <select
                     value={editor.categoryId}
                     disabled={Boolean(editor.sourceId)}
@@ -993,6 +995,7 @@ export default function RecurringMoneyPage({ focusScheduleId = "" }: { focusSche
                       <option key={category.id} value={category.id}>{category.name} · {category.type === "income" ? "Thu" : "Chi"}</option>
                     ))}
                   </select>
+                  </CategorySelectPreview>
                 </label>
               ) : (
                 <div className="rounded-2xl border border-blue-100 bg-blue-50/60 px-4 py-3 text-xs font-medium leading-5 text-slate-600">
@@ -1186,7 +1189,7 @@ function ScheduleCard({
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-2">
             <span className={`flex size-9 shrink-0 items-center justify-center rounded-xl ${schedule.type === "income" ? "bg-emerald-50 text-emerald-600" : "bg-rose-50 text-rose-500"}`}>
-              {schedule.type === "income" ? <ArrowUpRight size={17} /> : <ArrowDownRight size={17} />}
+              {schedule.categoryName ? <CategoryIcon category={{ name: schedule.categoryName, type: schedule.type === "income" ? "income" : "expense" }} /> : schedule.type === "income" ? <ArrowUpRight size={17} /> : <ArrowDownRight size={17} />}
             </span>
             <div className="min-w-0 flex-1">
               <p title={schedule.title} className="truncate text-sm font-black text-[#294A66]">{schedule.title}</p>

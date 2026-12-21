@@ -1,5 +1,6 @@
 "use client";
 
+import { CategoryIcon, type CategoryIdentity } from "@/src/components/categories/CategoryIcon";
 import { WalletBrandLogo, type WalletLogoIdentity } from "@/src/components/wallets/WalletBrandLogo";
 
 import {
@@ -193,6 +194,7 @@ const PAGE_META: Record<string, { title: string; desc: string }> = {
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 type SearchResult = {
+  category?: CategoryIdentity;
   wallet?: WalletLogoIdentity;
   id: string;
   label: string;
@@ -209,6 +211,7 @@ type SearchResult = {
 };
 
 type NotificationItem = {
+  category?: CategoryIdentity;
   id: string;
   title: string;
   body: string;
@@ -298,6 +301,7 @@ function buildSearchResults(query: string, data: AppData): SearchResult[] {
         sub: c.type === "income" ? "Thu nhập" : "Chi tiêu",
         href: "/categories",
         kind: "category",
+        category: c,
       }),
     );
 
@@ -1499,7 +1503,7 @@ export default function Header({
                       }}
                       className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm transition-colors hover:bg-blue-50"
                     >
-                      {r.wallet ? <WalletBrandLogo wallet={r.wallet} size="xs" /> : <KindIcon kind={r.kind} />}
+                      {r.wallet ? <WalletBrandLogo wallet={r.wallet} size="xs" /> : r.category ? <span className="flex size-6 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600"><CategoryIcon category={r.category} size="inline" /></span> : <KindIcon kind={r.kind} />}
                       <div className="min-w-0 flex-1">
                         <p className="truncate font-semibold text-slate-800">
                           {r.label}
@@ -2002,7 +2006,7 @@ export default function Header({
                                     (n.read ? "text-slate-500" : "text-slate-800")
                                   }
                                 >
-                                  {n.title}
+                                  {n.category ? <span className="inline-flex min-w-0 items-center gap-1.5"><CategoryIcon category={n.category} size="inline" /><span className="min-w-0 break-words">{n.title}</span></span> : n.title}
                                 </p>
                                 {n.priority ? (
                                   <span

@@ -1,5 +1,6 @@
 "use client";
 
+import { CategoryLabel } from "@/src/components/categories/CategoryIcon";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -408,7 +409,9 @@ export default function AIPendingActionCard({
           >
             <span className="text-xs font-bold text-slate-500">{label}</span>
             <span className="max-w-[65%] wrap-break-word text-right text-xs font-black text-slate-800">
-              {formatValue(key, value)}
+              {key === "categoryName" && typeof value === "string" && action.toolName === "create_budget"
+                ? <CategoryLabel category={{ name: value, type: "expense" }} wrap />
+                : formatValue(key, value)}
             </span>
           </div>
         ))}

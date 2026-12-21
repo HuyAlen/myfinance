@@ -1,5 +1,6 @@
 "use client";
 
+import { CategoryIcon, type CategoryIdentity } from "@/src/components/categories/CategoryIcon";
 import { WalletBrandLogo, type WalletLogoIdentity } from "@/src/components/wallets/WalletBrandLogo";
 import { useAccountDateFormat } from "@/src/lib/date/dateFormatPreference";
 import { formatISODateForDisplay, formatTimestampForDisplay, type DateDisplayFormat } from "@/src/lib/date/dateDisplay";
@@ -734,6 +735,8 @@ export default function ActivityPage() {
                   const snapshotType = walletSnapshot && typeof walletSnapshot === "object" && !Array.isArray(walletSnapshot) ? walletSnapshot.type : undefined;
                   const auditWallet: WalletLogoIdentity | undefined = entityType === "wallets" && (snapshotType === "cash" || snapshotType === "bank" || snapshotType === "ewallet" || snapshotType === "investment")
                     ? { name: entityName, type: snapshotType } : undefined;
+                   const auditCategory: CategoryIdentity | undefined = entityType === "categories" && (snapshotType === "income" || snapshotType === "expense")
+                     ? { name: entityName, type: snapshotType } : undefined;
 
                   return (
                     <details
@@ -746,7 +749,7 @@ export default function ActivityPage() {
                         </span>
                         {auditWallet ? <WalletBrandLogo wallet={auditWallet} size="sm" /> : (
                           <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
-                            <EntityIcon size={16} />
+                            {auditCategory ? <CategoryIcon category={auditCategory} /> : <EntityIcon size={16} />}
                           </span>
                         )}
 

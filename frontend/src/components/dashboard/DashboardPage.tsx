@@ -1,5 +1,6 @@
 "use client";
 
+import { CategoryIcon, CategoryLabel, type CategoryIdentity } from "@/src/components/categories/CategoryIcon";
 import { WalletIdentity, type WalletLogoIdentity } from "@/src/components/wallets/WalletBrandLogo";
 import { useAccountDateFormat } from "@/src/lib/date/dateFormatPreference";
 import { useAccountFinancialTargets } from "@/src/lib/settings/useAccountFinancialTargets";
@@ -390,6 +391,7 @@ type RecentActivityKind =
   | "transfer";
 
 type RecentActivityItem = {
+  category?: CategoryIdentity;
   wallet?: WalletLogoIdentity;
   id: string;
   title: string;
@@ -2581,9 +2583,8 @@ function DashboardWorkspace() {
     const financeTxns = filteredTransactions
       .filter((transaction) => !isInternalTransferTransaction(transaction))
       .map((transaction) => {
-        const categoryName =
-          categories.find((category) => category.id === transaction.categoryId)
-            ?.name ?? "Khác";
+        const activityCategory = categories.find((category) => category.id === transaction.categoryId);
+        const categoryName = activityCategory?.name ?? "Khác";
         const activityWallet = wallets.find((wallet) => wallet.id === transaction.walletId);
         const walletName = activityWallet?.name ?? "Ví";
         const kind: RecentActivityKind =
@@ -2598,6 +2599,7 @@ function DashboardWorkspace() {
           title: transaction.note?.trim() || categoryName,
           subtitle: `${categoryName} · ${walletName}`,
           wallet: activityWallet,
+          category: activityCategory,
           amount: Math.abs(Number(transaction.amount ?? 0)),
           date: displayDateTime,
           dayLabel: getRecentDayLabel(displayDateTime,dateDisplayFormat),
@@ -4194,7 +4196,7 @@ function DashboardWorkspace() {
                             : "bg-amber-100 text-amber-700"
                         }`}
                       >
-                        <ActionIcon size={16} aria-hidden="true" />
+                        {item.category ? <CategoryIcon category={item.category} /> : <ActionIcon size={16} aria-hidden="true" />}
                       </span>
                       <div className="min-w-0">
                         <p className="text-[13px] font-bold leading-[18px] text-[#294A66] [overflow-wrap:anywhere]">
@@ -4866,7 +4868,7 @@ function DashboardWorkspace() {
                       <div className="flex items-start justify-between gap-4">
                         <div className="min-w-0 flex-1">
                           <span className="block truncate text-sm font-black text-slate-700 transition-colors group-hover:text-[#23466F]">
-                            {item.categoryName}
+                            <CategoryLabel category={{ name: item.categoryName, type: "expense" }} />
                           </span>
                           <p className="mt-1 text-xs tabular-nums text-slate-500">
                             {formatVND(item.spent)} / {formatVND(item.limit)}
@@ -4890,7 +4892,7 @@ function DashboardWorkspace() {
                     <div className="flex items-start justify-between gap-4">
                       <div className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-black text-slate-700">
-                          {budgetAttention.topWarning.categoryName}
+                          <CategoryLabel category={{ name: budgetAttention.topWarning.categoryName, type: "expense" }} />
                         </span>
                         <p className="mt-1 text-xs tabular-nums text-slate-500">
                           {formatVND(budgetAttention.topWarning.spent)} /{" "}
@@ -5711,7 +5713,7 @@ function DashboardWorkspace() {
                     </p>
                     <p className="mt-1 text-xs text-slate-500">
                       {formatDateFromDate(item.date,dateDisplayFormat)} ·{" "}
-                      {item.categoryName}
+                      <CategoryLabel category={{ name: item.categoryName, type: item.type === "income" ? "income" : "expense" }} />
                     </p>
                   </div>
                   <p
@@ -5756,10 +5758,10 @@ function DashboardWorkspace() {
                   Math.round((item.amount / maxAmount) * 100),
                 );
                 return (
-                  <DashboardChartDatum key={item.categoryId} title={item.name} rows={[{ label: "Đã chi", value: formatVND(item.amount) }]}>
+                  <DashboardChartDatum key={item.categoryId} title={item.name} titleIcon={<CategoryIcon category={{ name: item.name, type: "expense" }} size="inline" />} rows={[{ label: "Đã chi", value: formatVND(item.amount) }]}>
                     <div className="flex items-center justify-between gap-3 text-sm">
                       <span className="min-w-0 truncate font-bold text-slate-700">
-                        {index + 1}. {item.name}
+                        {index + 1}. <CategoryLabel category={{ name: item.name, type: "expense" }} />
                       </span>
                       <span className="shrink-0 font-black text-[#23466F]">
                         {formatVND(item.amount)}
@@ -6085,7 +6087,7 @@ function DashboardWorkspace() {
                             {transaction.title}
                           </p>
                           <p className="truncate text-xs text-slate-500">
-                            <WalletIdentity wallet={transaction.wallet} label={transaction.subtitle + (transaction.timeLabel ? ` · ${transaction.timeLabel}` : "")} />
+                            <span className="inline-flex min-w-0 max-w-full items-center gap-1"><CategoryIcon category={transaction.category} size="inline" /><WalletIdentity wallet={transaction.wallet} label={transaction.subtitle + (transaction.timeLabel ? ` · ${transaction.timeLabel}` : "")} /></span>
                           </p>
                         </div>
                         <p

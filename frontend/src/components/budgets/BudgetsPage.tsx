@@ -1,4 +1,5 @@
 "use client";
+import { CategoryIcon, CategoryLabel, CategorySelectPreview } from "@/src/components/categories/CategoryIcon";
 import { compareBudgetAllocationOverageAmount, compareBudgetAllocationStatusPriority, sortBudgetCardsByStatusPriority } from "@/src/lib/budgets/budgetStatusPrioritySort";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -1184,7 +1185,7 @@ function BudgetPeriodPage() {
                   className="flex items-center justify-between rounded-xl bg-white/80 px-2.5 py-2 text-[11px] sm:rounded-2xl sm:px-3 sm:py-2.5 sm:text-xs"
                 >
                   <span className="font-bold text-slate-700">
-                    {item.categoryName}
+                    <CategoryLabel category={categoryById.get(item.categoryId)} label={item.categoryName} wrap />
                   </span>
                   <span className="font-black text-slate-900">
                     {formatVND(item.spent)}
@@ -1346,7 +1347,7 @@ function BudgetPeriodPage() {
                 <div className="flex flex-1 items-start justify-between gap-3">
                   <div className="flex min-w-0 items-center gap-3">
                     <div data-finance-premium-icon="true" className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#EAF3FC] text-[#2F80ED] shadow-sm sm:size-11 sm:rounded-2xl sm:bg-linear-to-br sm:from-blue-600 sm:to-cyan-500 sm:text-white">
-                      <ChartPie size={18} />
+                      {category ? <CategoryIcon category={category} /> : <ChartPie size={18} />}
                     </div>
                     <div className="min-w-0">
                       <h3 className="line-clamp-2 min-h-10 text-[15px] font-black leading-snug text-[#36536B] sm:min-h-11 sm:text-base">
@@ -1683,6 +1684,7 @@ function BudgetPeriodPage() {
                   <span className="mb-1.5 block text-sm font-black text-slate-700">
                     Danh mục
                   </span>
+                  <CategorySelectPreview category={categoryById.get(form.categoryId)}>
                   <select
                     value={form.categoryId}
                     onChange={(e) =>
@@ -1697,6 +1699,7 @@ function BudgetPeriodPage() {
                       </option>
                     ))}
                   </select>
+                  </CategorySelectPreview>
                 </label>
                 {/* Month */}
                 <Input
@@ -1792,7 +1795,7 @@ function BudgetAllocationItem({
             style={{ background: item.color }}
           />
           <span className="min-w-0 wrap-break-word font-bold text-slate-700">
-            {item.name}
+            <CategoryLabel category={{ name: item.name, type: "expense" }} wrap />
           </span>
           <ArrowUpRight size={12} aria-hidden="true" className="mt-0.5 shrink-0 text-slate-400" />
         </div>
