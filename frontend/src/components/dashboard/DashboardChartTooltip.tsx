@@ -107,6 +107,7 @@ export function useDashboardChartSelection(rootRef: RefObject<HTMLDivElement | n
     preview: (key: string, pointerType: string) => {
       if (pointerType === "mouse" || pointerType === "pen") dispatch({ type: "preview", key });
     },
+    focus: (key: string) => dispatch({ type: "preview", key }),
     leave: (key: string) => dispatch({ type: "leave", key }),
     toggle: (key: string) => dispatch({ type: "toggle", key }),
     dismiss: () => dispatch({ type: "dismiss" }),

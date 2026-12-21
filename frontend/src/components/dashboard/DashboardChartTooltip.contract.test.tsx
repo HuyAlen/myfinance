@@ -43,21 +43,25 @@ describe("dashboard shared chart tooltip and pointer focus", () => {
     expect(html).not.toContain('role="tooltip"');
   });
 
-  it("shares hover/tap triggering and a scoped keyboard-only focus indication across Recharts plots", () => {
+  it("keeps shared hover/tap behavior and a scoped keyboard-only focus indication across Recharts plots", () => {
     expect(DASHBOARD_PLOT_FOCUS).toContain("[&_:focus]:outline-none");
     expect(DASHBOARD_PLOT_FOCUS).toContain("[&:has(:focus-visible)]:outline-[var(--finance-primary)]");
     const shared = source("DashboardChartTooltip.tsx");
     expect(shared).toContain('useState<"hover" | "click">("hover")');
     expect(shared).toContain('onPointerDownCapture: () => setTrigger("click")');
     expect(shared).toContain('event.pointerType === "mouse" || event.pointerType === "pen"');
-    for (const name of ["NetWorthTrendChart.tsx", "CashFlowChart.tsx"]) {
-      const chart = source(name);
-      expect(chart).toContain("DASHBOARD_PLOT_FOCUS");
-      expect(chart).toContain("...pointerHandlers");
-      expect(chart).toContain("trigger={trigger}");
-      expect(chart).toContain("DashboardChartTooltip");
-      expect(chart).toContain("accessibilityLayer");
-    }
+    const cash = source("CashFlowChart.tsx");
+    expect(cash).toContain("DASHBOARD_PLOT_FOCUS");
+    expect(cash).toContain("...pointerHandlers");
+    expect(cash).toContain("trigger={trigger}");
+    expect(cash).toContain("DashboardChartTooltip");
+    expect(cash).toContain("accessibilityLayer");
+    const net = source("NetWorthTrendChart.tsx");
+    expect(net).toContain("DASHBOARD_PLOT_FOCUS");
+    expect(net).toContain("useDashboardChartSelection");
+    expect(net).toContain("onClick={() => selection.toggle(target.label)}");
+    expect(net).toContain("DashboardChartTooltip");
+    expect(net).toContain("accessibilityLayer");
   });
 
   it("applies shared tooltip behavior to the wallet, budget, expense, flow and detail charts while keeping linked rows navigable", () => {

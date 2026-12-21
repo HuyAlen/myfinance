@@ -153,7 +153,7 @@ describe("DASH-HERO-POLISH-2 — Net Worth hero and chart polish", () => {
     expect(chart).toContain('"var(--finance-primary)"');
     expect(chart).toContain('strokeLinecap="round"');
     expect(chart).toContain('strokeLinejoin="round"');
-    expect(chart).toContain("activeDot={{");
+    expect(chart).toContain("data-net-worth-month-guide={active.label}");
   });
 
   it("suppresses native focus rectangles only inside the plot and keeps a themed keyboard indicator", () => {
@@ -165,22 +165,23 @@ describe("DASH-HERO-POLISH-2 — Net Worth hero and chart polish", () => {
     expect(timelineButton).toBeGreaterThan(plotEnd);
     const plot = chart.slice(plotStart, plotEnd);
     expect(plot).toContain("DASHBOARD_PLOT_FOCUS");
-    expect(plot).toContain("...pointerHandlers");
+    expect(plot).toContain("ref={rootRef}");
+    expect(chart).toContain("data-net-worth-month-hit-layer");
     const shared = readFileSync(path.resolve(__dirname, "DashboardChartTooltip.tsx"), "utf8");
     expect(shared).toContain("[&_:focus]:outline-none");
     expect(shared).toContain("[&:has(:focus-visible)]:outline-2");
     expect(shared).toContain("[&:has(:focus-visible)]:outline-[var(--finance-primary)]");
     expect(plot).toContain("accessibilityLayer");
     expect(plot).not.toContain("accessibilityLayer={false}");
-    expect(plot).toContain('trigger={trigger}');
+    expect(plot).toContain("<NetWorthMonthOverlay");
     expect(chart.slice(timelineButton)).toContain("focus-visible:outline-blue-500");
   });
 
   it("shows month, full value and snapshot delta in the tooltip", () => {
-    expect(chart).toContain('trigger={trigger}');
+    expect(chart).toContain("onClick={() => selection.toggle(target.label)}");
     expect(chart).toContain("accessibilityLayer");
-    expect(chart).toContain("cursor={{");
-    expect(chart).toContain('strokeDasharray: "4 4"');
+    expect(chart).toContain("data-net-worth-month-guide={active.label}");
+    expect(chart).toContain("border-l border-dashed");
     expect(chart).toContain("function NetWorthTrendTooltip");
     expect(chart).toContain("formatVND(point.value)");
     expect(chart).toContain("deltaFromPrevious");
