@@ -1,6 +1,7 @@
 "use client";
 
 import { WalletSelectPreview } from "@/src/components/wallets/WalletBrandLogo";
+import { CategoryDefaultWallet } from "./CategoryDefaultWallet";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -1068,6 +1069,8 @@ export default function CategoriesPage() {
                     </button>
                   </div>
                 </div>
+
+                <CategoryDefaultWallet category={category} wallets={wallets} />
 
                 <div
                   data-dark-surface="category-stats"
