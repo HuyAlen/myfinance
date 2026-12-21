@@ -1,18 +1,12 @@
 "use client";
 
-import { useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { createPortal } from "react-dom";
+import { useId, useMemo, useRef, useState } from "react";
 import {
   Area,
   AreaChart,
   CartesianGrid,
   ReferenceDot,
   ResponsiveContainer,
-  usePlotArea,
-  useChartWidth,
-  useChartHeight,
-  useXAxisScale,
-  useYAxisScale,
   XAxis,
   YAxis,
 } from "recharts";
@@ -20,6 +14,7 @@ import { formatVND } from "@/src/services/finance/financeCalculations";
 import { getNetWorthRecordedRange, type NetWorthTrendPoint } from "@/src/lib/dashboard/netWorthHistory";
 import { usePrefersReducedMotion } from "@/src/lib/ui/usePrefersReducedMotion";
 import { DashboardChartTooltip, DASHBOARD_PLOT_FOCUS, useDashboardChartSelection } from "./DashboardChartTooltip";
+import { DashboardMonthHitOverlay } from "./DashboardMonthHitOverlay";
 
 export type { NetWorthTrendPoint } from "@/src/lib/dashboard/netWorthHistory";
 
@@ -45,112 +40,6 @@ function NetWorthTrendTooltip({ point }: { point: NetWorthDisplayPoint }) {
       ]}
       note={point.deltaFromPrevious === null ? "Bản ghi đầu tiên trong chuỗi" : undefined}
     />
-  );
-}
-
-type MonthPosition = { label: string; x: number | undefined };
-
-/**
- * Partition the actual chart area at the midpoint of adjacent month coordinates.
- * The first and last month include the full leading/trailing plot edge.
- * Missing-data months retain their own hit region instead of snapping to a different month.
- */
-export function getNetWorthMonthTargets(positions: MonthPosition[], left: number, width: number) {
-  if (!Number.isFinite(left) || !Number.isFinite(width) || width <= 0 || positions.length === 0) return [];
-  const right = left + width;
-  const points = positions.flatMap(({ label, x }) =>
-    typeof x === "number" && Number.isFinite(x) && x >= left && x <= right ? [{ label, x }] : []
-  );
-  if (points.length !== positions.length || points.some((point, i) => i > 0 && point.x <= points[i - 1].x)) return [];
-
-  return points.map((point, i) => {
-    const start = i === 0 ? left : (points[i - 1].x + point.x) / 2;
-    const end = i === points.length - 1 ? right : (point.x + points[i + 1].x) / 2;
-    return { ...point, left: start, width: end - start };
-  });
-}
-
-/**
- * HTML hit targets use the real Recharts axis scale, not its previous hover payload.
- * They cover the plot and month labels, and the tooltip never intercepts a click.
- */
-function NetWorthMonthOverlay({
-  data, host, selection, trendColor, surfaceColor,
-}: {
-  data: NetWorthDisplayPoint[];
-  host: HTMLDivElement | null;
-  selection: ReturnType<typeof useDashboardChartSelection>;
-  trendColor: string;
-  surfaceColor: string;
-}) {
-  const plot = usePlotArea();
-  const chartWidth = useChartWidth();
-  const chartHeight = useChartHeight();
-  const xScale = useXAxisScale(0);
-  const yScale = useYAxisScale(0);
-  if (!host || !plot || !xScale || !chartWidth || !chartHeight) return null;
-
-  const targets = getNetWorthMonthTargets(data.map((point) => ({ label: point.label, x: xScale(point.label) })), plot.x, plot.width);
-  const active = targets.find((target) => target.label === selection.activeKey);
-  const point = active ? data.find((item) => item.label === active.label) : undefined;
-  const y = point?.hasData && point.value !== null ? yScale?.(point.value) : undefined;
-  const tooltipWidth = Math.min(220, chartWidth);
-  const tooltipLeft = active
-    ? Math.max(0, Math.min(chartWidth - tooltipWidth, active.x + 10 + tooltipWidth <= chartWidth ? active.x + 10 : active.x - tooltipWidth - 10))
-    : 0;
-
-  function handleKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      selection.dismiss();
-      return;
-    }
-    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
-    event.preventDefault();
-    const buttons = Array.from(event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>("[data-net-worth-month-target]") ?? []);
-    const current = buttons.indexOf(event.currentTarget);
-    const next = event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1 : Math.max(0, Math.min(buttons.length - 1, current + (event.key === "ArrowLeft" ? -1 : 1)));
-    buttons[next]?.focus();
-  }
-
-  return createPortal(
-    <>
-      {targets.map((target, index) => {
-        const item = data[index];
-        const label = item.hasData && item.value !== null
-          ? item.label + ": " + formatVND(item.value)
-          : item.label + ": Chưa có bản ghi tài sản ròng";
-        return (
-          <button
-            key={target.label}
-            type="button"
-            data-net-worth-month-target={target.label}
-            aria-label={label}
-            aria-pressed={selection.pinnedKey === target.label}
-            className="pointer-events-auto absolute cursor-crosshair appearance-none border-0 bg-transparent p-0 outline-none focus:outline-none focus-visible:outline-none"
-            style={{ left: target.left, top: plot.y, width: target.width, height: Math.max(0, chartHeight - plot.y) }}
-            onPointerEnter={(event) => selection.preview(target.label, event.pointerType)}
-            onPointerLeave={() => selection.leave(target.label)}
-            onFocus={(event) => { if (event.currentTarget.matches(":focus-visible")) selection.focus(target.label); }}
-            onBlur={() => selection.leave(target.label)}
-            onClick={() => selection.toggle(target.label)}
-            onKeyDown={handleKeyDown}
-          />
-        );
-      })}
-      {active && point ? (
-        <>
-          <div aria-hidden="true" data-net-worth-month-guide={active.label} className="pointer-events-none absolute border-l border-dashed opacity-60" style={{ left: active.x, top: plot.y, height: plot.height, borderColor: trendColor }} />
-          {typeof y === "number" && Number.isFinite(y) ? (
-            <div aria-hidden="true" className="pointer-events-none absolute size-[11px] -translate-x-1/2 -translate-y-1/2 rounded-full border-[2.5px]" style={{ left: active.x, top: y, backgroundColor: surfaceColor, borderColor: trendColor }} />
-          ) : null}
-          <div data-net-worth-month-tooltip={active.label} className="pointer-events-none absolute z-20" style={{ left: tooltipLeft, top: plot.y, width: tooltipWidth }}>
-            <NetWorthTrendTooltip point={point} />
-          </div>
-        </>
-      ) : null}
-    </>,
-    host,
   );
 }
 
@@ -328,7 +217,18 @@ export default function NetWorthTrendChart({
                 strokeWidth={2}
               />
             ) : null}
-            <NetWorthMonthOverlay data={chartData} host={tooltipHost} selection={selection} trendColor={trendColor} surfaceColor={surfaceColor} />
+            <DashboardMonthHitOverlay
+              data={chartData.map((point) => ({
+                label: point.label,
+                ariaLabel: point.hasData && point.value !== null ? point.label + ": " + formatVND(point.value) : point.label + ": Chưa có bản ghi tài sản ròng",
+                markerValue: point.hasData ? point.value : null,
+                tooltip: <NetWorthTrendTooltip point={point} />,
+              }))}
+              host={tooltipHost}
+              selection={selection}
+              guideColor={trendColor}
+              surfaceColor={surfaceColor}
+            />
           </AreaChart>
         </ResponsiveContainer>
         <div ref={setTooltipHost} data-net-worth-month-hit-layer="true" className="pointer-events-none absolute inset-0 z-10" />
