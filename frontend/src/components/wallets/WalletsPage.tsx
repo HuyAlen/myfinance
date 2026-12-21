@@ -65,6 +65,8 @@ import { CurrencyInput } from "@/src/components/ui/CurrencyInput";
 import { SaveError } from "@/src/components/ui/SaveError";
 import { useToast } from "@/src/components/ui/ToastProvider";
 import WalletReconciliationCenter from "@/src/components/wallets/WalletReconciliationCenter";
+import { WalletBrandLogo } from "@/src/components/wallets/WalletBrandLogo";
+import { WALLET_BRANDS, applyWalletBrandToName, detectWalletBrand } from "@/src/lib/walletBrands";
 import type { WalletReconciliationRecord } from "@/src/services/finance/financeStorage";
 import {
   getWalletReconciliationStatus,
@@ -1435,7 +1437,7 @@ export default function WalletsPage() {
                 <div className="min-w-0 pr-12 sm:pr-20">
                   <div className="flex min-w-0 items-start gap-3">
                     <div data-finance-premium-icon="true" className="shrink-0 rounded-2xl">
-                      <WalletIcon type={wallet.type} />
+                      <WalletBrandLogo wallet={wallet} size="card" />
                     </div>
                     <div className="min-w-0 flex-1">
                       <h3 className="text-base font-black leading-tight text-slate-900 wrap-anywhere">
@@ -2219,6 +2221,36 @@ export default function WalletsPage() {
                   </div>
                 </div>
 
+                {form.type !== "cash" && (
+                  <div className="mt-3">
+                    <label htmlFor="wallet-brand-select" className="mb-1.5 block text-[13px] font-black text-slate-700 sm:text-sm">
+                      {form.type === "bank" ? "Thương hiệu ngân hàng" : "Thương hiệu ví điện tử"}
+                    </label>
+                    <div className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 p-2">
+                      <WalletBrandLogo wallet={{ name: form.name, type: form.type }} size="md" />
+                      <select
+                        id="wallet-brand-select"
+                        value={detectWalletBrand(form.name, form.type)?.id ?? ""}
+                        onChange={(event) => {
+                          const brand = WALLET_BRANDS.find(
+                            (item) => item.id === event.target.value && item.type === form.type,
+                          );
+                          if (brand) setForm((p) => ({ ...p, name: applyWalletBrandToName(p.name, brand) }));
+                        }}
+                        className="min-h-10 min-w-0 flex-1 rounded-xl bg-transparent px-2 text-sm font-semibold text-slate-800 outline-blue-500"
+                      >
+                        <option value="" disabled>Chọn thương hiệu (không bắt buộc)</option>
+                        {WALLET_BRANDS.filter((brand) => brand.type === form.type).map((brand) => (
+                          <option key={brand.id} value={brand.id}>{brand.label}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <p className="mt-1.5 text-[11px] font-medium leading-4 text-slate-500">
+                      Logo được nhận diện từ tên ví. Bạn có thể sửa tên ví sau khi chọn.
+                    </p>
+                  </div>
+                )}
+
                 <SaveError
                   message={saveError}
                   onDismiss={() => setSaveError(null)}
@@ -2414,117 +2446,6 @@ function WalletIcon({
     <div className={base + " bg-linear-to-br from-amber-400 to-orange-500"}>
       <Banknote size={compact ? 16 : 18} />
     </div>
-  );
-}
-
-function WalletBrandLogo({
-  wallet,
-  size = "sm",
-}: {
-  wallet?: Pick<WalletType, "name" | "type"> | null;
-  size?: "sm" | "md";
-}) {
-  const name = (wallet?.name ?? "").toLowerCase();
-  const type = wallet?.type ?? "cash";
-  const dimension =
-    size === "md" ? "size-10 rounded-2xl text-sm" : "size-8 rounded-xl text-xs";
-
-  if (type === "bank") {
-    if (name.includes("vietcombank") || name.includes("vcb")) {
-      return (
-        <span
-          className={`flex ${dimension} shrink-0 items-center justify-center bg-emerald-50 text-emerald-700 shadow-sm`}
-        >
-          <span className="font-black">VCB</span>
-        </span>
-      );
-    }
-
-    if (name.includes("mb") || name.includes("mbbank")) {
-      return (
-        <span
-          className={`flex ${dimension} shrink-0 items-center justify-center bg-blue-50 text-blue-700 shadow-sm`}
-        >
-          <span className="font-black">MB</span>
-        </span>
-      );
-    }
-
-    if (name.includes("techcombank") || name.includes("tcb")) {
-      return (
-        <span
-          className={`flex ${dimension} shrink-0 items-center justify-center bg-red-50 text-red-600 shadow-sm`}
-        >
-          <span className="font-black">TCB</span>
-        </span>
-      );
-    }
-
-    if (name.includes("vpbank") || name.includes("vpb")) {
-      return (
-        <span
-          className={`flex ${dimension} shrink-0 items-center justify-center bg-emerald-50 text-emerald-600 shadow-sm`}
-        >
-          <span className="font-black">VP</span>
-        </span>
-      );
-    }
-
-    return (
-      <span
-        className={`flex ${dimension} shrink-0 items-center justify-center bg-blue-50 text-blue-600 shadow-sm`}
-      >
-        <Landmark size={size === "md" ? 18 : 15} />
-      </span>
-    );
-  }
-
-  if (type === "ewallet") {
-    if (name.includes("momo")) {
-      return (
-        <span
-          className={`flex ${dimension} shrink-0 items-center justify-center bg-pink-50 text-pink-600 shadow-sm`}
-        >
-          <span className="font-black">mo</span>
-        </span>
-      );
-    }
-
-    if (name.includes("zalopay") || name.includes("zalo")) {
-      return (
-        <span
-          className={`flex ${dimension} shrink-0 items-center justify-center bg-blue-50 text-blue-600 shadow-sm`}
-        >
-          <span className="font-black">ZP</span>
-        </span>
-      );
-    }
-
-    if (name.includes("vn pay") || name.includes("vnpay")) {
-      return (
-        <span
-          className={`flex ${dimension} shrink-0 items-center justify-center bg-indigo-50 text-indigo-600 shadow-sm`}
-        >
-          <span className="font-black">VN</span>
-        </span>
-      );
-    }
-
-    return (
-      <span
-        className={`flex ${dimension} shrink-0 items-center justify-center bg-violet-50 text-violet-600 shadow-sm`}
-      >
-        <Wallet size={size === "md" ? 18 : 15} />
-      </span>
-    );
-  }
-
-  return (
-    <span
-      className={`flex ${dimension} shrink-0 items-center justify-center bg-amber-50 text-amber-600 shadow-sm`}
-    >
-      <Banknote size={size === "md" ? 18 : 15} />
-    </span>
   );
 }
 
