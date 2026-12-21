@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { BudgetSpending } from "@/src/services/finance/financeCalculations";
@@ -7,6 +9,9 @@ import DashboardVisualOverview, {
   getDashboardWalletVisualRows,
   getDashboardWalletDonutSegments,
   getDashboardWalletDonutSlicePath,
+  INITIAL_WALLET_DONUT_INTERACTION,
+  getWalletDonutTooltipId,
+  reduceWalletDonutInteraction,
   getDashboardExpenseBarScale,
   getDashboardBudgetVisualRows,
   groupDashboardExpenseSlices,
@@ -140,6 +145,61 @@ describe("MYFINANCE DASHBOARD PROFESSIONAL POLISH P1 visual semantics", () => {
     expect(getDashboardWalletDonutSlicePath(0, NaN)).toBe("");
   });
 
+  it("previews on mouse hover, restores a pinned wallet after leaving, and dismisses on a second click", () => {
+    let state = INITIAL_WALLET_DONUT_INTERACTION;
+    expect(getWalletDonutTooltipId(state)).toBeNull();
+    state = reduceWalletDonutInteraction(state, { type: "hover", walletId: "momo" });
+    expect(getWalletDonutTooltipId(state)).toBe("momo");
+    expect(state.selectedWalletId).toBeNull();
+    state = reduceWalletDonutInteraction(state, { type: "hover", walletId: "bank" });
+    state = reduceWalletDonutInteraction(state, { type: "leave", walletId: "momo" });
+    expect(getWalletDonutTooltipId(state)).toBe("bank");
+    state = reduceWalletDonutInteraction(state, { type: "leave", walletId: "bank" });
+    expect(getWalletDonutTooltipId(state)).toBeNull();
+
+    state = reduceWalletDonutInteraction(state, { type: "toggle", walletId: "momo" });
+    expect(state.selectedWalletId).toBe("momo");
+    state = reduceWalletDonutInteraction(state, { type: "hover", walletId: "bank" });
+    expect(getWalletDonutTooltipId(state)).toBe("bank");
+    expect(state.selectedWalletId).toBe("momo");
+    state = reduceWalletDonutInteraction(state, { type: "leave", walletId: "bank" });
+    expect(getWalletDonutTooltipId(state)).toBe("momo");
+    state = reduceWalletDonutInteraction(state, { type: "toggle", walletId: "bank" });
+    expect(getWalletDonutTooltipId(state)).toBe("bank");
+    expect(state.selectedWalletId).toBe("bank");
+    state = reduceWalletDonutInteraction(state, { type: "toggle", walletId: "bank" });
+    expect(getWalletDonutTooltipId(state)).toBeNull();
+  });
+
+  it("clears both hover and pin on outside dismissal without leaving a stuck tooltip", () => {
+    let state = reduceWalletDonutInteraction(INITIAL_WALLET_DONUT_INTERACTION, { type: "toggle", walletId: "momo" });
+    state = reduceWalletDonutInteraction(state, { type: "hover", walletId: "bank" });
+    expect(getWalletDonutTooltipId(state)).toBe("bank");
+    state = reduceWalletDonutInteraction(state, { type: "dismiss" });
+    expect(state).toEqual(INITIAL_WALLET_DONUT_INTERACTION);
+    expect(getWalletDonutTooltipId(state)).toBeNull();
+  });
+
+  it("connects the interaction reducer to SVG pointer and keyboard events while the tooltip cannot intercept slices", () => {
+    const source = readFileSync(path.resolve(__dirname, "DashboardVisualOverview.tsx"), "utf8");
+    const donut = source.slice(source.indexOf("function WalletBalanceDonut("), source.indexOf("function ExpenseCategoryBarChart("));
+    expect(donut).toContain('event.pointerType === "mouse" || event.pointerType === "pen"');
+    expect(donut).toContain('onPointerEnter={(event) =>');
+    expect(donut).toContain('onPointerLeave={() => dispatchInteraction({ type: "leave", walletId: wallet.id })}');
+    expect(donut).toContain('onClick={() => toggleWallet(wallet.id)}');
+    expect(donut).toContain('event.key === "Enter" || event.key === " "');
+    expect(donut).toContain('event.key === "Escape"');
+    expect(donut).toContain('document.addEventListener("pointerdown", handleOutsidePointerDown)');
+    expect(donut).toContain('aria-pressed={selected}');
+    const tooltip = donut.slice(donut.indexOf('data-dashboard-wallet-tooltip="true"'), donut.indexOf('<span role="status"'));
+    expect(tooltip).toContain('data-tooltip-mode={isPinnedTooltip ? "pinned" : "hover"}');
+    expect(tooltip).toContain('className="pointer-events-none absolute');
+    expect(tooltip).toContain('className="pointer-events-auto');
+    expect(tooltip).toContain('onClick={dismissTooltip}');
+    expect(donut).not.toContain("focus-visible:stroke-[#183C5A]");
+    expect(donut).not.toContain("fill-white/20 stroke-white");
+  });
+
   it("renders the actual wallet donut, exact positive balance and a matching linked legend", () => {
     const wallets: Wallet[] = [
       { id: "momo", name: "Momo Con cái", balance: 750_000, type: "ewallet" },
@@ -162,6 +222,10 @@ describe("MYFINANCE DASHBOARD PROFESSIONAL POLISH P1 visual semantics", () => {
       expect(tag).toContain('tabindex="0"');
       expect(tag).toContain('aria-pressed="false"');
       expect(tag).toContain('pointer-events="fill"');
+      expect(tag).toContain("outline-none");
+      expect(tag).toContain("focus:outline-none");
+      expect(tag).toContain("focus-visible:stroke-white");
+      expect(tag).toContain("stroke-transparent");
     }
     expect(hitAreas[0][0]).toContain("Momo Con cái: 750.000 đ, 75% tổng số dư dương");
     expect(hitAreas[1][0]).toContain("Ngân hàng: 250.000 đ, 25% tổng số dư dương");

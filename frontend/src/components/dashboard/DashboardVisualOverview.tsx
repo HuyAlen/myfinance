@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useReducer, useRef, type ReactNode } from "react";
 import type { CashFlowChartPoint } from "./CashFlowChart";
 import DashboardCashFlowExplorer from "./DashboardCashFlowExplorer";
 import Link from "next/link";
@@ -356,6 +356,48 @@ function BudgetUsageChart({
   );
 }
 
+type WalletDonutInteractionState = {
+  hoveredWalletId: string | null;
+  selectedWalletId: string | null;
+};
+
+type WalletDonutInteractionAction =
+  | { type: "hover"; walletId: string }
+  | { type: "leave"; walletId: string }
+  | { type: "toggle"; walletId: string }
+  | { type: "dismiss" };
+
+export const INITIAL_WALLET_DONUT_INTERACTION: WalletDonutInteractionState = {
+  hoveredWalletId: null,
+  selectedWalletId: null,
+};
+
+/** A transient hover never overwrites a pinned selection. */
+export function reduceWalletDonutInteraction(
+  state: WalletDonutInteractionState,
+  action: WalletDonutInteractionAction,
+): WalletDonutInteractionState {
+  switch (action.type) {
+    case "hover":
+      return { ...state, hoveredWalletId: action.walletId };
+    case "leave":
+      return state.hoveredWalletId === action.walletId
+        ? { ...state, hoveredWalletId: null }
+        : state;
+    case "toggle":
+      return {
+        hoveredWalletId: null,
+        selectedWalletId: state.selectedWalletId === action.walletId ? null : action.walletId,
+      };
+    case "dismiss":
+      return INITIAL_WALLET_DONUT_INTERACTION;
+  }
+}
+
+export function getWalletDonutTooltipId(state: WalletDonutInteractionState) {
+  return state.hoveredWalletId ?? state.selectedWalletId;
+}
+
 /** Actual proportional donut with a matching, compact, actionable legend. */
 function WalletBalanceDonut({
   rows,
@@ -367,18 +409,20 @@ function WalletBalanceDonut({
   negativeWalletCount: number;
 }) {
   const segments = getDashboardWalletDonutSegments(rows);
-  const [selectedWalletId, setSelectedWalletId] = useState<string | null>(null);
+  const [interaction, dispatchInteraction] = useReducer(reduceWalletDonutInteraction, INITIAL_WALLET_DONUT_INTERACTION);
+  const { selectedWalletId, hoveredWalletId } = interaction;
   const donutRef = useRef<HTMLDivElement>(null);
   const selectedWallet = segments.find((wallet) => wallet.id === selectedWalletId);
-  const toggleWallet = (walletId: string) => {
-    setSelectedWalletId((current) => current === walletId ? null : walletId);
-  };
+  const activeWallet = segments.find((wallet) => wallet.id === getWalletDonutTooltipId(interaction)) ?? selectedWallet;
+  const isPinnedTooltip = activeWallet !== undefined && activeWallet.id === selectedWalletId;
+  const toggleWallet = (walletId: string) => dispatchInteraction({ type: "toggle", walletId });
+  const dismissTooltip = () => dispatchInteraction({ type: "dismiss" });
 
   useEffect(() => {
     if (selectedWalletId === null) return;
     const handleOutsidePointerDown = (event: PointerEvent) => {
       if (event.target instanceof Node && !donutRef.current?.contains(event.target)) {
-        setSelectedWalletId(null);
+        dispatchInteraction({ type: "dismiss" });
       }
     };
     document.addEventListener("pointerdown", handleOutsidePointerDown);
@@ -396,18 +440,18 @@ function WalletBalanceDonut({
           ref={donutRef}
           role="group"
           data-dashboard-wallet-donut="true"
-          aria-label={"Phân bổ tổng số dư dương " + formatVND(total) + ". Chọn một phần biểu đồ để xem chi tiết."}
+          aria-label={"Phân bổ tổng số dư dương " + formatVND(total) + ". Di chuột hoặc chọn một phần biểu đồ để xem chi tiết."}
           onKeyDown={(event) => {
-            if (event.key === "Escape" && selectedWalletId !== null) {
+            if (event.key === "Escape" && (selectedWalletId !== null || hoveredWalletId !== null)) {
               event.preventDefault();
-              setSelectedWalletId(null);
+              dismissTooltip();
             }
           }}
           className="relative aspect-square w-full max-w-[248px] shrink-0 rounded-full sm:max-w-[260px]"
           style={{ backgroundImage: gradient }}
         >
           <div className="pointer-events-none absolute inset-[20%] flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-full bg-white px-2 text-center [html[data-theme=dark]_&]:bg-[#172734]">
-            {!selectedWallet ? (
+            {!activeWallet ? (
               <>
                 <p className="text-[10px] font-semibold leading-4 text-[#607A91] [html[data-theme=dark]_&]:text-[#B6CBDD] sm:text-[11px]">Tổng số dư dương</p>
                 <p data-dashboard-polish-amount="true" className="max-w-full break-words text-[clamp(16px,4.4vw,22px)] font-extrabold leading-tight tracking-tight tabular-nums text-[#183C5A] [html[data-theme=dark]_&]:text-[#E9F3FC]">{formatVND(total)}</p>
@@ -417,6 +461,7 @@ function WalletBalanceDonut({
           <svg viewBox="0 0 100 100" role="group" aria-label="Chọn ví trên biểu đồ" className="pointer-events-none absolute inset-0 h-full w-full overflow-visible">
             {segments.map((wallet) => {
               const selected = selectedWallet?.id === wallet.id;
+              const active = activeWallet?.id === wallet.id;
               const description = wallet.name + ": " + formatVND(wallet.balance) + ", " + formatWalletShare(wallet.sharePercent) + " tổng số dư dương";
               return (
                 <path
@@ -429,6 +474,12 @@ function WalletBalanceDonut({
                   tabIndex={0}
                   aria-label={description}
                   aria-pressed={selected}
+                  onPointerEnter={(event) => {
+                    if (event.pointerType === "mouse" || event.pointerType === "pen") {
+                      dispatchInteraction({ type: "hover", walletId: wallet.id });
+                    }
+                  }}
+                  onPointerLeave={() => dispatchInteraction({ type: "leave", walletId: wallet.id })}
                   onClick={() => toggleWallet(wallet.id)}
                   onKeyDown={(event) => {
                     if (event.key === "Enter" || event.key === " ") {
@@ -436,29 +487,37 @@ function WalletBalanceDonut({
                       toggleWallet(wallet.id);
                     }
                   }}
-                  strokeWidth={0.8}
-                  className={"cursor-pointer transition-[fill,stroke] focus-visible:outline-none focus-visible:stroke-[#183C5A] [html[data-theme=dark]_&]:focus-visible:stroke-white " +
-                    (selected ? "fill-white/20 stroke-white" : "fill-transparent stroke-transparent hover:fill-white/10")}
+                  strokeWidth={1}
+                  className={"cursor-pointer outline-none transition-[fill,stroke] focus:outline-none focus-visible:outline-none focus-visible:stroke-white focus-visible:fill-white/20 " +
+                    (active ? "fill-white/20 stroke-transparent" : "fill-transparent stroke-transparent")}
                 />
               );
             })}
           </svg>
-          {selectedWallet ? (
-            <button
-              type="button"
+          {activeWallet ? (
+            <div
               data-dashboard-wallet-tooltip="true"
-              onClick={() => setSelectedWalletId(null)}
-              aria-label={"Đóng chi tiết " + selectedWallet.name + ": " + formatVND(selectedWallet.balance) + ", " + formatWalletShare(selectedWallet.sharePercent) + " tổng số dư dương"}
-              className="absolute left-1/2 top-1/2 z-10 w-max max-w-[78%] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-[#DCE7F0] bg-white px-3 py-2 text-left shadow-[0_6px_20px_rgba(32,69,105,0.16)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 [html[data-theme=dark]_&]:border-[#426178] [html[data-theme=dark]_&]:bg-[#203343]"
+              data-tooltip-mode={isPinnedTooltip ? "pinned" : "hover"}
+              role={isPinnedTooltip ? undefined : "tooltip"}
+              className="pointer-events-none absolute left-1/2 top-1/2 z-10 w-max max-w-[78%] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-[#DCE7F0] bg-white px-3 py-2 text-left shadow-[0_6px_20px_rgba(32,69,105,0.16)] [html[data-theme=dark]_&]:border-[#426178] [html[data-theme=dark]_&]:bg-[#203343]"
             >
               <span className="flex min-w-0 items-start gap-1.5">
-                <span aria-hidden="true" className="mt-1 size-2 shrink-0 rounded-full" style={{ backgroundColor: selectedWallet.color }} />
-                <span className="min-w-0 flex-1 break-words text-[11px] font-bold leading-4 text-[#324F67] [html[data-theme=dark]_&]:text-[#E0EEF9]">{selectedWallet.name}</span>
-                <X size={13} aria-hidden="true" className="mt-0.5 shrink-0 text-[#607A91] [html[data-theme=dark]_&]:text-[#B6CBDD]" />
+                <span aria-hidden="true" className="mt-1 size-2 shrink-0 rounded-full" style={{ backgroundColor: activeWallet.color }} />
+                <span className="min-w-0 flex-1 break-words text-[11px] font-bold leading-4 text-[#324F67] [html[data-theme=dark]_&]:text-[#E0EEF9]">{activeWallet.name}</span>
+                {isPinnedTooltip ? (
+                  <button
+                    type="button"
+                    onClick={dismissTooltip}
+                    aria-label={"Đóng chi tiết " + activeWallet.name}
+                    className="pointer-events-auto -mr-1 -mt-1 inline-flex size-7 shrink-0 items-center justify-center rounded-md text-[#607A91] hover:bg-[#EAF3FC] focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 [html[data-theme=dark]_&]:text-[#B6CBDD] [html[data-theme=dark]_&]:hover:bg-[#29465D]"
+                  >
+                    <X size={14} aria-hidden="true" />
+                  </button>
+                ) : null}
               </span>
-              <strong className="mt-1 block break-words text-[15px] font-extrabold leading-5 tabular-nums text-[#173E5B] [html[data-theme=dark]_&]:text-[#E9F3FC]">{formatVND(selectedWallet.balance)}</strong>
-              <span className="block text-[10px] font-semibold leading-4 text-[#587791] [html[data-theme=dark]_&]:text-[#B6CBDD]">{formatWalletShare(selectedWallet.sharePercent)} tổng số dư dương</span>
-            </button>
+              <strong className="mt-1 block break-words text-[15px] font-extrabold leading-5 tabular-nums text-[#173E5B] [html[data-theme=dark]_&]:text-[#E9F3FC]">{formatVND(activeWallet.balance)}</strong>
+              <span className="block text-[10px] font-semibold leading-4 text-[#587791] [html[data-theme=dark]_&]:text-[#B6CBDD]">{formatWalletShare(activeWallet.sharePercent)} tổng số dư dương</span>
+            </div>
           ) : null}
           <span role="status" className="sr-only">{selectedWallet ? selectedWallet.name + ": " + formatVND(selectedWallet.balance) + ", " + formatWalletShare(selectedWallet.sharePercent) + " tổng số dư dương" : "Tổng số dư dương " + formatVND(total)}</span>
         </div>
@@ -491,7 +550,7 @@ function WalletBalanceDonut({
         <p className="text-[12px] font-semibold leading-5 text-amber-700 [html[data-theme=dark]_&]:text-[#FFD18A]">{negativeWalletCount} ví số dư âm không nằm trong tổng số dư dương</p>
       ) : null}
       <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-[#E0EAF3] pt-2 [html[data-theme=dark]_&]:border-[#344E62]">
-        <span className="text-[11px] font-semibold text-[#607A91] [html[data-theme=dark]_&]:text-[#B6CBDD]">Chạm biểu đồ để xem số dư · Chạm tên ví để xem chi tiết</span>
+        <span className="text-[11px] font-semibold text-[#607A91] [html[data-theme=dark]_&]:text-[#B6CBDD]">Di chuột hoặc chạm biểu đồ để xem số dư · Chọn tên ví để xem chi tiết</span>
         <Link href={buildWalletsHref()} className="inline-flex min-h-9 items-center gap-1 text-[12px] font-bold text-[#336C9C] hover:text-[#2874BC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 [html[data-theme=dark]_&]:text-[#A5D7FF]">
           Xem tất cả ví <ArrowUpRight size={13} />
         </Link>
