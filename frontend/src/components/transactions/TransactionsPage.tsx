@@ -528,6 +528,11 @@ const REALTIME_REFRESH_DEBOUNCE_MS = 100;
 // without needing virtualization.
 const TRANSACTIONS_PAGE_SIZE = 50;
 
+// One desktop grid for header and rows: elastic identity/category/wallet
+// tracks, stable time/actions, and a readable numeric column.
+const TRANSACTION_LEDGER_DESKTOP_GRID =
+  "lg:grid-cols-[24px_minmax(0,1.3fr)_minmax(0,0.95fr)_minmax(0,1.15fr)_64px_minmax(128px,0.55fr)_76px] lg:gap-x-2 xl:gap-x-3 2xl:gap-x-4 lg:px-4 xl:px-5 2xl:px-6";
+
 function getVisiblePageNumbers(totalPages: number, currentPage: number) {
   if (totalPages <= 7) {
     return Array.from({ length: totalPages }, (_, i) => i);
@@ -3430,7 +3435,7 @@ export default function TransactionsPage() {
         {viewMode === "table" ? (
           <>
             {/* Desktop column header */}
-            <div className="sticky top-0 z-10 hidden grid-cols-[36px_1.25fr_128px_170px_96px_142px_72px] items-center border-b border-blue-100 bg-white/98 px-6 py-2.5 text-xs font-black uppercase tracking-wide text-blue-400 shadow-[0_1px_0_rgba(148,163,184,0.12)] backdrop-blur lg:grid">
+            <div data-transaction-ledger-header="true" className={"sticky top-0 z-10 hidden items-center border-b border-blue-100 bg-white/98 py-2.5 text-[11px] font-black uppercase tracking-wide text-blue-400 shadow-[0_1px_0_rgba(148,163,184,0.12)] backdrop-blur lg:grid lg:border-l-4 lg:border-l-transparent " + TRANSACTION_LEDGER_DESKTOP_GRID}>
               <div>
                 <input
                   type="checkbox"
@@ -3446,9 +3451,9 @@ export default function TransactionsPage() {
               <div>Giao dịch</div>
               <div>Danh mục</div>
               <div>Ví tiền</div>
-              <div>Thời gian</div>
+              <div className="text-center">Thời gian</div>
               <div className="text-right">Số tiền</div>
-              <div className="text-right">Thao tác</div>
+              <div className="text-center">Thao tác</div>
             </div>
 
             <div>
@@ -3555,6 +3560,7 @@ export default function TransactionsPage() {
                         const isTransfer = displayType === "transfer";
                         const categoryLabel = getCompactCategoryName(cat);
                         const walletEndpoints = getTransactionWalletEndpoints(t, wal, dstWal);
+                        const transferLabel = isTransfer ? getTransferWalletLabel(t, wal?.name, dstWal?.name) : null;
 
                         return (
                           <div key={t.id} className="relative overflow-hidden">
@@ -3600,8 +3606,10 @@ export default function TransactionsPage() {
                             </div>
 
                             <div
+                              data-transaction-ledger-row="true"
                               className={
-                                "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-0 border-l-2 px-3 py-2.5 transition-all duration-200 hover:bg-blue-50/40 sm:border-l-4 sm:px-6 sm:py-4 lg:grid-cols-[36px_1.25fr_128px_170px_96px_142px_72px] lg:items-center lg:gap-x-2 " +
+                                "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-0 border-l-2 px-3 py-2.5 transition-all duration-200 hover:bg-blue-50/40 sm:border-l-4 sm:px-6 sm:py-4 lg:min-h-14 lg:py-2.5 " +
+                                TRANSACTION_LEDGER_DESKTOP_GRID + " " +
                                 getTransactionAccentClass(t) +
                                 " " +
                                 (isSelected ? "bg-blue-50" : "bg-white") +
@@ -3633,10 +3641,10 @@ export default function TransactionsPage() {
                               </div>
 
                               {/* Mobile ledger identity: icon + two single-line text levels */}
-                              <div className="flex min-w-0 items-center gap-2.5 sm:gap-3.5">
+                              <div className="flex min-w-0 items-center gap-2.5 sm:gap-3.5 lg:gap-2.5">
                                 <div
                                   className={
-                                    "flex size-9 shrink-0 items-center justify-center rounded-xl shadow-sm sm:size-11 sm:rounded-2xl " +
+                                    "flex size-9 shrink-0 items-center justify-center rounded-xl shadow-sm sm:size-11 sm:rounded-2xl lg:size-9 lg:rounded-xl " +
                                     (isIncome
                                       ? "bg-emerald-100 text-emerald-600"
                                       : isTransfer
@@ -3659,7 +3667,7 @@ export default function TransactionsPage() {
                                   )}
                                 </div>
                                 <div className="min-w-0 flex-1">
-                                  <p className="truncate whitespace-nowrap text-[13px] font-black leading-4 text-slate-900 sm:max-w-65 sm:text-sm sm:leading-5">
+                                  <p title={getTransactionDisplayNote(t)} className="truncate whitespace-nowrap text-[13px] font-black leading-4 text-slate-900 sm:text-sm sm:leading-5 lg:line-clamp-2 lg:whitespace-normal lg:wrap-break-word">
                                     {getTransactionDisplayNote(t)}
                                   </p>
                                   <p className="mt-0.5 truncate whitespace-nowrap text-[10px] font-medium leading-3.5 text-slate-400 sm:max-w-none sm:text-xs sm:leading-4 lg:hidden flex min-w-0 items-center gap-1">
@@ -3680,80 +3688,50 @@ export default function TransactionsPage() {
                                 </div>
                               </div>
 
-                              {/* Category pill (desktop) */}
-                              <div className="hidden lg:block">
+                              {/* Category (desktop): full name, no fixed-width pill. */}
+                              <div className="hidden min-w-0 lg:block">
                                 {isTransfer ? (
-                                  <span className="inline-flex max-w-full items-center rounded-full border border-indigo-100 bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-700">
+                                  <span className="inline-flex max-w-full items-center rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-700">
                                     Chuyển tiền
                                   </span>
                                 ) : (
                                   <span
-                                    className="inline-flex max-w-full items-center gap-1 rounded-full border border-blue-100 bg-blue-50 px-2.5 py-1 text-xs font-bold text-blue-700"
+                                    className="inline-flex min-w-0 max-w-full items-center gap-1.5 text-xs font-semibold leading-4 text-slate-700 xl:text-[13px]"
                                     title={cat?.name ?? ""}
                                   >
-                                    <CategoryIcon category={cat} size="inline" />
-                                     <span className="max-w-21.5 truncate">
-                                      {categoryLabel.primary}
-                                    </span>
-                                    {categoryLabel.extraCount > 0 && (
-                                      <span className="rounded-full bg-white px-1.5 py-0.5 text-[10px] text-blue-600 ring-1 ring-blue-100">
-                                        +{categoryLabel.extraCount}
-                                      </span>
-                                    )}
+                                    {cat ? <span className="flex size-6 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600"><CategoryIcon category={cat} size="inline" /></span> : null}
+                                    <span className="min-w-0 line-clamp-2 wrap-break-word">{cat?.name ?? "—"}</span>
                                   </span>
                                 )}
                               </div>
 
-                              {/* Wallet badge (desktop) */}
+                              {/* Wallet (desktop): reserve width for real names; transfers occupy two short lines. */}
                               <div className="hidden min-w-0 lg:block">
-                                {isTransfer ? (
-                                  <span
-                                    className="inline-flex max-w-full items-center rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-bold text-slate-600"
-                                    title={
-                                      getTransferWalletLabel(
-                                        t,
-                                        wal?.name,
-                                        dstWal?.name,
-                                      ).title
-                                    }
+                                {transferLabel ? (
+                                  <div
+                                    data-transaction-transfer-wallets="true"
+                                    className="flex min-w-0 flex-col gap-0.5 text-xs font-semibold leading-4 text-slate-700"
+                                    title={transferLabel.title}
                                   >
-                                    {walletEndpoints.from ? <WalletBrandLogo wallet={walletEndpoints.from} size="inline" /> : null}
-                                    <span className="max-w-16 truncate min-w-0">
-                                      {
-                                        getTransferWalletLabel(
-                                          t,
-                                          wal?.name,
-                                          dstWal?.name,
-                                        ).from
-                                      }
-                                    </span>
-                                    <span className="px-1 text-slate-300">
-                                      →
-                                    </span>
-                                    {walletEndpoints.to ? <WalletBrandLogo wallet={walletEndpoints.to} size="inline" /> : null}
-                                    <span className="max-w-16 truncate min-w-0">
-                                      {
-                                        getTransferWalletLabel(
-                                          t,
-                                          wal?.name,
-                                          dstWal?.name,
-                                        ).to
-                                      }
-                                    </span>
-                                  </span>
+                                    <div className="flex min-w-0 items-center gap-1.5">
+                                      <span className="w-6 shrink-0 text-[10px] font-medium text-slate-400">Từ</span>
+                                      <WalletIdentity wallet={walletEndpoints.from} label={transferLabel.from} />
+                                    </div>
+                                    <div className="flex min-w-0 items-center gap-1.5">
+                                      <span className="w-6 shrink-0 text-[10px] font-medium text-slate-400">Đến</span>
+                                      <WalletIdentity wallet={walletEndpoints.to} label={transferLabel.to} />
+                                    </div>
+                                  </div>
                                 ) : (
-                                  <span
-                                    className="inline-flex max-w-full items-center rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-bold text-slate-600"
-                                    title={wal?.name ?? ""}
-                                  >
-                                    <WalletIdentity wallet={wal} label={wal?.name ?? "—"} className="max-w-32" />
+                                  <span className="block min-w-0 text-xs font-semibold leading-4 text-slate-700 xl:text-[13px]" title={wal?.name ?? ""}>
+                                    <WalletIdentity wallet={wal} label={wal?.name ?? "—"} size="xs" wrap />
                                   </span>
                                 )}
                               </div>
 
                               {/* Time badge (desktop) */}
-                              <div className="hidden lg:block">
-                                <span className="rounded-full border border-slate-100 bg-slate-50 px-2.5 py-1 text-xs font-bold text-slate-400">
+                              <div className="hidden text-center lg:block">
+                                <span className="whitespace-nowrap text-xs font-semibold tabular-nums text-slate-500">
                                   {formatTransactionTime(t)}
                                 </span>
                               </div>
@@ -3761,7 +3739,7 @@ export default function TransactionsPage() {
                               {/* Amount (desktop) */}
                               <div
                                 className={
-                                  "hidden text-right text-base font-black lg:block " +
+                                  "hidden whitespace-nowrap text-right text-sm font-black tabular-nums lg:block xl:text-base " +
                                   getTransactionAmountColorClass(t)
                                 }
                               >
@@ -3770,7 +3748,7 @@ export default function TransactionsPage() {
                               </div>
 
                               {/* Actions (desktop) */}
-                              <div className="hidden items-center justify-end gap-1.5 lg:flex">
+                              <div className="hidden items-center justify-center gap-1.5 lg:flex">
                                 <button
                                   onClick={() => openEditForm(t)}
                                   className="flex size-8 items-center justify-center rounded-xl border border-slate-200 text-slate-400 transition-all hover:border-blue-200 hover:bg-blue-50 hover:text-blue-600"
@@ -3904,7 +3882,8 @@ export default function TransactionsPage() {
                             {getTransactionDisplayNote(t)}
                           </p>
                           <p className="mt-0.5 text-xs text-slate-400 flex min-w-0 items-center gap-1">
-                            <TransactionWalletLogos transaction={t} sourceWallet={wal} destinationWallet={tDstWal} />
+                            {!isTransferRow ? <CategoryIcon category={cat} size="inline" /> : null}
+                             <TransactionWalletLogos transaction={t} sourceWallet={wal} destinationWallet={tDstWal} />
                             <span className="min-w-0 truncate">{isTransferRow
                               ? getTransferWalletLabel(
                                   t,

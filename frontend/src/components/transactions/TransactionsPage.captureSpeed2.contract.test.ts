@@ -113,12 +113,12 @@ describe("TRANSACTION-CAPTURE-SPEED-2 — P0", () => {
     expect(region).toContain("return;");
   });
 
-  it("exposes duplicate from the iPhone swipe drawer and Timeline without widening the desktop table contract", () => {
+  it("exposes duplicate from the iPhone swipe drawer and Timeline without adding a desktop action column", () => {
     expect(source.split('aria-label="Nhân bản giao dịch"').length - 1).toBe(2);
     expect(source).toContain("openDuplicateForm(t);");
     expect(source).toContain("-translate-x-[10.5rem] lg:translate-x-0");
     expect(source).toContain(
-      "lg:grid-cols-[36px_1.25fr_128px_170px_96px_142px_72px]",
+      "lg:grid-cols-[24px_minmax(0,1.3fr)_minmax(0,0.95fr)_minmax(0,1.15fr)_64px_minmax(128px,0.55fr)_76px]",
     );
   });
 

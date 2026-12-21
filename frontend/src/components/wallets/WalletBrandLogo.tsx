@@ -68,17 +68,18 @@ export function WalletBrandLogo({
 
 /** Render real wallet identity in compact text rows; an unresolved reference has no misleading logo. */
 export function WalletIdentity({
-  wallet, label, size = "inline", className = "",
+  wallet, label, size = "inline", className = "", wrap = false,
 }: {
   wallet?: WalletLogoIdentity | null;
   label?: ReactNode;
   size?: Size;
   className?: string;
+  wrap?: boolean;
 }) {
   return (
     <span className={"inline-flex min-w-0 max-w-full items-center gap-1.5 align-middle " + className}>
       {wallet ? <WalletBrandLogo wallet={wallet} size={size} /> : null}
-      <span className="min-w-0 truncate">{label ?? wallet?.name ?? "Ví"}</span>
+      <span className={wrap ? "min-w-0 line-clamp-2 wrap-break-word" : "min-w-0 truncate"}>{label ?? wallet?.name ?? "Ví"}</span>
     </span>
   );
 }

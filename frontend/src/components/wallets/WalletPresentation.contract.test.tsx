@@ -21,6 +21,14 @@ describe("shared wallet presentation across MyFinance", () => {
     expect(html).toContain("size-6");
   });
 
+  it("allows opt-in two-line identity names without changing the default compact identity", () => {
+    const wrapped = renderToStaticMarkup(<WalletIdentity wallet={tpbank} wrap />);
+    expect(wrapped).toContain("line-clamp-2 wrap-break-word");
+    expect(wrapped).toContain(tpbank.name);
+    expect(wrapped).toContain('data-wallet-brand="tpbank"');
+    expect(renderToStaticMarkup(<WalletIdentity wallet={tpbank} />)).toContain("min-w-0 truncate");
+  });
+
   it("keeps a generic icon for real unknown or cash wallets, but no invented logo for deleted references", () => {
     const html = renderToStaticMarkup(<><WalletIdentity wallet={{ name: "Tiền mặt", type: "cash" }} /><WalletIdentity wallet={{ name: "MoMo", type: "bank" }} /></>);
     expect((html.match(/data-wallet-brand="generic"/g) ?? [])).toHaveLength(2);
