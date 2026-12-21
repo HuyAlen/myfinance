@@ -57,8 +57,8 @@ describe("REAL-IPHONE-NO-OVERLAP-NOWRAP-1", () => {
     expect(netWorthChart).toContain("getNetWorthRecordedRange(trendWithDeltas)");
     expect(netWorthChart).toContain("data={chartData}");
     expect(netWorthChart).toContain("connectNulls={false}");
-    expect(netWorthChart).toContain("trigger={trigger}");
-    expect(netWorthChart).toContain("useDashboardRechartsTooltip");
+    expect(netWorthChart).toContain("data-net-worth-month-target={target.label}");
+    expect(netWorthChart).toContain("onClick={() => selection.toggle(target.label)}");
     expect(netWorthChart).toContain("formatVND(point.value)");
     expect(netWorthChart).toContain('interval="preserveStartEnd"');
   });
