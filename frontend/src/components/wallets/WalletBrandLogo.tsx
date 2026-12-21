@@ -90,10 +90,9 @@ export function WalletSelectPreview({
   wallet?: WalletLogoIdentity | null;
   children: ReactNode;
 }) {
-  if (!wallet) return <>{children}</>;
   return (
     <span data-wallet-select-preview="true" className="flex w-full min-w-0 items-center gap-2 [&>select]:min-w-0 [&>select]:flex-1">
-      <WalletBrandLogo wallet={wallet} size="xs" />
+      {wallet ? <WalletBrandLogo wallet={wallet} size="xs" /> : null}
       {children}
     </span>
   );

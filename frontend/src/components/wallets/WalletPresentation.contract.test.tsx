@@ -39,7 +39,10 @@ describe("shared wallet presentation across MyFinance", () => {
     expect(html).toContain("<select");
     expect(html).toContain('<option value="m" selected="">');
     expect(html).toContain('<option value="t">');
-    expect(renderToStaticMarkup(<WalletSelectPreview>{select}</WalletSelectPreview>)).not.toContain("data-wallet-brand");
+    const empty = renderToStaticMarkup(<WalletSelectPreview>{select}</WalletSelectPreview>);
+    expect(empty).not.toContain("data-wallet-brand");
+    expect(empty).toContain('data-wallet-select-preview="true"');
+    expect(empty).toContain("<select");
   });
 
   it("wires the reusable presentation into every identified wallet surface", () => {
