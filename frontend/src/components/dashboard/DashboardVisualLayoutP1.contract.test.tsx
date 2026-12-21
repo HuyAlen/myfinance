@@ -118,6 +118,28 @@ describe("MYFINANCE DASHBOARD VISUAL LAYOUT P1", () => {
     expect(actualSum).toBe(total);
   });
 
+  it("renders the same provider logos as the wallets page while keeping slice colors and grouped wallets distinct", () => {
+    const html = render([], wallets);
+    const legend = html.slice(html.indexOf('data-dashboard-wallet-legend="true"'));
+    for (const brand of ["momo", "tpbank", "vnpay", "vietcombank"]) {
+      expect(legend).toContain('data-wallet-brand="' + brand + '"');
+      expect(legend).toContain("/wallet-brands/" + brand + ".svg");
+    }
+    expect(legend).toContain('data-wallet-brand="generic"'); // cash
+    expect(legend).toContain('data-dashboard-wallet-group-logo="true"');
+    expect((legend.match(/data-dashboard-wallet-swatch="true"/g) ?? [])).toHaveLength(6);
+    expect((legend.match(/data-dashboard-wallet-row="true"/g) ?? [])).toHaveLength(6);
+
+    const rows = getDashboardWalletDistribution(getDashboardWalletVisualRows(wallets));
+    expect(rows.find((row) => row.id === "momo")?.type).toBe("ewallet");
+    expect(rows.find((row) => row.id === "tpbank")?.type).toBe("bank");
+    expect(rows.find((row) => row.id === "dashboard-wallet-other")?.type).toBeUndefined();
+
+    const unknown = render([], [{ id: "unknown", name: "Ngân hàng khác", type: "bank", balance: 100 }]);
+    expect(unknown).toContain('data-wallet-brand="generic"');
+    expect(unknown).not.toContain("/wallet-brands/");
+  });
+
   it("preserves responsive financial labels, real-amount fields and keyboard navigation", () => {
     const html = render();
     expect(html).toContain("Đã chi 7.224.900 đ");

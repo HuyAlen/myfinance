@@ -5,6 +5,7 @@ import type { CashFlowChartPoint } from "./CashFlowChart";
 import DashboardCashFlowExplorer from "./DashboardCashFlowExplorer";
 import { DashboardChartDatum, DashboardChartLinkHint, DashboardChartTooltip } from "./DashboardChartTooltip";
 import Link from "next/link";
+import { WalletBrandLogo } from "@/src/components/wallets/WalletBrandLogo";
 import {
   ArrowUpRight,
   BarChart3,
@@ -405,6 +406,18 @@ export function getWalletDonutTooltipId(state: WalletDonutInteractionState) {
   return state.hoveredWalletId ?? state.selectedWalletId;
 }
 
+/** An aggregate has no single institution; do not assign it a cash or bank logo. */
+function WalletChartLogo({ wallet }: { wallet: { name: string; type?: Wallet["type"] } }) {
+  if (wallet.type) {
+    return <WalletBrandLogo wallet={{ name: wallet.name, type: wallet.type }} size="xs" />;
+  }
+  return (
+    <span data-dashboard-wallet-group-logo="true" aria-hidden="true" className="flex size-6 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-500 [html[data-theme=dark]_&]:bg-[#29465D] [html[data-theme=dark]_&]:text-[#B6CBDD]">
+      <WalletIcon size={12} />
+    </span>
+  );
+}
+
 /** Actual proportional donut with a matching, compact, actionable legend. */
 function WalletBalanceDonut({
   rows,
@@ -509,6 +522,7 @@ function WalletBalanceDonut({
             >
               <DashboardChartTooltip
                 title={activeWallet.name}
+                titleIcon={<WalletChartLogo wallet={activeWallet} />}
                 rows={[
                   { label: "Số dư", value: formatVND(activeWallet.balance), color: activeWallet.color },
                   { label: "Tỷ trọng", value: formatWalletShare(activeWallet.sharePercent) },
@@ -549,8 +563,9 @@ function WalletBalanceDonut({
             onPointerLeave={() => dispatchInteraction({ type: "leave", walletId: wallet.id })}
             className="group grid min-h-10 min-w-0 grid-cols-[minmax(0,1fr)_auto_3rem] items-center gap-x-2 rounded-md px-1 py-1.5 transition-colors hover:bg-blue-50/60 outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[#3987E8] [html[data-theme=dark]_&]:hover:bg-[#29465D]"
           >
-            <div className="flex min-w-0 items-start gap-2">
-              <span aria-hidden="true" data-dashboard-wallet-swatch="true" className="mt-1 size-2.5 shrink-0 rounded-full" style={{ backgroundColor: wallet.color }} />
+            <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
+              <span aria-hidden="true" data-dashboard-wallet-swatch="true" className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: wallet.color }} />
+              <WalletChartLogo wallet={wallet} />
               <span data-dashboard-wallet-name="true" className="min-w-0 break-words text-[13px] font-bold leading-4 text-[#324F67] [html[data-theme=dark]_&]:text-[#E0EEF9]">{wallet.name}</span>
             </div>
             <strong data-dashboard-wallet-amount="true" className="text-right text-[13px] font-extrabold leading-5 tabular-nums text-[#173E5B] [html[data-theme=dark]_&]:text-[#E9F3FC]">{formatVND(wallet.balance)}</strong>
