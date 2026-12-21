@@ -70,12 +70,15 @@ describe("CashFlowChart dashboard polish contract", () => {
     expect(source).toContain("r: 3,");
     expect(source).toContain("r: 4.5,");
   });
-  it("keeps the selected-month values in a fixed accessible readout, never a floating overlay", () => {
+  it("keeps the fixed accessible readout and shows a compact shared hover/tap tooltip", () => {
     expect(source).toContain('data-dashboard-cash-flow-readout="true"');
     expect(source).toContain('data-dashboard-cash-flow-readout-amount="in"');
     expect(source).toContain('data-dashboard-cash-flow-readout-amount="out"');
     expect(source).toContain('data-dashboard-cash-flow-readout-amount="net"');
-    expect(source).toContain('content={() => null}');
+    expect(source).toContain('content={<CashFlowHoverTooltip />}');
+    expect(source).toContain('trigger={trigger}');
+    expect(source).toContain('DASHBOARD_PLOT_FOCUS');
+    expect(source).toContain('wrapperStyle={{ pointerEvents: "none", outline: "none" }}');
     expect(source).not.toContain('contentStyle=');
     expect(source).toContain('aria-label="Tháng xem chi tiết dòng tiền"');
     expect(source).toContain('onClick={(state) => selectChartPoint(state?.activeLabel)}');

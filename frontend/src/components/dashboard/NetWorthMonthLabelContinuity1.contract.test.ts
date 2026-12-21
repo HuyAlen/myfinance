@@ -20,7 +20,7 @@ describe("NETWORTH-MONTH-LABEL-CONTINUITY-1", () => {
     expect(source).not.toContain("LabelList");
     expect(source).not.toContain("chartLabelNear");
     expect(source).not.toContain("chartLabelFar");
-    expect(source).toContain('trigger="click"');
+    expect(source).toContain('trigger={trigger}');
     expect(source).toContain("formatVND(point.value)");
     expect(source).toContain("accessibilityLayer");
     expect(source).toContain('interval="preserveStartEnd"');

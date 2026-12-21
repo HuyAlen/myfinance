@@ -14,6 +14,7 @@ import {
 } from "recharts";
 import { formatVND } from "@/src/services/finance/financeCalculations";
 import { usePrefersReducedMotion } from "@/src/lib/ui/usePrefersReducedMotion";
+import { DashboardChartTooltip, DASHBOARD_PLOT_FOCUS, useDashboardRechartsTooltip } from "./DashboardChartTooltip";
 
 export type CashFlowChartPoint = {
   label: string;
@@ -249,6 +250,21 @@ function CashFlowMoneyTick({
   );
 }
 
+function CashFlowHoverTooltip({ active, payload }: { active?: boolean; payload?: Array<{ payload?: CashFlowChartPoint }> }) {
+  const point = payload?.[0]?.payload;
+  if (!active || !point || !hasCashFlowActivity(point)) return null;
+  return (
+    <DashboardChartTooltip
+      title={formatCashFlowMonth(point.label)}
+      rows={[
+        { label: "Thu vào", value: formatCashFlowReadoutValue(point.cashIn), color: "#34D399" },
+        { label: "Chi ra", value: formatCashFlowReadoutValue(point.cashOut), color: "#FB7185" },
+        { label: "Dòng tiền ròng", value: formatCashFlowReadoutValue(point.netCashMovement), color: "#3B82F6" },
+      ]}
+    />
+  );
+}
+
 export default function CashFlowChart({
   data,
 }: {
@@ -277,6 +293,7 @@ export default function CashFlowChart({
     ? getCashFlowMobileYAxisWidth(cashFlowTicks)
     : getCashFlowYAxisWidth(cashFlowTicks);
   const prefersReducedMotion = usePrefersReducedMotion();
+  const { trigger, pointerHandlers } = useDashboardRechartsTooltip();
 
   return (
     <div data-dashboard-chart-motion="cash-flow" className="mt-1 flex min-w-0 flex-1 flex-col">
@@ -309,10 +326,11 @@ export default function CashFlowChart({
         </div>
       </div>
 
-      <div data-dashboard-cash-flow-plot="true" className="h-[224px] min-w-0 shrink-0 sm:h-[280px] xl:h-[300px]">
+      <div data-dashboard-cash-flow-plot="true" {...pointerHandlers} className={"h-[224px] min-w-0 shrink-0 sm:h-[280px] xl:h-[300px] rounded-lg " + DASHBOARD_PLOT_FOCUS}>
         <ResponsiveContainer width="100%" height="100%" minWidth={0}>
           <ComposedChart
             data={chartData}
+            accessibilityLayer
             barGap={3}
             barCategoryGap={compactAxis ? 8 : 12}
             margin={{ top: 8, right: 6, bottom: 0, left: 0 }}
@@ -347,9 +365,15 @@ export default function CashFlowChart({
               domain={cashFlowDomain}
               ticks={cashFlowTicks}
             />
-            {/* Keep Recharts' cursor/active point, but never cover the plot
-                with a floating tooltip. Exact values live in the fixed readout. */}
-            <Tooltip filterNull cursor={{ fill: "#93B7DF", opacity: 0.10 }} content={() => null} />
+            {/* A compact hover/tap tooltip complements the fixed month readout. */}
+            <Tooltip
+              trigger={trigger}
+              filterNull
+              cursor={{ fill: "#93B7DF", opacity: 0.10 }}
+              content={<CashFlowHoverTooltip />}
+              isAnimationActive={false}
+              wrapperStyle={{ pointerEvents: "none", outline: "none" }}
+            />
             <Bar
               dataKey="cashIn"
               name="Thu vào"
