@@ -3,6 +3,7 @@ import path from "node:path";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { WalletBrandLogo } from "@/src/components/wallets/WalletBrandLogo";
 import { DashboardChartDatum, DashboardChartTooltip, DASHBOARD_PLOT_FOCUS, EMPTY_DASHBOARD_CHART_SELECTION, reduceDashboardChartSelection } from "./DashboardChartTooltip";
 
 const source = (name: string) => readFileSync(path.resolve(__dirname, name), "utf8");
@@ -31,6 +32,24 @@ describe("dashboard shared chart tooltip and pointer focus", () => {
     expect(html).toContain("var(--finance-surface)");
     expect(html).toContain("6.500.000 đ");
     expect(html).toContain("28%");
+  });
+
+  it("renders a compact wallet logo alongside the tooltip title without intercepting plot input", () => {
+    const html = renderToStaticMarkup(
+      <DashboardChartTooltip
+        title="VN Pay Giải Trí + Thuốc"
+        titleIcon={<WalletBrandLogo wallet={{ name: "VN Pay Giải Trí + Thuốc", type: "ewallet" }} size="xs" />}
+        rows={[{ label: "Số dư", value: "319.289 đ", color: "#E3A044" }]}
+      />,
+    );
+    expect(html).toContain('data-wallet-brand="vnpay"');
+    expect(html).toContain("/wallet-brands/vnpay.svg");
+    expect(html).toContain("319.289 đ");
+    expect(html).toContain("pointer-events-none");
+    expect(html).toContain("size-6");
+    const chart = source("DashboardVisualOverview.tsx");
+    expect(chart).toContain('titleIcon={<WalletChartLogo wallet={activeWallet} />}');
+    expect(chart).toContain('<WalletChartLogo wallet={wallet} />');
   });
 
   it("exposes static bar data to keyboard and screen readers without a tooltip initially", () => {

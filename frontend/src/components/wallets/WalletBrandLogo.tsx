@@ -6,7 +6,7 @@ import { Banknote, Landmark, Wallet } from "lucide-react";
 import type { Wallet as FinanceWallet } from "@/src/types/finance";
 import { detectWalletBrand } from "@/src/lib/walletBrands";
 
-type Size = "sm" | "md" | "card";
+type Size = "xs" | "sm" | "md" | "card";
 
 /** Brand artwork has a consistent light tile, including in dark mode. */
 export function WalletBrandLogo({
@@ -19,9 +19,10 @@ export function WalletBrandLogo({
   const type = wallet?.type ?? "cash";
   const brand = detectWalletBrand(wallet?.name ?? "", type);
   const [failedId, setFailedId] = useState<string | null>(null);
-  const dimension = size === "card"
-    ? "size-10 rounded-2xl sm:size-12"
-    : size === "md" ? "size-10 rounded-2xl" : "size-8 rounded-xl";
+  const dimension = size === "xs"
+    ? "size-6 rounded-lg"
+    : size === "card" ? "size-10 rounded-2xl sm:size-12"
+      : size === "md" ? "size-10 rounded-2xl" : "size-8 rounded-xl";
   const base = "flex shrink-0 items-center justify-center shadow-sm " + dimension;
 
   if (brand && failedId !== brand.id) {
@@ -59,7 +60,7 @@ export function WalletBrandLogo({
 
   return (
     <span data-wallet-brand="generic" aria-hidden="true" className={base + " " + tone}>
-      <Icon size={size === "sm" ? 15 : 18} />
+      <Icon size={size === "xs" ? 12 : size === "sm" ? 15 : 18} />
     </span>
   );
 }

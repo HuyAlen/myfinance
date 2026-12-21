@@ -1,5 +1,8 @@
+import type { WalletType } from "@/src/types/finance";
+
 type Expense = { name: string; value: number };
-type WalletShare = { id: string; name: string; balance: number; sharePercent: number };
+// The grouped remainder has no provider type; ordinary wallet rows retain theirs.
+type WalletShare = { id: string; name: string; balance: number; sharePercent: number; type?: WalletType };
 type BudgetValue = { spent: number; limit: number };
 
 /** Two proportional columns: tile area is precisely the category's fraction. */
@@ -49,7 +52,7 @@ export function getDashboardBudgetBand(row: BudgetValue, scale: number) {
   };
 }
 
-export function getDashboardWalletDistribution(rows: WalletShare[], maxWallets = 5) {
+export function getDashboardWalletDistribution(rows: WalletShare[], maxWallets = 5): WalletShare[] {
   const positive = rows.filter((row) => Number.isFinite(row.balance) && row.balance > 0);
   if (positive.length <= maxWallets) return positive;
   const head = positive.slice(0, maxWallets);

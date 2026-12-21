@@ -11,9 +11,10 @@ const rowFocus = "outline-none focus:outline-none focus-visible:ring-2 focus-vis
 
 /** Shared compact, theme-aware tooltip; never intercepts chart hit targets. */
 export function DashboardChartTooltip({
-  title, rows, note, className = "",
+  title, titleIcon, rows, note, className = "",
 }: {
   title: string;
+  titleIcon?: ReactNode;
   rows: DashboardChartTooltipRow[];
   note?: string;
   className?: string;
@@ -24,7 +25,14 @@ export function DashboardChartTooltip({
       data-dashboard-chart-tooltip="true"
       className={"pointer-events-none min-w-0 max-w-[220px] rounded-xl border border-[var(--finance-border)] bg-[var(--finance-surface)] px-2.5 py-2 text-left shadow-[var(--finance-shadow-card)] " + className}
     >
-      <p className="break-words text-[11px] font-bold leading-4 text-[var(--finance-text)]">{title}</p>
+      {titleIcon ? (
+        <div className="flex min-w-0 items-center gap-1.5">
+          {titleIcon}
+          <p className="min-w-0 break-words text-[11px] font-bold leading-4 text-[var(--finance-text)]">{title}</p>
+        </div>
+      ) : (
+        <p className="break-words text-[11px] font-bold leading-4 text-[var(--finance-text)]">{title}</p>
+      )}
       <div className="mt-1 space-y-0.5">
         {rows.map((row) => (
           <div key={row.label} className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-2 gap-y-0 text-[11px] leading-4">
