@@ -1,5 +1,6 @@
 "use client";
 
+import { CategoryIcon, CategoryLabel, CategorySelectPreview, type CategoryIdentity } from "@/src/components/categories/CategoryIcon";
 import { WalletBrandLogo, WalletIdentity, WalletSelectPreview, type WalletLogoIdentity } from "@/src/components/wallets/WalletBrandLogo";
 import { useAccountDateFormat } from "@/src/lib/date/dateFormatPreference";
 import { formatISODateForDisplay, formatShortISODate, type DateDisplayFormat } from "@/src/lib/date/dateDisplay";
@@ -2474,7 +2475,8 @@ export default function TransactionsPage() {
                       </span>
                     </div>
                     <p className="mt-1 truncate text-[10px] font-semibold text-slate-400 flex min-w-0 items-center gap-1">
-                      <TransactionWalletLogos transaction={transaction} sourceWallet={wallet} destinationWallet={destinationWallet} />
+                      {displayType !== "transfer" ? <CategoryIcon category={category} size="inline" /> : null}
+                       <TransactionWalletLogos transaction={transaction} sourceWallet={wallet} destinationWallet={destinationWallet} />
                       <span className="min-w-0 truncate">{detail}</span>
                     </p>
                     <div className="mt-1.5 flex items-center justify-between gap-2">
@@ -2656,6 +2658,7 @@ export default function TransactionsPage() {
                   <span className="mb-1 block text-[10px] font-black uppercase tracking-[0.12em] text-slate-400">
                     Danh mục
                   </span>
+                  <CategorySelectPreview category={categoryById.get(reviewFilters.categoryId)}>
                   <select
                     value={reviewFilters.categoryId}
                     onChange={(event) =>
@@ -2673,6 +2676,7 @@ export default function TransactionsPage() {
                       </option>
                     ))}
                   </select>
+                  </CategorySelectPreview>
                 </label>
               </div>
               <div className="mt-2 flex items-center justify-between gap-3">
@@ -2755,7 +2759,7 @@ export default function TransactionsPage() {
                         </p>
                         <p className="mt-1 text-xs leading-5 text-slate-500">
                           {activeReviewRuleSuggestion.patch.categoryId
-                            ? `Danh mục → ${categoryById.get(activeReviewRuleSuggestion.patch.categoryId)?.name ?? "Danh mục"}`
+                            ? <>Danh mục → <CategoryLabel category={categoryById.get(activeReviewRuleSuggestion.patch.categoryId)} /></>
                             : ""}
                           {activeReviewRuleSuggestion.patch.categoryId &&
                           activeReviewRuleSuggestion.patch.walletId
@@ -3279,6 +3283,7 @@ export default function TransactionsPage() {
                   <p className="mb-1.5 text-xs font-black text-slate-600">
                     Danh mục
                   </p>
+                  <CategorySelectPreview category={categoryById.get(categoryFilter)}>
                   <select
                     value={categoryFilter}
                     onChange={(e) => setCategoryFilter(e.target.value)}
@@ -3291,6 +3296,7 @@ export default function TransactionsPage() {
                       </option>
                     ))}
                   </select>
+                  </CategorySelectPreview>
                 </div>
                 <div>
                   <p className="mb-1.5 text-xs font-black text-slate-600">
@@ -3657,7 +3663,8 @@ export default function TransactionsPage() {
                                     {getTransactionDisplayNote(t)}
                                   </p>
                                   <p className="mt-0.5 truncate whitespace-nowrap text-[10px] font-medium leading-3.5 text-slate-400 sm:max-w-none sm:text-xs sm:leading-4 lg:hidden flex min-w-0 items-center gap-1">
-                                    <TransactionWalletLogos transaction={t} sourceWallet={wal} destinationWallet={dstWal} />
+                                    {!isTransfer ? <CategoryIcon category={cat} size="inline" /> : null}
+                                     <TransactionWalletLogos transaction={t} sourceWallet={wal} destinationWallet={dstWal} />
                                     <span className="min-w-0 truncate">{isTransfer
                                       ? getTransferWalletLabel(
                                           t,
@@ -3684,7 +3691,8 @@ export default function TransactionsPage() {
                                     className="inline-flex max-w-full items-center gap-1 rounded-full border border-blue-100 bg-blue-50 px-2.5 py-1 text-xs font-bold text-blue-700"
                                     title={cat?.name ?? ""}
                                   >
-                                    <span className="max-w-21.5 truncate">
+                                    <CategoryIcon category={cat} size="inline" />
+                                     <span className="max-w-21.5 truncate">
                                       {categoryLabel.primary}
                                     </span>
                                     {categoryLabel.extraCount > 0 && (
@@ -4232,7 +4240,7 @@ export default function TransactionsPage() {
                             : "border-blue-100 bg-white text-[#3977C3]")
                         }
                       >
-                        {category.name}
+                        <CategoryLabel category={category} />
                       </button>
                     ))}
                   </div>
@@ -4348,8 +4356,7 @@ export default function TransactionsPage() {
                       <p className="mt-1 text-[11px] leading-4 text-slate-600">
                         Danh mục đề xuất:{" "}
                         <span className="font-bold">
-                          {categoryById.get(activeSmartDefaultsSuggestion.categoryId)
-                            ?.name ?? "Danh mục"}
+                          <CategoryLabel category={categoryById.get(activeSmartDefaultsSuggestion.categoryId)} />
                         </span>
                       </p>
                       <p className="mt-1 text-[10px] font-semibold text-slate-500">
@@ -4385,7 +4392,7 @@ export default function TransactionsPage() {
                       </p>
                       <p className="mt-1 text-[11px] leading-4 text-slate-500">
                         {activeRuleSuggestion.patch.categoryId
-                          ? `Danh mục → ${categoryById.get(activeRuleSuggestion.patch.categoryId)?.name ?? "Danh mục"}`
+                          ? <>Danh mục → <CategoryLabel category={categoryById.get(activeRuleSuggestion.patch.categoryId)} /></>
                           : ""}
                         {activeRuleSuggestion.patch.categoryId &&
                         activeRuleSuggestion.patch.walletId
@@ -4412,6 +4419,7 @@ export default function TransactionsPage() {
                   <FormSelect
                     label="Danh mục"
                     value={form.categoryId}
+                     category={categoryById.get(form.categoryId)}
                     onChange={(v) => setForm((p) => ({ ...p, categoryId: v }))}
                     options={filteredCategories.map((c) => ({
                       label: c.name,
@@ -5060,20 +5068,17 @@ function FormSelect({
   onChange,
   options,
   wallet,
+  category,
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
   options: { label: string; value: string }[];
   wallet?: WalletLogoIdentity;
+  category?: CategoryIdentity;
 }) {
-  return (
-    <label className="block">
-      <span className="mb-1.5 block text-[13px] font-black text-slate-700 sm:text-sm">
-        {label}
-      </span>
-      <WalletSelectPreview wallet={wallet}>
-        <select
+  const select = (
+    <select
           value={value}
           onChange={(e) => onChange(e.target.value)}
           style={{ fontSize: 16 }}
@@ -5086,7 +5091,13 @@ function FormSelect({
             </option>
           ))}
         </select>
-      </WalletSelectPreview>
+  );
+  return (
+    <label className="block">
+      <span className="mb-1.5 block text-[13px] font-black text-slate-700 sm:text-sm">
+        {label}
+      </span>
+      {category ? <CategorySelectPreview category={category}>{select}</CategorySelectPreview> : <WalletSelectPreview wallet={wallet}>{select}</WalletSelectPreview>}
     </label>
   );
 }

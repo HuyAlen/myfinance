@@ -1,5 +1,6 @@
 "use client";
 
+import { CategoryLabel } from "@/src/components/categories/CategoryIcon";
 import { WalletIdentity, type WalletLogoIdentity } from "@/src/components/wallets/WalletBrandLogo";
 import { useState } from "react";
 import { formatVND } from "@/src/services/finance/financeCalculations";
@@ -26,7 +27,7 @@ export function BudgetSpendingEvidence({ categoryName, months, rangeLabel, ready
       <div className="flex flex-wrap justify-between gap-3">
         <div className="min-w-0">
           <p className="text-xs font-bold text-blue-600">Đối chiếu ngân sách · chỉ xem</p>
-          <h1 className="mt-1 break-words text-xl font-black text-slate-900">{categoryName}</h1>
+          <h1 className="mt-1 break-words text-xl font-black text-slate-900"><CategoryLabel category={{ name: categoryName, type: "expense" }} wrap /></h1>
           <p className="mt-1 text-xs text-slate-500">{rangeLabel} · {months.length} tháng có hạn mức từ liên kết</p>
         </div>
         <button type="button" onClick={onBack} className="min-h-11 rounded-xl border border-slate-200 px-3 text-sm font-bold text-slate-600">Về ngân sách</button>

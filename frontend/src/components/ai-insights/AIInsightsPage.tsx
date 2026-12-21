@@ -1,5 +1,6 @@
 "use client";
 
+import { CategoryLabel } from "@/src/components/categories/CategoryIcon";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRealtimeTable } from "@/src/components/realtime/RealtimeProvider";
 import { useAuth } from "@/src/components/auth/AuthProvider";
@@ -868,7 +869,7 @@ function AIInsightsWorkspace() {
                           : "text-orange-700"
                       }`}
                     >
-                      {a.categoryName}
+                      <CategoryLabel category={{ name: a.categoryName, type: "expense" }} wrap />
                     </p>
                     <p
                       className={`mt-0.5 text-xs ${
@@ -1232,7 +1233,7 @@ function AIInsightsWorkspace() {
                 >
                   <div>
                     <span className="font-semibold text-slate-800">
-                      {v.categoryName}
+                      <CategoryLabel category={{ name: v.categoryName, type: "expense" }} wrap />
                     </span>
                     <span className="ml-2 text-xs text-slate-500">
                       Ngân sách: {formatVND(v.budgetLimit)}
@@ -1265,7 +1266,7 @@ function AIInsightsWorkspace() {
               .map((c) => (
                 <div key={c.categoryId} className="rounded-2xl border border-slate-100 bg-slate-50/70 p-3">
                   <div className="flex items-start justify-between gap-3">
-                    <p className="min-w-0 text-sm font-black text-slate-800">{c.categoryName}</p>
+                    <p className="min-w-0 text-sm font-black text-slate-800"><CategoryLabel category={{ name: c.categoryName, type: "expense" }} wrap /></p>
                     <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-black ${c.status === "over" ? "bg-rose-100 text-rose-700" : c.status === "at-limit" ? "bg-orange-100 text-orange-700" : c.status === "near" ? "bg-amber-100 text-amber-700" : "bg-blue-100 text-blue-700"}`}>
                       {c.status === "over" ? "Vượt" : c.status === "at-limit" ? "Đạt giới hạn" : c.status === "near" ? "Gần giới hạn" : c.status === "on-track" ? "Tốt" : "Theo dõi"}
                     </span>
@@ -1305,7 +1306,7 @@ function AIInsightsWorkspace() {
                       className={i % 2 === 0 ? "bg-white" : "bg-slate-50/60"}
                     >
                       <td className="px-4 py-3 font-medium text-slate-800">
-                        {c.categoryName}
+                        <CategoryLabel category={{ name: c.categoryName, type: "expense" }} wrap />
                       </td>
                       <td className="px-4 py-3 text-right text-slate-500">
                         {c.budgetLimit > 0 ? formatVND(c.budgetLimit) : "—"}
@@ -1405,7 +1406,7 @@ function AIInsightsWorkspace() {
                 >
                   <div className="mb-1 flex items-start justify-between gap-2">
                     <span className="font-semibold text-slate-800">
-                      {rec.categoryName}
+                      <CategoryLabel category={{ name: rec.categoryName, type: "expense" }} wrap />
                     </span>
                     <span className="whitespace-nowrap rounded-lg bg-violet-100 px-2 py-0.5 text-xs font-bold text-violet-700">
                       {formatVND(rec.recommended)}

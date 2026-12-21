@@ -1,5 +1,6 @@
 "use client";
 
+import { CategoryLabel, type CategoryIdentity } from "@/src/components/categories/CategoryIcon";
 import { WalletIdentity } from "@/src/components/wallets/WalletBrandLogo";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -2149,7 +2150,7 @@ function ReportsWorkspace() {
                           className="size-2 shrink-0 rounded-full"
                           style={{ background: COLORS[i % COLORS.length] }}
                         />
-                        {item.name}
+                        <CategoryLabel category={{ name: item.name, type: "expense" }} wrap />
                       </td>
                       <td className="py-2 text-right text-slate-700">
                         {formatVND(item.value)}
@@ -2189,6 +2190,7 @@ function ReportsWorkspace() {
             <StatMini
               label="Danh mục lớn nhất"
               value={topExpenseCategory ? topExpenseCategory.name : "Chưa có"}
+               category={topExpenseCategory ? { name: topExpenseCategory.name, type: "expense" } : undefined}
               variant="descriptive"
               color="text-slate-700"
               bg="bg-slate-50"
@@ -2248,7 +2250,7 @@ function ReportsWorkspace() {
                           className="size-2.5 shrink-0 rounded-full"
                           style={{ background: item.color }}
                         />
-                        {item.name}
+                        <CategoryLabel category={{ name: item.name, type: "expense" }} wrap />
                       </span>
                       <span className="text-slate-500">
                         {formatVND(item.value)}
@@ -2589,7 +2591,7 @@ function ReportsWorkspace() {
                             className="size-2 shrink-0 rounded-full"
                             style={{ background: COLORS[i % COLORS.length] }}
                           />
-                          {item.name}
+                          <CategoryLabel category={{ name: item.name, type: "expense" }} wrap />
                         </td>
                         <td className="py-2 text-right text-slate-700">
                           {formatVND(item.value)}
@@ -3153,7 +3155,7 @@ function ReportsWorkspace() {
                     className="rounded-2xl border border-rose-200 bg-white p-4"
                   >
                     <p className="text-sm font-black text-rose-700">
-                      {v.categoryName}
+                      <CategoryLabel category={{ name: v.categoryName, type: "expense" }} wrap />
                     </p>
                     <p className="mt-1 text-xs text-rose-500">
                       Vượt {formatVND(v.overage)}{v.overagePercent !== null ? " (+" + Math.round(v.overagePercent) + "%)" : " · không có hạn mức khả dụng"}
@@ -3311,6 +3313,7 @@ function StatMini({
   label,
   value,
   secondaryValue,
+  category,
   variant = "numeric",
   color,
   bg,
@@ -3319,6 +3322,7 @@ function StatMini({
   label: string;
   value: string;
   secondaryValue?: string;
+  category?: CategoryIdentity;
   variant?: "numeric" | "descriptive" | "periodAmount";
   color: string;
   bg: string;
@@ -3363,7 +3367,7 @@ function StatMini({
             color
           }
         >
-          {value}
+          {category ? <CategoryLabel category={category} wrap /> : value}
         </p>
       ) : (
         <p

@@ -1,5 +1,6 @@
 "use client";
 
+import { CategoryLabel, CategorySelectPreview } from "@/src/components/categories/CategoryIcon";
 import { WalletIdentity, WalletSelectPreview } from "@/src/components/wallets/WalletBrandLogo";
 
 import { useMemo, useState } from "react";
@@ -318,6 +319,7 @@ export default function TransactionRulesManager({
 
                 <label>
                   <span className="mb-1.5 block text-xs font-black text-violet-700">Đặt danh mục</span>
+                  <CategorySelectPreview category={categories.find((category) => category.id === form.actionCategoryId)}>
                   <select
                     value={form.actionCategoryId}
                     onChange={(event) => setForm((current) => ({ ...current, actionCategoryId: event.target.value }))}
@@ -328,6 +330,7 @@ export default function TransactionRulesManager({
                       <option key={category.id} value={category.id}>{category.name}</option>
                     ))}
                   </select>
+                  </CategorySelectPreview>
                 </label>
 
                 <label>
@@ -420,7 +423,7 @@ export default function TransactionRulesManager({
                             {rule.amountMax !== null ? ` · ≤ ${rule.amountMax.toLocaleString("vi-VN")}đ` : ""}
                           </p>
                           <p className="mt-1 text-[11px] font-bold text-violet-700">
-                            → {rule.actionCategoryId ? categoryName.get(rule.actionCategoryId) ?? "Danh mục" : null}
+                            → {rule.actionCategoryId ? <CategoryLabel category={categories.find((category) => category.id === rule.actionCategoryId)} label={categoryName.get(rule.actionCategoryId) ?? "Danh mục"} /> : null}
                             {rule.actionCategoryId && rule.actionWalletId ? " · " : null}
                             {rule.actionWalletId ? <WalletIdentity wallet={wallets.find((wallet) => wallet.id === rule.actionWalletId)} label={walletName.get(rule.actionWalletId) ?? "Ví"} /> : null}
                           </p>

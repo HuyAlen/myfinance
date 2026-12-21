@@ -72,6 +72,7 @@ export type FinanceNotification = {
   body: string;
   href: string;
   tone: FinanceNotificationTone;
+  category?: Pick<Category, "name" | "type">;
 };
 
 function pad2(value: number): string {
@@ -106,7 +107,9 @@ function buildBudgetNotifications(
 
   const out: FinanceNotification[] = [];
   for (const spending of spendings) {
-    const label = categoryById.get(spending.categoryId)?.name ?? "Danh mục";
+    const category = categoryById.get(spending.categoryId);
+    const label = category?.name ?? "Danh mục";
+    const identity = category ? { category: { name: category.name, type: category.type } } : {};
 
     // `status` (not the raw `isOverBudget` flag) drives both branches here:
     // `deriveBudgetSpendingStatus` special-cases an invalid/zero budget
@@ -118,6 +121,7 @@ function buildBudgetNotifications(
     if (spending.status === "over") {
       out.push({
         id: "bover-" + spending.budgetId,
+        ...identity,
         title: "Vượt ngân sách · " + label,
         body: "Đã chi " + spending.usagePercent + "% ngân sách tháng này.",
         href: buildBudgetsHref({ budgetId: spending.budgetId }),
@@ -126,6 +130,7 @@ function buildBudgetNotifications(
     } else if (spending.status === "at-limit") {
       out.push({
         id: "batlimit-" + spending.budgetId,
+        ...identity,
         title: "Đã đạt giới hạn · " + label,
         body: "Đã dùng 100% giới hạn tháng này.",
         href: buildBudgetsHref({ budgetId: spending.budgetId }),
@@ -138,6 +143,7 @@ function buildBudgetNotifications(
     ) {
       out.push({
         id: "bnear-" + spending.budgetId,
+        ...identity,
         title: "Gần vượt ngân sách · " + label,
         body: "Đã dùng " + spending.usagePercent + "% giới hạn tháng này.",
         href: buildBudgetsHref({ budgetId: spending.budgetId }),

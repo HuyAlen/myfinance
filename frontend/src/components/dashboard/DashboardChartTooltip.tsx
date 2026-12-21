@@ -50,7 +50,7 @@ export function DashboardChartTooltip({
 }
 
 /** Hover/focus detail for chart rows that already navigate somewhere on click. */
-export function DashboardChartLinkHint(props: { title: string; rows: DashboardChartTooltipRow[]; note?: string }) {
+export function DashboardChartLinkHint(props: { title: string; titleIcon?: ReactNode; rows: DashboardChartTooltipRow[]; note?: string }) {
   return (
     <div aria-hidden="true" className="pointer-events-none absolute right-0 top-1/2 z-20 hidden w-max max-w-full -translate-y-1/2 group-hover/chart-row:block group-focus-visible/chart-row:block">
       <DashboardChartTooltip {...props} />
@@ -105,9 +105,9 @@ export function useDashboardChartSelection(rootRef: RefObject<HTMLDivElement | n
 
 /** Non-navigating bar/indicator: keyboard, hover and touch share the same detail. */
 export function DashboardChartDatum({
-  title, rows, note, children, className = "",
+  title, titleIcon, rows, note, children, className = "",
 }: {
-  title: string; rows: DashboardChartTooltipRow[]; note?: string; children: ReactNode; className?: string;
+  title: string; titleIcon?: ReactNode; rows: DashboardChartTooltipRow[]; note?: string; children: ReactNode; className?: string;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const selection = useDashboardChartSelection(rootRef);
@@ -137,7 +137,7 @@ export function DashboardChartDatum({
         {children}
       </div>
       {selection.activeKey ? (
-        <DashboardChartTooltip title={title} rows={rows} note={note} className="absolute right-0 top-1/2 z-20 w-max max-w-full -translate-y-1/2" />
+        <DashboardChartTooltip title={title} titleIcon={titleIcon} rows={rows} note={note} className="absolute right-0 top-1/2 z-20 w-max max-w-full -translate-y-1/2" />
       ) : null}
     </div>
   );
