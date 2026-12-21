@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { scrollMobileNavigationToTop } from "./mobileNavigation";
+import { scrollMobileNavigationToTop } from "./mobileNavScrollToTop";
 
 const source = readFileSync(path.resolve(__dirname, "BottomNav.tsx"), "utf8");
 const shell = readFileSync(path.resolve(__dirname, "AppShell.tsx"), "utf8");

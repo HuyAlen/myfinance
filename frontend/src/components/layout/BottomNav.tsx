@@ -9,8 +9,8 @@ import {
   MOBILE_PRIMARY_NAV_ITEMS,
   isMobileMorePath,
   isMobileNavigationPathActive,
-  scrollMobileNavigationToTop,
 } from "./mobileNavigation";
+import { scrollMobileNavigationToTop } from "./mobileNavScrollToTop";
 
 type BottomNavProps = {
   onMoreMenuOpenChange?: (open: boolean) => void;
