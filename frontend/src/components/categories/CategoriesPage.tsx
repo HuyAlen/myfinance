@@ -2,6 +2,7 @@
 
 import { WalletSelectPreview } from "@/src/components/wallets/WalletBrandLogo";
 import { CategoryDefaultWallet } from "./CategoryDefaultWallet";
+import { CategoryIcon } from "./CategoryIcon";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -987,11 +988,7 @@ export default function CategoriesPage() {
                     <div
                       className={`flex size-8 shrink-0 items-center justify-center rounded-xl text-white shadow-sm sm:size-11 sm:rounded-2xl ${meta.iconBg}`}
                     >
-                      {category.group === "income" ? (
-                        <Tag size={16} />
-                      ) : (
-                        <Folder size={16} />
-                      )}
+                      <CategoryIcon category={category} />
                     </div>
                     <div className="min-w-0 flex-1">
                       <h3 className="whitespace-nowrap text-[clamp(12px,3.6vw,14px)] font-black leading-5 tracking-[-0.025em] text-slate-900 sm:whitespace-normal sm:text-base sm:leading-tight sm:tracking-normal sm:wrap-anywhere">
