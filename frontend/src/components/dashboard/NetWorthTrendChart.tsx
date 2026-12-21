@@ -160,9 +160,12 @@ export default function NetWorthTrendChart({
 
   return (
     <div data-dashboard-chart-motion="net-worth" className="mt-2 min-w-0">
+      {/* Recharts focuses its SVG plot on pointer activation. Keep the click
+          tooltip without a browser outline; show one themed ring for keyboard focus. */}
       <div
         data-dashboard-chart={showFullYear ? "full-year-timeline" : "recorded-range"}
-        className="h-40 min-w-0 sm:h-52"
+        data-net-worth-chart-focus="true"
+        className="h-40 min-w-0 rounded-lg sm:h-52 [&_:focus]:outline-none [&:has(:focus-visible)]:outline-2 [&:has(:focus-visible)]:outline-solid [&:has(:focus-visible)]:outline-offset-2 [&:has(:focus-visible)]:outline-[var(--finance-primary)]"
       >
         <ResponsiveContainer width="100%" height="100%" minWidth={0}>
           <AreaChart
