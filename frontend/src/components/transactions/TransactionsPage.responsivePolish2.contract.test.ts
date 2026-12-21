@@ -49,8 +49,9 @@ describe("TRANSACTIONS-RESPONSIVE-POLISH-2 — mobile-first interaction & deskto
 
   it("uses one desktop sticky column header and non-sticky date-group headers", () => {
     expect(source).toContain(
-      "sticky top-0 z-10 hidden grid-cols-[36px_1.25fr_128px_170px_96px_142px_72px]",
+      "sticky top-0 z-10 hidden items-center",
     );
+    expect(source).toContain("TRANSACTION_LEDGER_DESKTOP_GRID");
     expect(source).toContain(
       "relative z-1 border-b border-slate-100 bg-slate-50/95",
     );

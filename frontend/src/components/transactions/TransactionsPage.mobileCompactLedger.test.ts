@@ -94,19 +94,18 @@ describe("mobile transaction rows use compact ledger hierarchy", () => {
     expect(rowSource).toContain("px-3 py-2.5");
   });
 
-  it("keeps the established desktop column contract intact at lg", () => {
-    expect(rowSource).toContain(
-      "lg:grid-cols-[36px_1.25fr_128px_170px_96px_142px_72px]",
-    );
+  it("keeps the mobile layout while sharing the balanced desktop column contract at lg", () => {
+    expect(rowSource).toContain("TRANSACTION_LEDGER_DESKTOP_GRID");
+    expect(source).toContain("lg:grid-cols-[24px_minmax(0,1.3fr)_minmax(0,0.95fr)_minmax(0,1.15fr)_64px_minmax(128px,0.55fr)_76px]");
     expect(rowSource).toContain("sm:border-l-4 sm:px-6 sm:py-4");
   });
 
-  it("reduces only the mobile identity chrome: 36px icon at base, 44px again at sm", () => {
+  it("preserves mobile identity chrome and uses a compact 36px desktop icon", () => {
     expect(rowSource).toContain(
-      '"flex size-9 shrink-0 items-center justify-center rounded-xl shadow-sm sm:size-11 sm:rounded-2xl " +',
+      '"flex size-9 shrink-0 items-center justify-center rounded-xl shadow-sm sm:size-11 sm:rounded-2xl lg:size-9 lg:rounded-xl " +',
     );
     expect(rowSource).toContain(
-      'className="flex min-w-0 items-center gap-2.5 sm:gap-3.5"',
+      'className="flex min-w-0 items-center gap-2.5 sm:gap-3.5 lg:gap-2.5"',
     );
   });
 
