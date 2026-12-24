@@ -476,7 +476,7 @@ function WalletBalanceDonut({
             {!activeWallet ? (
               <>
                 <p className="text-[10px] font-semibold leading-4 text-[#607A91] [html[data-theme=dark]_&]:text-[#B6CBDD] sm:text-[11px]">Tổng số dư dương</p>
-                <p data-dashboard-polish-amount="true" className="max-w-full break-words text-[clamp(16px,4.4vw,22px)] font-extrabold leading-tight tracking-tight tabular-nums text-[#183C5A] [html[data-theme=dark]_&]:text-[#E9F3FC]">{formatVND(total)}</p>
+                <p data-dashboard-polish-amount="true" data-dashboard-wallet-total="true" className="max-w-full break-words text-[clamp(16px,4.4vw,22px)] font-extrabold leading-tight tracking-tight tabular-nums text-[#1D5DB5] [html[data-theme=dark]_&]:text-[#93C5FD]">{formatVND(total)}</p>
               </>
             ) : null}
           </div>

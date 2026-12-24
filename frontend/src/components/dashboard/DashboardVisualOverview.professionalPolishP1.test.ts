@@ -232,6 +232,12 @@ describe("MYFINANCE DASHBOARD PROFESSIONAL POLISH P1 visual semantics", () => {
     expect(html).not.toContain('data-dashboard-wallet-tooltip="true"');
     expect(render(wallets.slice(0, 1))).toContain(getDashboardWalletDonutSlicePath(0, 100));
     expect(html).toContain("Tổng số dư dương");
+    const total = html.match(/<p[^>]*data-dashboard-wallet-total="true"[^>]*>[^<]*<\/p>/)?.[0];
+    expect(total).toContain("1.000.000 đ");
+    expect(total).toContain("text-[#1D5DB5]");
+    expect(total).toContain("[html[data-theme=dark]_&amp;]:text-[#93C5FD]");
+    const css = readFileSync(path.resolve(__dirname, "../../../app/dashboard-professional-polish.css"), "utf8");
+    expect(css).toContain('[data-dashboard-polish-amount="true"]:not([data-dashboard-wallet-total="true"])');
     expect(html).toContain("1.000.000 đ");
     expect(html).toContain('data-dashboard-wallet-legend="true"');
     expect(html).toContain("750.000 đ");
