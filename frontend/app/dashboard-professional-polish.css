@@ -63,7 +63,7 @@
 :root[data-theme="dark"] .finance-shell [data-dashboard-polish-row="true"] [role="progressbar"] {
   background: #344e60;
 }
-:root[data-theme="dark"] .finance-shell [data-dashboard-polish-amount="true"],
+:root[data-theme="dark"] .finance-shell [data-dashboard-polish-amount="true"]:not([data-dashboard-wallet-total="true"]),
 :root[data-theme="dark"] .finance-shell [data-dashboard-budget-value="true"],
 :root[data-theme="dark"] .finance-shell [data-dashboard-budget-limit="true"],
 :root[data-theme="dark"] .finance-shell [data-dashboard-wallet-amount="true"] {
