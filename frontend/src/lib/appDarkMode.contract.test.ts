@@ -138,6 +138,9 @@ describe("APP-DARK-MODE-1 cross-page theme contract", () => {
   it("owns Dashboard executive surfaces through semantic runtime hooks", () => {
     expect(css).toContain("APP-DARK-MODE-1.3.2: Dashboard native dark surfaces & runtime integrity");
     expect(css).toContain('[data-dashboard-surface="hero-mini"]');
+    expect(css).toContain("background-color: var(--hero-mini-surface, var(--finance-surface-elevated)) !important");
+    expect(css).toContain("background-color: var(--hero-mini-icon-bg, rgba(47, 128, 237, 0.16)) !important");
+    expect(css).toContain("color: var(--hero-mini-ink, #7db4ff) !important");
     expect(css).toContain('[data-dashboard-surface="networth-history"]');
     expect(css).toContain('[data-dashboard-surface="networth-snapshot"]');
     expect(css).toContain('[data-dashboard-ink="hero-title"]');

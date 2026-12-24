@@ -3902,34 +3902,31 @@ function DashboardWorkspace() {
           <div className="mt-3 grid grid-cols-2 gap-2 sm:mt-5 sm:grid-cols-3 sm:gap-2.5 xl:grid-cols-4">
             <HeroMini
               icon={<Wallet size={16} />}
-              iconClass="bg-[#EAF3FC] text-[#2F80ED]"
+              tone="liquidity"
               label="Thanh khoản"
               value={formatVND(summary.liquidBalance)}
-              valueClass="text-[#3F5F79]"
               isLoading={!isDashboardReady}
             />
             <HeroMini
               icon={<PiggyBank size={16} />}
-              iconClass="bg-[#EAF3FC] text-[#2F80ED]"
+              tone="savings"
               label="Tiết kiệm"
               value={formatVND(savingsSnapshot.totalSavings)}
-              valueClass="text-[#3F5F79]"
               isLoading={!isDashboardReady}
             />
             <HeroMini
               icon={<Briefcase size={16} />}
-              iconClass="bg-[#EAF3FC] text-[#2F80ED]"
+              tone="investment"
               label="Đầu tư"
               value={formatVND(forexSnapshot.assetValue + summary.investmentAssets)}
-              valueClass="text-[#3F5F79]"
               isLoading={!isDashboardReady}
             />
             <HeroMini
               icon={<CreditCard size={16} />}
-              iconClass="bg-[#EAF3FC] text-[#2F80ED]"
+              tone="debt"
               label="Nợ phải trả"
               value={formatVND(summary.totalDebt)}
-              valueClass={summary.totalDebt > 0 ? "text-rose-500" : "text-[#3F5F79]"}
+              valueClass={summary.totalDebt > 0 ? undefined : "text-[#3F5F79]"}
               isLoading={!isDashboardReady}
             />
           </div>
@@ -6285,20 +6282,28 @@ function DailyMetric({
   );
 }
 
+// Financial buckets use stable identity colors, independent of seasonal themes.
+const HERO_MINI_TONES = {
+  liquidity: "[--hero-mini-surface:#EFF6FF] [--hero-mini-border:#BED8FA] [--hero-mini-icon-bg:#DCEAFE] [--hero-mini-ink:#1D5DB5] [--hero-mini-accent:#93C5FD] [html[data-theme=dark]_&]:[--hero-mini-surface:#1C3045] [html[data-theme=dark]_&]:[--hero-mini-border:#345574] [html[data-theme=dark]_&]:[--hero-mini-icon-bg:#284460] [html[data-theme=dark]_&]:[--hero-mini-ink:#93C5FD] [html[data-theme=dark]_&]:[--hero-mini-accent:#5B97D8]",
+  savings: "[--hero-mini-surface:#ECFDF5] [--hero-mini-border:#B7E2CB] [--hero-mini-icon-bg:#CFF5DF] [--hero-mini-ink:#08794D] [--hero-mini-accent:#6EE7B7] [html[data-theme=dark]_&]:[--hero-mini-surface:#1B362F] [html[data-theme=dark]_&]:[--hero-mini-border:#35634E] [html[data-theme=dark]_&]:[--hero-mini-icon-bg:#285747] [html[data-theme=dark]_&]:[--hero-mini-ink:#86E6B2] [html[data-theme=dark]_&]:[--hero-mini-accent:#4AA87D]",
+  investment: "[--hero-mini-surface:#F5F3FF] [--hero-mini-border:#D9CCF8] [--hero-mini-icon-bg:#E9E1FF] [--hero-mini-ink:#7042B5] [--hero-mini-accent:#C4B5FD] [html[data-theme=dark]_&]:[--hero-mini-surface:#302943] [html[data-theme=dark]_&]:[--hero-mini-border:#51436D] [html[data-theme=dark]_&]:[--hero-mini-icon-bg:#443560] [html[data-theme=dark]_&]:[--hero-mini-ink:#D0B8FF] [html[data-theme=dark]_&]:[--hero-mini-accent:#9A7DD5]",
+  debt: "[--hero-mini-surface:#FFF1F2] [--hero-mini-border:#F3C7D0] [--hero-mini-icon-bg:#FFE0E5] [--hero-mini-ink:#BE3653] [--hero-mini-accent:#FDA4AF] [html[data-theme=dark]_&]:[--hero-mini-surface:#3D2932] [html[data-theme=dark]_&]:[--hero-mini-border:#68404F] [html[data-theme=dark]_&]:[--hero-mini-icon-bg:#57313E] [html[data-theme=dark]_&]:[--hero-mini-ink:#FDA4AF] [html[data-theme=dark]_&]:[--hero-mini-accent:#B76B80]",
+} as const;
+
 function HeroMini({
   icon,
-  iconClass = "bg-[#EAF3FC] text-[#2F80ED]",
+  tone,
   label,
   value,
-  valueClass,
+  valueClass = "text-[color:var(--hero-mini-ink)]",
   isLoading = false,
   className = "",
 }: {
   icon: React.ReactNode;
-  iconClass?: string;
+  tone: keyof typeof HERO_MINI_TONES;
   label: string;
   value: string;
-  valueClass: string;
+  valueClass?: string;
   isLoading?: boolean;
   className?: string;
 }) {
@@ -6306,12 +6311,13 @@ function HeroMini({
     <div
       data-dashboard-surface="hero-mini"
       data-dashboard-depth-surface="hero-mini"
-      className={`relative isolate min-h-[64px] min-w-0 overflow-hidden rounded-xl border border-[#CADAE7] bg-[#FCFEFF] p-2.5 shadow-[0_3px_10px_rgba(45,76,102,0.06)] before:pointer-events-none before:absolute before:inset-x-3 before:top-0 before:h-px before:bg-linear-to-r before:from-transparent before:via-[#8BC4F8]/70 before:to-transparent sm:min-h-0 sm:overflow-visible sm:rounded-2xl sm:px-2.5 sm:py-3 sm:transition-all sm:duration-200 sm:hover:-translate-y-0.5 sm:hover:border-[#B9CDDC] sm:hover:shadow-[0_10px_24px_rgba(45,76,102,0.13)] ${className}`}
+      data-hero-mini-tone={tone}
+      className={`relative isolate min-h-[64px] min-w-0 overflow-hidden rounded-xl border border-[color:var(--hero-mini-border)] bg-[var(--hero-mini-surface)] p-2.5 shadow-[0_3px_10px_rgba(45,76,102,0.06)] before:pointer-events-none before:absolute before:inset-x-3 before:top-0 before:h-px before:bg-linear-to-r before:from-transparent before:via-[var(--hero-mini-accent)] before:to-transparent sm:min-h-0 sm:overflow-visible sm:rounded-2xl sm:px-2.5 sm:py-3 sm:transition-all sm:duration-200 sm:hover:-translate-y-0.5 sm:hover:border-[color:var(--hero-mini-accent)] sm:hover:shadow-[0_10px_24px_rgba(45,76,102,0.13)] ${HERO_MINI_TONES[tone]} ${className}`}
     >
       <div className="flex h-full min-w-0 items-center gap-2 sm:h-auto sm:gap-2">
         <div
           data-dashboard-surface="hero-mini-icon"
-          className={`flex size-7 shrink-0 items-center justify-center rounded-lg shadow-[inset_0_0_0_1px_rgba(47,128,237,0.10)] sm:size-7 ${iconClass}`}
+          className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-[var(--hero-mini-icon-bg)] text-[color:var(--hero-mini-ink)] shadow-[inset_0_0_0_1px_var(--hero-mini-border)] sm:size-7"
         >
           {icon}
         </div>

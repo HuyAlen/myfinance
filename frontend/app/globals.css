@@ -838,14 +838,14 @@ body.finance-app-shell-active {
 }
 
 :root[data-theme="dark"] [data-dashboard-surface="hero-mini"] {
-  background-color: var(--finance-surface-elevated) !important;
-  border-color: #3a5061 !important;
+  background-color: var(--hero-mini-surface, var(--finance-surface-elevated)) !important;
+  border-color: var(--hero-mini-border, #3a5061) !important;
   box-shadow: 0 8px 20px rgba(2, 8, 23, 0.24) !important;
 }
 
 :root[data-theme="dark"] [data-dashboard-surface="hero-mini-icon"] {
-  background-color: rgba(47, 128, 237, 0.16) !important;
-  color: #7db4ff !important;
+  background-color: var(--hero-mini-icon-bg, rgba(47, 128, 237, 0.16)) !important;
+  color: var(--hero-mini-ink, #7db4ff) !important;
 }
 
 :root[data-theme="dark"] [data-dashboard-surface="networth-history"] {

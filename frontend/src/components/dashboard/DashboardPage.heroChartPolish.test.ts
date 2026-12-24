@@ -52,9 +52,9 @@ describe("DASH-HERO-POLISH-2 — Net Worth hero and chart polish", () => {
     const source = heroMiniSource();
 
     expect(source).toContain("before:absolute");
-    expect(source).toContain("before:via-[#8BC4F8]/70");
+    expect(source).toContain("before:via-[var(--hero-mini-accent)]");
     expect(source).toContain(
-      "shadow-[inset_0_0_0_1px_rgba(47,128,237,0.10)]",
+      "shadow-[inset_0_0_0_1px_var(--hero-mini-border)]",
     );
 
     // Compact mobile cards retain the icon and readable label/value hierarchy.
