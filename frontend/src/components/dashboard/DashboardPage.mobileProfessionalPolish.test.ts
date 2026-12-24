@@ -39,9 +39,9 @@ describe("DASH-MOBILE-POLISH-2.1 true soft-blue hierarchy and density", () => {
     expect(source).toContain("<NetWorthTrendChart trend={netWorthTrend} />");
   });
 
-  it("uses neutral asset values and reserves semantic debt color for real debt", () => {
-    expect(source).toContain('valueClass="text-[#3F5F79]"');
-    expect(source).toContain('valueClass={summary.totalDebt > 0 ? "text-rose-500" : "text-[#3F5F79]"}');
+  it("uses asset identity colors and keeps a zero debt amount neutral", () => {
+    expect(source).toContain('valueClass = "text-[color:var(--hero-mini-ink)]"');
+    expect(source).toContain('valueClass={summary.totalDebt > 0 ? undefined : "text-[#3F5F79]"}');
     expect(source).toContain('className="col-span-2 sm:col-span-1"');
   });
 });
@@ -64,12 +64,22 @@ describe("DASH-COLOR-POLISH-1.1 refined light financial palette", () => {
     expect(source).not.toContain("Xem báo cáo&nbsp;›");
   });
 
-  it("uses one restrained blue icon family for HeroMini assets", () => {
-    const blueIcons = source.split('iconClass="bg-[#EAF3FC] text-[#2F80ED]"').length - 1;
-    expect(blueIcons).toBe(4);
-    expect(source).not.toContain('iconClass="bg-emerald-50 text-emerald-600"');
-    expect(source).not.toContain('iconClass="bg-violet-50 text-violet-600"');
-    expect(source).not.toContain('iconClass="bg-amber-50 text-amber-600"');
-    expect(source).not.toContain('iconClass="bg-rose-50 text-rose-500"');
+  it("uses four distinct financial identity palettes in light and dark modes", () => {
+    const expected = [
+      ["liquidity", "Thanh khoản", "#EFF6FF", "#1D5DB5", "#1C3045", "#93C5FD"],
+      ["savings", "Tiết kiệm", "#ECFDF5", "#08794D", "#1B362F", "#86E6B2"],
+      ["investment", "Đầu tư", "#F5F3FF", "#7042B5", "#302943", "#D0B8FF"],
+      ["debt", "Nợ phải trả", "#FFF1F2", "#BE3653", "#3D2932", "#FDA4AF"],
+    ];
+    for (const [tone, label, surface, ink, darkSurface, darkInk] of expected) {
+      expect(source).toContain('tone="' + tone + '"\n              label="' + label + '"');
+      const palette = source.split("\n").find((line) => line.startsWith("  " + tone + ': "'));
+      expect(palette).toContain("[--hero-mini-surface:" + surface + "]");
+      expect(palette).toContain("[--hero-mini-ink:" + ink + "]");
+      expect(palette).toContain("[html[data-theme=dark]_&]:[--hero-mini-surface:" + darkSurface + "]");
+      expect(palette).toContain("[html[data-theme=dark]_&]:[--hero-mini-ink:" + darkInk + "]");
+    }
+    expect(source).toContain('data-hero-mini-tone={tone}');
+    expect(source).toContain('HERO_MINI_TONES[tone]');
   });
 });

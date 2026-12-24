@@ -39,13 +39,11 @@ describe("DASH-MOBILE-POLISH-3 — Stronger Financial Contrast & Surface Depth",
     const end = dashboard.indexOf("\nfunction KpiCard(", start);
     const heroMini = dashboard.slice(start, end);
 
-    expect(heroMini).toContain("border-[#CADAE7]");
-    expect(heroMini).toContain("bg-[#FCFEFF]");
+    expect(heroMini).toContain("border-[color:var(--hero-mini-border)]");
+    expect(heroMini).toContain("bg-[var(--hero-mini-surface)]");
     expect(heroMini).toContain("text-[#506A82]");
-    expect(dashboard).toContain('valueClass="text-[#3F5F79]"');
-    expect(dashboard).toContain(
-      'iconClass="bg-[#EAF3FC] text-[#2F80ED]"',
-    );
+    expect(heroMini).toContain('valueClass = "text-[color:var(--hero-mini-ink)]"');
+    expect(heroMini).toContain("bg-[var(--hero-mini-icon-bg)] text-[color:var(--hero-mini-ink)]");
   });
 
   it("keeps subtle depth and clear hierarchy in the compact Net Worth history surface", () => {

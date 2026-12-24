@@ -32,8 +32,8 @@ describe("Dashboard visual contrast hierarchy", () => {
   it("keeps compact HeroMini density and clear card separation and label ink", () => {
     const heroMini = extractHeroMiniSource();
     expect(heroMini).toContain("min-h-[64px]");
-    expect(heroMini).toContain("border-[#CADAE7]");
-    expect(heroMini).toContain("bg-[#FCFEFF]");
+    expect(heroMini).toContain("border-[color:var(--hero-mini-border)]");
+    expect(heroMini).toContain("bg-[var(--hero-mini-surface)]");
     expect(heroMini).toContain("text-[#506A82]");
   });
 
