@@ -11,12 +11,13 @@ const rowFocus = "outline-none focus:outline-none focus-visible:ring-2 focus-vis
 
 /** Shared compact, theme-aware tooltip; never intercepts chart hit targets. */
 export function DashboardChartTooltip({
-  title, titleIcon, rows, note, className = "",
+  title, titleIcon, rows, note, noteClassName, className = "",
 }: {
   title: string;
   titleIcon?: ReactNode;
   rows: DashboardChartTooltipRow[];
   note?: string;
+  noteClassName?: string;
   className?: string;
 }) {
   return (
@@ -44,13 +45,13 @@ export function DashboardChartTooltip({
           </div>
         ))}
       </div>
-      {note ? <p className="mt-1 break-words text-[10px] leading-4 text-[var(--finance-text-secondary)]">{note}</p> : null}
+      {note ? <p className={"mt-1 break-words text-[10px] leading-4 " + (noteClassName ?? "text-[var(--finance-text-secondary)]")}>{note}</p> : null}
     </div>
   );
 }
 
 /** Hover/focus detail for chart rows that already navigate somewhere on click. */
-export function DashboardChartLinkHint(props: { title: string; titleIcon?: ReactNode; rows: DashboardChartTooltipRow[]; note?: string }) {
+export function DashboardChartLinkHint(props: { title: string; titleIcon?: ReactNode; rows: DashboardChartTooltipRow[]; note?: string; noteClassName?: string }) {
   return (
     <div aria-hidden="true" className="pointer-events-none absolute right-0 top-1/2 z-20 hidden w-max max-w-full -translate-y-1/2 group-hover/chart-row:block group-focus-visible/chart-row:block">
       <DashboardChartTooltip {...props} />

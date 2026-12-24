@@ -1,7 +1,7 @@
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import type { BudgetSpending } from "@/src/services/finance/financeCalculations";
+import { deriveBudgetSpendingStatus, type BudgetSpending } from "@/src/services/finance/financeCalculations";
 import type { Category } from "@/src/types/finance";
 import { buildTransactionsHref, parseTransactionsContext } from "@/src/lib/navigation/financeNavigation";
 import { resolveTransactionsEffectiveRange } from "@/src/lib/transactions/transactionsPeriod";
@@ -89,6 +89,34 @@ describe("MYFINANCE DASHBOARD BUDGET DRILLDOWN P1", () => {
     expect(html).toContain("min-h-10");
     expect(html).not.toContain('data-dashboard-budget-cta="true"');
     expect(html).toContain("Chạm danh mục để xem giao dịch");
+  });
+
+  it.each([
+    { spent: 1_525_106, limit: 1_000_000, note: "Vượt 525.106 đ", light: "#B83E57", dark: "#FF93A3" },
+    { spent: 1_000_000, limit: 1_000_000, note: "Đã dùng hết hạn mức", light: "#9F671E", dark: "#FFD18A" },
+    { spent: 700_000, limit: 1_000_000, note: "Còn 300.000 đ", light: "#2F719E", dark: "#A5D7FF" },
+    { spent: 1_000_001, limit: 1_000_000, note: "Vượt 1 đ", light: "#B83E57", dark: "#FF93A3" },
+    { spent: 999_999, limit: 1_000_000, note: "Còn 1 đ", light: "#2F719E", dark: "#A5D7FF" },
+    { spent: 0, limit: 1_000_000, note: "Còn 1.000.000 đ", light: "#2F719E", dark: "#A5D7FF" },
+  ])("matches the tooltip status tone to the chart percentage for $note", ({ spent, limit, note, light, dark }) => {
+    const html = renderBudgetCards([{
+      ...budgets[0], spent, limit, remaining: limit - spent,
+      usagePercent: Math.round(spent / limit * 100), isOverBudget: spent > limit,
+      overAmount: Math.max(0, spent - limit), status: deriveBudgetSpendingStatus(spent, limit),
+    }]);
+    const tone = "text-[" + light + "] [html[data-theme=dark]_&amp;]:text-[" + dark + "]";
+    const percent = html.match(/<span[^>]*data-dashboard-budget-percent="true"[^>]*>/)?.[0];
+    expect(percent).toContain(tone);
+    expect(html).toContain('class="mt-1 break-words text-[10px] leading-4 font-semibold ' + tone + '">' + note + "</p>");
+  });
+
+  it("keeps missing-limit tooltip notes neutral", () => {
+    const html = renderBudgetCards([{
+      ...budgets[0], spent: 25_000, limit: 0, remaining: -25_000,
+      usagePercent: 0, isOverBudget: false, overAmount: 0, status: "no-budget",
+    }]);
+    expect(html).toContain('class="mt-1 break-words text-[10px] leading-4 text-[var(--finance-text-secondary)]">Chưa đặt hạn mức</p>');
+    expect(html).not.toContain('data-dashboard-budget-percent="true"');
   });
 
   it("does not create drilldown links outside month mode", () => {
