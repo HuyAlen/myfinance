@@ -314,6 +314,7 @@ function BudgetUsageChart({
             const band = getDashboardBudgetBand(item, scale);
             const isOver = item.spent > item.limit;
             const isAtLimit = item.spent === item.limit;
+            const statusTone = isOver ? "text-[#B83E57] [html[data-theme=dark]_&]:text-[#FF93A3]" : isAtLimit ? "text-[#9F671E] [html[data-theme=dark]_&]:text-[#FFD18A]" : "text-[#2F719E] [html[data-theme=dark]_&]:text-[#A5D7FF]";
             const description = descriptionFor(item);
 
             return (
@@ -336,8 +337,8 @@ function BudgetUsageChart({
                   </div>
                   <span data-dashboard-budget-reference="true" className="pointer-events-none absolute inset-y-0 border-l-2 border-dashed border-[#8397AE]" style={{ left: limitPosition + "%" }} />
                 </div>
-                <span data-dashboard-budget-percent="true" className={"text-right text-[12px] font-extrabold tabular-nums " + (isOver ? "text-[#B83E57] [html[data-theme=dark]_&]:text-[#FF93A3]" : isAtLimit ? "text-[#9F671E] [html[data-theme=dark]_&]:text-[#FFD18A]" : "text-[#2F719E] [html[data-theme=dark]_&]:text-[#A5D7FF]")}>{item.percent}%</span>
-                <DashboardChartLinkHint title={item.name} titleIcon={<CategoryIcon category={{ name: item.name, type: "expense" }} size="inline" />} rows={hintRowsFor(item)} note={statusFor(item)} />
+                <span data-dashboard-budget-percent="true" className={"text-right text-[12px] font-extrabold tabular-nums " + statusTone}>{item.percent}%</span>
+                <DashboardChartLinkHint title={item.name} titleIcon={<CategoryIcon category={{ name: item.name, type: "expense" }} size="inline" />} rows={hintRowsFor(item)} note={statusFor(item)} noteClassName={"font-semibold " + statusTone} />
               </Link>
             );
           })}
