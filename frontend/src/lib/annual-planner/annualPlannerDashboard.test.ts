@@ -71,6 +71,9 @@ describe("P1 deadline tracker", () => {
     expect(filteredDeadlineTasks(plan,today,{filter:"open",month:12}).map(t=>t.id)).toEqual(["old","now"]);
     expect(filteredDeadlineTasks(plan,today,{filter:"done"}).map(t=>t.id)).toEqual(["done"]);
     expect(filteredDeadlineTasks(plan,today,{filter:"undated",month:1})).toEqual([]);
+    expect(filteredDeadlineTasks(plan,today,{filter:"all",month:1,date:"2027-01-06"}).map(t=>t.id).sort()).toEqual(["khác","next"].sort());
+    expect(filteredDeadlineTasks(plan,today,{filter:"all",month:1,date:"2027-01-06",sheetId:"family"}).map(t=>t.id)).toEqual(["next"]);
+    expect(filteredDeadlineTasks(plan,today,{filter:"all",month:1,date:"2027-01-05"})).toEqual([]);
   });
   it("groups by due month, not by completion date; no deadline excluded", () => {
     const months=monthlyDeadlines(tasks);

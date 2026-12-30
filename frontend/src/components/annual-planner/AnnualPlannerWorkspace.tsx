@@ -7,6 +7,7 @@ import {
   Pencil, Plus, RefreshCw, Target, Trash2, TrendingUp, Users, Wallet,
 } from "lucide-react";
 import { useAuth } from "@/src/components/auth/AuthProvider";
+import AnnualPlannerCalendar from "./AnnualPlannerCalendar";
 import AppModal from "@/src/components/ui/AppModal";
 import FormattedDateInput from "@/src/components/ui/FormattedDateInput";
 import { useSuppressGlobalFabsWhileOpen } from "@/src/components/layout/FabVisibilityProvider";
@@ -202,8 +203,8 @@ function MetricCard({ sheet, saving, onEdit }: { sheet: PlannerSheet; saving: bo
   </article>;
 }
 
-function OverviewDashboard({ plan, today, saving, onSelectSheet, onAddSheet, onEditMetric, onAddTask, taskListProps }: {
-  plan: AnnualPlan; today: string; saving: boolean;
+function OverviewDashboard({ plan, year, today, saving, onSelectSheet, onAddSheet, onEditMetric, onAddTask, taskListProps }: {
+  plan: AnnualPlan; year: number; today: string; saving: boolean;
   onSelectSheet: (id: string) => void; onAddSheet: () => void; onEditMetric: (sheet: PlannerSheet) => void;
   onAddTask: (sheetId: string) => void;
   taskListProps: Omit<React.ComponentProps<typeof TaskList>, "tasks">;
@@ -217,22 +218,27 @@ function OverviewDashboard({ plan, today, saving, onSelectSheet, onAddSheet, onE
   const [deadlineFilter, setDeadlineFilter] = useState<DeadlineFilter>("open");
   const [sheetFilter, setSheetFilter] = useState("");
   const [month, setMonth] = useState<number | null>(null);
+  const [date, setDate] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [limit, setLimit] = useState(8);
   const trackerRef = useRef<HTMLElement>(null);
   const metricRef = useRef<HTMLElement>(null);
 
-  const scopedTasks = filteredDeadlineTasks(plan, today, { filter: "all", sheetId: sheetFilter, month, query });
+  const scopedTasks = filteredDeadlineTasks(plan, today, { filter: "all", sheetId: sheetFilter, month, date, query });
   const scopedCounts = deadlineCounts(scopedTasks, today);
-  const matchingTasks = filteredDeadlineTasks(plan, today, { filter: deadlineFilter, sheetId: sheetFilter, month, query });
+  const matchingTasks = filteredDeadlineTasks(plan, today, { filter: deadlineFilter, sheetId: sheetFilter, month, date, query });
   const monthCounts = monthlyDeadlines(sheetFilter ? plan.tasks.filter(t => t.sheetId === sheetFilter) : plan.tasks);
   const maxMonth = Math.max(1, ...monthCounts.map(m => m.total));
   function focusDeadline(filter: DeadlineFilter) {
-    setDeadlineFilter(filter); setSheetFilter(""); setMonth(null); setQuery(""); setLimit(8);
+    setDeadlineFilter(filter); setSheetFilter(""); setMonth(null); setDate(null); setQuery(""); setLimit(8);
+    trackerRef.current?.scrollIntoView({ block: "start" });
+  }
+  function focusDate(value: string) {
+    setDeadlineFilter("all"); setSheetFilter(""); setMonth(Number(value.slice(5, 7))); setDate(value); setQuery(""); setLimit(8);
     trackerRef.current?.scrollIntoView({ block: "start" });
   }
   function chooseMonth(value: number | null) {
-    setMonth(value);
+    setDate(null); setMonth(value);
     if (value !== null) setDeadlineFilter("all");
     setLimit(8);
   }
@@ -265,6 +271,7 @@ function OverviewDashboard({ plan, today, saving, onSelectSheet, onAddSheet, onE
     {progress.missing > 0 && <p className="rounded-xl border border-blue-100 bg-blue-50 px-3 py-2.5 text-xs font-medium text-blue-800" role="status">
       Đã nhập {progress.entered}/{progress.planned} việc dự kiến. Tiến độ năm tính số việc đã hoàn thành ghi nhận trên tổng dự kiến; còn {progress.missing} việc chưa nhập chi tiết.
     </p>}
+    <AnnualPlannerCalendar plan={plan} year={year} today={today} onViewDate={focusDate} />
     <section className={PANEL}>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div><h2 className="text-base font-bold text-slate-900">Tiến độ theo mục tiêu</h2><p className="mt-0.5 text-xs text-slate-500">{plan.sheets.length} nhóm mục tiêu</p></div>
@@ -318,8 +325,8 @@ function OverviewDashboard({ plan, today, saving, onSelectSheet, onAddSheet, onE
         <input type="search" aria-label="Tìm công việc" placeholder="Tìm công việc…" className={FIELD + " col-span-2 lg:col-span-1"} value={query} onChange={e => { setQuery(e.target.value); setLimit(8); }} />
       </div>
       <div className="mb-2 flex min-w-0 flex-wrap items-center justify-between gap-2">
-        <p role="status" className="text-xs text-slate-500" data-deadline-result>{matchingTasks.length} công việc{month !== null ? ` · Tháng ${month}` : ""}</p>
-        {(deadlineFilter !== "open" || sheetFilter || month !== null || query) && <button type="button" className="min-h-11 rounded-lg px-2 text-xs font-semibold text-blue-700 hover:bg-blue-50" onClick={() => { setDeadlineFilter("open"); setSheetFilter(""); setMonth(null); setQuery(""); setLimit(8); }}>Xóa bộ lọc</button>}
+        <p role="status" className="text-xs text-slate-500" data-deadline-result>{matchingTasks.length} công việc{date ? ` · ${formatDue(date)}` : month !== null ? ` · Tháng ${month}` : ""}</p>
+        {(deadlineFilter !== "open" || sheetFilter || month !== null || date || query) && <button type="button" className="min-h-11 rounded-lg px-2 text-xs font-semibold text-blue-700 hover:bg-blue-50" onClick={() => { setDeadlineFilter("open"); setSheetFilter(""); setMonth(null); setDate(null); setQuery(""); setLimit(8); }}>Xóa bộ lọc</button>}
       </div>
       <TaskList tasks={matchingTasks.slice(0, limit)} {...taskListProps} />
       {matchingTasks.length > limit && <button type="button" className={SECONDARY + " mt-3 w-full"} onClick={() => setLimit(n => n + 8)}>Xem thêm ({matchingTasks.length - limit})</button>}
@@ -439,7 +446,7 @@ function PlannerYear({ userId, year }: { userId: string; year: number }) {
     </div>}
     {saving && <p role="status" className="text-xs font-medium text-blue-700">Đang lưu…</p>}
 
-    {!sheet ? <OverviewDashboard plan={plan} today={today} saving={saving}
+    {!sheet ? <OverviewDashboard plan={plan} year={year} today={today} saving={saving}
       onSelectSheet={selectSheet} onAddSheet={() => openSheet()} onEditMetric={openMetric}
       onAddTask={sheetId => openTask(sheetId)} taskListProps={taskListProps} /> : <>
 
