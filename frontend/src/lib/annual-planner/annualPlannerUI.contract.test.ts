@@ -9,7 +9,9 @@ describe("Annual Planner route and mobile contract", () => {
     expect(workspace).toContain("overflow-x-auto overscroll-x-contain");
     expect(workspace).toContain("min-h-11");
     expect(workspace).toContain("useSuppressGlobalFabsWhileOpen(true)");
-    expect(workspace).toContain("lg:grid-cols-[44px_minmax(0,1fr)_115px_115px_98px]");
+    const tasks = readFileSync("src/components/annual-planner/AnnualPlannerTaskList.tsx", "utf8");
+    expect(tasks).toContain("lg:grid-cols-[44px_minmax(0,1fr)_115px_115px_98px]");
+    expect(tasks).toContain("lg:grid-cols-[44px_minmax(0,1fr)_132px_108px_88px]");
   });
   it("fills the AppShell content viewport without a desktop width cap", () => {
     expect(workspace).toContain('className="grid w-full min-w-0 gap-3 sm:gap-5" data-annual-planner-workspace="true"');
@@ -48,6 +50,26 @@ describe("Annual Planner route and mobile contract", () => {
     expect(tracker).toContain("disabled={saving||!allowed}");
     expect(tracker).toContain("aria-pressed={hit}");
     expect(tracker).toContain("lg:grid-cols-2 2xl:grid-cols-3");
+  });
+  it("keeps the compact sheet summary and action list ahead of financial history", () => {
+    const summary = workspace.indexOf("data-annual-sheet-summary");
+    const actions = workspace.indexOf("data-annual-sheet-tasks");
+    const history = workspace.indexOf("<FinancialHistory");
+    expect(summary).toBeGreaterThan(0);
+    expect(actions).toBeGreaterThan(summary);
+    expect(history).toBeGreaterThan(actions);
+    expect(workspace).toContain('min-[375px]:grid-cols-2 lg:grid-cols-3');
+    expect(workspace).toContain('data-sheet-work-summary');
+    expect(workspace).toContain('data-sheet-habit-summary');
+    expect(workspace).toContain("habitOverview({ ...plan, habits: sheetHabits }, year, today)");
+    expect(workspace).toContain("onLink: () => openMetric(sheet, true)");
+    expect(workspace).toContain("onHistory={showHistory}");
+    expect(workspace).toContain("onEditDue={task => { setError(null); setDueEditor(task); }}");
+    expect(workspace).toContain('id="annual-quick-due"');
+    expect(workspace).toContain('min={`${year}-01-01`} max={`${year}-12-31`}');
+    expect(workspace).toContain("t.id === dueEditor.id ? { ...t, due } : t");
+    expect(workspace).toContain("reorderSheets(record.document, sheetId, slot)");
+    expect(workspace).toContain("<AnnualReview plan={plan}");
   });
   it("uses the annual selector, not the unrelated monthly financial control", () => {
     expect(header.match(/pathname !== "\/annual-planner" && <div/g)).toHaveLength(2);

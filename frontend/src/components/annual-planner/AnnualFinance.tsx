@@ -39,12 +39,12 @@ function SourceLine({ link, finance }: { link: MetricLink; finance: AnnualFinanc
   </p>;
 }
 
-function Values({ link, result }: { link: MetricLink; result: FinancialResult }) {
+function Values({ link, result, emphasis = false }: { link: MetricLink; result: FinancialResult; emphasis?: boolean }) {
   const state = STATES[result.state];
   return <>
     <div className="grid min-w-0 grid-cols-1 gap-x-2 gap-y-1 min-[360px]:grid-cols-2">
-      <span className="min-w-0"><span className="block text-xs text-slate-500">Hiện tại</span><strong className="block break-words text-base tabular-nums text-slate-900" data-financial-current>{result.current === null ? "—" : formatVND(result.current)}</strong></span>
-      <span className="min-w-0"><span className="block text-xs text-slate-500">Đích ({link.direction === "atMost" ? "≤" : "≥"})</span><span className="block break-words text-base font-semibold tabular-nums text-slate-700">{formatVND(link.target)}</span></span>
+      <span className="min-w-0"><span className="block text-xs text-slate-500">Hiện tại</span><strong className={`block break-words tabular-nums text-slate-900 ${emphasis ? "text-xl" : "text-base"}`} data-financial-current>{result.current === null ? "—" : formatVND(result.current)}</strong></span>
+      <span className="min-w-0"><span className="block text-xs text-slate-500">Đích ({link.direction === "atMost" ? "≤" : "≥"})</span><span className={`block break-words font-semibold tabular-nums text-slate-700 ${emphasis ? "text-lg" : "text-base"}`}>{formatVND(link.target)}</span></span>
     </div>
     <div className="flex min-w-0 flex-wrap items-center justify-between gap-1">
       <span className={`rounded-lg px-2 py-1 text-xs font-semibold ${state.badge}`}>{stateLabel(link, result.state)}</span>
@@ -75,18 +75,19 @@ function LastRecorded({ record, result }: { record: KpiSnapshot | undefined; res
 }
 
 /** Sheet view of one linked KPI. */
-export function FinancialKpiCard({ sheet, records, finance, year, today, saving, onEdit }: {
-  sheet: PlannerSheet & { metricLink: MetricLink }; records: KpiSnapshot[]; finance: AnnualFinance; year: number; today: string; saving: boolean; onEdit: () => void;
+export function FinancialKpiCard({ sheet, records, finance, year, today, saving, onEdit, onHistory }: {
+  sheet: PlannerSheet & { metricLink: MetricLink }; records: KpiSnapshot[]; finance: AnnualFinance; year: number; today: string; saving: boolean; onEdit: () => void; onHistory?: () => void;
 }) {
   const result = evaluateSheet(sheet, finance, year, today)!;
-  return <article className="grid min-w-0 gap-2 rounded-2xl border border-slate-200 bg-white p-3 sm:p-4" data-financial-kpi={result.state}>
+  return <article className="grid min-w-0 content-start gap-2 rounded-2xl border border-slate-200 bg-white p-3 sm:p-4" data-financial-kpi={result.state} data-sheet-kpi="financial">
     <div className="flex min-w-0 items-start justify-between gap-2">
       <div className="min-w-0"><p className="text-xs font-semibold text-slate-500">KPI tài chính năm {year}</p><h3 className="break-words text-sm font-bold text-slate-900">{sheet.metricLabel}</h3><SourceLine link={sheet.metricLink} finance={finance} /></div>
       <button type="button" className="inline-flex size-11 shrink-0 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 disabled:opacity-40" onClick={onEdit} disabled={saving} aria-label={`Cấu hình liên kết ${sheet.name}`} title="Cấu hình liên kết"><Pencil size={17} /></button>
     </div>
-    <Values link={sheet.metricLink} result={result} />
+    <Values link={sheet.metricLink} result={result} emphasis />
     <LastRecorded record={latestSnapshot(records, sheet.id, sheet.metricLink)} result={result} />
     <SyncStatus finance={finance} />
+    {onHistory && <button type="button" className="inline-flex min-h-11 min-w-0 items-center justify-between gap-2 rounded-lg px-2 text-left text-xs font-semibold text-blue-700 hover:bg-blue-50 focus-visible:ring-2 focus-visible:ring-blue-500" onClick={onHistory}>Lịch sử KPI<ChevronRight size={15} className="shrink-0" aria-hidden="true" /></button>}
   </article>;
 }
 
