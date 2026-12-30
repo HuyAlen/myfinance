@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { CalendarDays, ChevronLeft, ChevronRight, StickyNote } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, Info, StickyNote } from "lucide-react";
 import AppModal from "@/src/components/ui/AppModal";
 import { buildAnnualCalendar, defaultCalendarMonth, vietnamHolidays, type CalendarDay, type CalendarHolidayKind, type CalendarMonth } from "@/src/lib/annual-planner/annualCalendar";
 import { lunarDateLabel, lunarDayLabel } from "@/src/lib/date/vietnameseLunar";
@@ -10,7 +10,7 @@ import { CALENDAR_NOTE_MAX, type AnnualPlan } from "@/src/lib/annual-planner/ann
 
 const WEEKDAYS = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
 const MONTHS = Array.from({ length: 12 }, (_, i) => i + 1);
-const CONTROLS = "inline-flex min-h-11 min-w-0 items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white px-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-40";
+const CONTROLS = "inline-flex min-h-11 min-w-0 items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white px-2 font-semibold! text-slate-700 hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-40";
 const PRIMARY = "inline-flex min-h-11 items-center justify-center rounded-xl bg-blue-600 px-3 text-sm font-semibold text-white hover:bg-blue-700 focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-40";
 const SECONDARY = "inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-200 px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-40";
 const HOLIDAY_STYLE: Record<CalendarHolidayKind, { cell: string; label: string; legend: string }> = {
@@ -41,7 +41,8 @@ function DayCell({ day, onSelect }: { day: CalendarDay; onSelect: (day: Calendar
   // Notes get a separate frame; holiday and compensatory-day fills take priority.
   const tone = holiday ? HOLIDAY_STYLE[holiday.kind].cell : day.note ? "bg-violet-100 text-violet-800" : day.weekend ? "text-slate-400" : "text-slate-700";
   const frame = day.note ? "border-violet-500" : holiday?.kind === "reference" ? "border-violet-400" : "border-transparent";
-  const cellClass = `relative flex min-h-11 min-w-0 flex-col items-center justify-center gap-0.5 rounded-md border px-0.5 py-0.5 text-xs leading-none tabular-nums sm:text-sm ${tone} ${frame} ${day.today ? "ring-2 ring-inset ring-blue-600 font-extrabold" : ""}`;
+  // The shared unlayered font: inherit reset otherwise enlarges native buttons.
+  const cellClass = `relative flex min-h-11 min-w-0 flex-col items-center justify-center gap-0.5 rounded-md border px-0.5 py-0.5 text-[13px]! leading-none! tabular-nums sm:text-sm! ${tone} ${frame} ${day.today ? "ring-2 ring-inset ring-blue-600 font-extrabold" : ""}`;
   const name = [displayDate(day.date), day.lunar ? lunarDateLabel(day.lunar) : "", day.today ? "Hôm nay" : "", holiday?.name ?? "", day.tasks.length ? `${day.tasks.length} công việc` : "", day.note ? "Có ghi chú" : "", "Mở chi tiết ngày"].filter(Boolean).join(" · ");
   const contents = <>
     <span className={day.note || day.today ? "font-bold" : "font-semibold"}>{day.day}</span>
@@ -68,14 +69,15 @@ function MonthCard({ month, selected, current, yearView, onSelect }: { month: Ca
   const weeks = Math.ceil(month.cells.reduce((end, cell, i) => cell ? i + 1 : end, 0) / 7);
   const cells = month.cells.slice(0, Math.max(yearView ? 5 : 4, weeks) * 7);
   const holidayNames = Array.from(new Set(month.holidays.filter(h => h.kind === "holiday" || h.kind === "reference").map(h => h.name)));
-  return <section data-calendar-month={month.month} data-calendar-current-month={current || undefined} data-calendar-selected-month={selected || undefined}
-    className={`grid min-w-0 content-start gap-2 rounded-xl border p-2.5 sm:p-3 ${selected ? "border-blue-500! bg-blue-50/30" : "border-slate-200 bg-white"}`}>
-    <div className="flex min-w-0 flex-wrap items-center justify-between gap-1">
-      <h3 className={`text-sm font-bold ${selected ? "text-blue-700" : "text-slate-900"}`}>Tháng {month.month}</h3>
+  const hasSummary = current || month.dueCount > 0 || month.noteCount > 0;
+  return <section data-calendar-month={month.month} data-calendar-current-month={current || undefined} data-calendar-selected-month={selected || undefined} data-calendar-month-layout={yearView ? "tile" : "focused"}
+    className={`grid min-w-0 content-start gap-2 ${yearView ? `rounded-xl border p-2 sm:p-3 ${selected ? "border-blue-500! bg-blue-50/30" : "border-slate-200 bg-white"}` : "sm:rounded-xl sm:border sm:border-blue-500 sm:bg-blue-50/30 sm:p-3"}`}>
+    <div className={`min-w-0 flex-wrap items-center justify-between gap-1 ${!yearView && !hasSummary ? "hidden sm:flex" : "flex"}`}>
+      <h3 className={`text-sm font-bold ${selected ? "text-blue-700" : "text-slate-900"} ${yearView ? "" : "sr-only sm:not-sr-only"}`}>Tháng {month.month}</h3>
       <div className="flex flex-wrap items-center gap-1.5">
-      {month.noteCount > 0 && <span className="inline-flex items-center gap-1 text-xs font-semibold text-violet-700"><StickyNote size={12} aria-hidden="true" />{month.noteCount} ghi chú</span>}
-      {current ? <span className="rounded-md bg-blue-100 px-1.5 py-0.5 text-[11px] font-semibold text-blue-700">Hiện tại</span>
-        : month.dueCount > 0 ? <span className="text-xs font-semibold text-slate-500">{month.dueCount} việc</span> : null}
+        {month.noteCount > 0 && <span className="inline-flex items-center gap-1 text-xs font-semibold text-violet-700"><StickyNote size={12} aria-hidden="true" />{month.noteCount} ghi chú</span>}
+        {current ? <span className="rounded-md bg-blue-100 px-1.5 py-0.5 text-[11px] font-semibold text-blue-700">Hiện tại</span>
+          : month.dueCount > 0 ? <span className="text-xs font-semibold text-slate-500">{month.dueCount} việc</span> : null}
       </div>
     </div>
     <div className="grid min-w-0 grid-cols-7 gap-0.5" aria-label={`Lịch tháng ${month.month}`}>
@@ -84,9 +86,9 @@ function MonthCard({ month, selected, current, yearView, onSelect }: { month: Ca
     </div>
     {!yearView && month.noteCount > 0 && <div className="grid min-w-0 gap-1 border-t border-slate-100 pt-2">
       <h4 className="flex items-center gap-1.5 text-xs font-bold text-violet-700"><StickyNote size={14} aria-hidden="true" />Ghi chú tháng {month.month}</h4>
-      {month.cells.flatMap(day => day?.note ? [day] : []).map(day => <button key={day.date} type="button" onClick={() => onSelect(day)} className="flex min-h-11 min-w-0 items-center gap-2 rounded-lg bg-violet-50 px-2 text-left text-sm hover:bg-violet-100 focus-visible:ring-2 focus-visible:ring-violet-500">
+      {month.cells.flatMap(day => day?.note ? [day] : []).map(day => <button key={day.date} type="button" onClick={() => onSelect(day)} className="flex min-h-11 min-w-0 items-center gap-2 rounded-lg bg-violet-50 px-2 py-1.5 text-left text-sm! leading-snug! hover:bg-violet-100 focus-visible:ring-2 focus-visible:ring-violet-500">
         <span className="shrink-0 font-semibold text-violet-700">{day.date.slice(8)}/{day.date.slice(5, 7)}</span>
-        <span className="min-w-0 flex-1 truncate text-slate-700">{day.note}</span>
+        <span className="min-w-0 flex-1 line-clamp-2 break-words text-slate-700">{day.note}</span>
         <ChevronRight size={14} className="shrink-0 text-violet-600" />
       </button>)}
     </div>}
@@ -171,6 +173,8 @@ export default function AnnualPlannerCalendar({ plan, year, today, onViewDate, s
   const initialMonth = defaultCalendarMonth(year, today);
   const selectedMonth = pickedMonth ?? initialMonth;
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const [legendOpen, setLegendOpen] = useState(false);
+  const legendId = useId();
   const wrapperRef = useRef<HTMLDivElement>(null);
   const calendar = useMemo(() => vietnamHolidays(year), [year]);
   const months = useMemo(() => buildAnnualCalendar(year, today, plan.tasks, calendar.days, plan.calendarNotes), [year, today, plan.tasks, calendar.days, plan.calendarNotes]);
@@ -182,27 +186,31 @@ export default function AnnualPlannerCalendar({ plan, year, today, onViewDate, s
   }
   function openDay(day: CalendarDay) { setSelectedDate(day.date); setPickedMonth(Number(day.date.slice(5, 7))); }
 
-  return <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-3 sm:p-5" data-annual-calendar="true" data-calendar-view={view}>
-    <div className="mb-3 flex min-w-0 flex-wrap items-center justify-between gap-2">
-      <div className="flex min-w-0 items-center gap-2">
-        <CalendarDays className="shrink-0 text-blue-600" size={20} />
-        <h2 className="text-base font-bold text-slate-900">Lịch năm {year}</h2>
+  return <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-2 sm:p-5" data-annual-calendar="true" data-calendar-view={view}>
+    <div className="mb-2 flex min-w-0 flex-wrap items-center justify-between gap-1.5 sm:mb-3 sm:gap-2" data-calendar-heading>
+      <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
+        <CalendarDays className="size-4 shrink-0 text-blue-600 sm:size-5" aria-hidden="true" />
+        <h2 className="text-sm font-bold text-slate-900 sm:text-base">Lịch năm {year}</h2>
       </div>
-      <div className="flex items-center rounded-xl border border-slate-200 bg-slate-50 p-1" aria-label="Chế độ lịch">
+      <div className="flex shrink-0 items-center rounded-xl border border-slate-200 bg-slate-50 p-0.5 sm:p-1" aria-label="Chế độ lịch">
         {(["month", "year"] as const).map(v => <button key={v} type="button" aria-pressed={view === v} onClick={() => setMode(v)}
-          className={`min-h-10 rounded-lg px-3 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-blue-500 ${view === v ? "bg-blue-600 text-white" : "text-slate-600 hover:bg-white"}`}>{v === "year" ? "12 tháng" : "Theo tháng"}</button>)}
+          className={`min-h-11 rounded-lg px-2 text-xs! font-semibold! sm:min-h-10 sm:px-3 sm:text-sm! focus-visible:ring-2 focus-visible:ring-blue-500 ${view === v ? "bg-blue-600 text-white" : "text-slate-600 hover:bg-white"}`}>{v === "year" ? "12 tháng" : "Theo tháng"}</button>)}
       </div>
     </div>
-    <div className="mb-3 flex min-w-0 flex-wrap items-center justify-between gap-2">
-      <div className="flex min-w-0 flex-wrap items-center gap-1">
-        <button type="button" className={CONTROLS + " w-11 shrink-0"} aria-label="Tháng trước" disabled={selectedMonth === 1} onClick={() => chooseMonth(selectedMonth - 1)}><ChevronLeft size={18} /></button>
-        <select className={CONTROLS + " px-3 text-base"} aria-label="Chọn tháng lịch" value={selectedMonth} onChange={e => chooseMonth(Number(e.target.value))}>
-          {MONTHS.map(m => <option key={m} value={m}>Tháng {m}</option>)}
-        </select>
-        <button type="button" className={CONTROLS + " w-11 shrink-0"} aria-label="Tháng sau" disabled={selectedMonth === 12} onClick={() => chooseMonth(selectedMonth + 1)}><ChevronRight size={18} /></button>
-        {currentYear && <button type="button" className={CONTROLS + " px-2 text-xs"} onClick={() => chooseMonth(initialMonth)}>Hôm nay</button>}
+    <div className="mb-2 flex min-w-0 flex-wrap items-center justify-between gap-1.5 sm:mb-3 sm:gap-2" data-calendar-toolbar>
+      <div className="flex w-full min-w-0 flex-wrap items-center gap-1.5 sm:w-auto sm:gap-1">
+        <div className="flex min-w-[11rem] flex-1 items-center gap-1 sm:min-w-0 sm:flex-none">
+          <button type="button" className={CONTROLS + " w-11 shrink-0"} aria-label="Tháng trước" disabled={selectedMonth === 1} onClick={() => chooseMonth(selectedMonth - 1)}><ChevronLeft size={18} /></button>
+          <select className={CONTROLS + " flex-1 px-2 text-center text-base! sm:flex-none sm:px-3"} aria-label="Chọn tháng lịch" value={selectedMonth} onChange={e => chooseMonth(Number(e.target.value))}>
+            {MONTHS.map(m => <option key={m} value={m}>Tháng {m}</option>)}
+          </select>
+          <button type="button" className={CONTROLS + " w-11 shrink-0"} aria-label="Tháng sau" disabled={selectedMonth === 12} onClick={() => chooseMonth(selectedMonth + 1)}><ChevronRight size={18} /></button>
+        </div>
+        {currentYear && <button type="button" className={CONTROLS + " w-11 shrink-0 text-xs! sm:w-auto"} title="Hôm nay" onClick={() => chooseMonth(initialMonth)}><CalendarDays className="sm:hidden" size={16} aria-hidden="true" /><span className="sr-only sm:not-sr-only">Hôm nay</span></button>}
+        <button type="button" aria-label={legendOpen ? "Ẩn chú thích lịch" : "Hiện chú thích lịch"} aria-expanded={legendOpen} aria-controls={legendId} title="Chú thích lịch" onClick={() => setLegendOpen(open => !open)}
+          className={CONTROLS + ` w-11 shrink-0 sm:hidden ${legendOpen ? "border-blue-500! text-blue-700" : ""}`} data-calendar-legend-toggle><Info size={18} aria-hidden="true" /></button>
       </div>
-      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-slate-600" aria-label="Chú thích lịch">
+      <div id={legendId} data-calendar-legend className={`${legendOpen ? "flex" : "hidden"} min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600 sm:flex`} aria-label="Chú thích lịch">
         <span className="flex items-center gap-1"><span className="font-semibold text-teal-700 tabular-nums">1/8</span>Âm lịch · N: nhuận</span>
         <span className="flex items-center gap-1"><span className="size-3 rounded-sm bg-rose-100 ring-1 ring-inset ring-rose-300" />Lễ / Tết</span>
         <span className="flex items-center gap-1"><span className="size-3 rounded-sm bg-amber-100 ring-1 ring-inset ring-amber-300" />Nghỉ bù / hoán đổi</span>
