@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
-import { defaultAnnualPlan, type AnnualPlan } from "./annualPlanner";
+import { defaultAnnualPlan, setCalendarNote, type AnnualPlan } from "./annualPlanner";
 
 const query = vi.hoisted(() => ({
   from: vi.fn(), select: vi.fn(), eq: vi.fn(), insert: vi.fn(), update: vi.fn(),
@@ -50,6 +50,17 @@ describe("annual planner storage", () => {
     await expect(saveAnnualPlan("bob", 2027, document, 4)).rejects.toThrow("Phiên đăng nhập");
     query.maybeSingle.mockResolvedValue({ data: null, error: null });
     await expect(saveAnnualPlan("alice", 2027, document, 4)).rejects.toThrow("thiết bị khác");
+  });
+  it("round-trips calendar notes through the existing private year and revision boundary", async () => {
+    const document = setCalendarNote(defaultAnnualPlan(), 2027, "2027-01-01", "Ghi chú");
+    query.maybeSingle.mockResolvedValue({ data: { revision: 1, document }, error: null });
+    expect((await saveAnnualPlan("alice", 2027, document, null)).document.calendarNotes).toEqual(document.calendarNotes);
+    expect((await loadAnnualPlan("alice", 2027)).document.calendarNotes).toEqual(document.calendarNotes);
+    await expect(saveAnnualPlan("bob", 2027, document, 1)).rejects.toThrow("Phiên đăng nhập");
+    await expect(saveAnnualPlan("alice", 2028, document, 1)).rejects.toThrow("Ghi chú lịch");
+    query.maybeSingle.mockResolvedValue({ data: null, error: null });
+    await expect(saveAnnualPlan("alice", 2027, document, 1)).rejects.toThrow("thiết bị khác");
+    expect(query.eq.mock.calls.slice(-3)).toEqual([["user_id", "alice"], ["year", 2027], ["revision", 1]]);
   });
   it("does not overwrite a concurrent update or reinsert a conflicting plan", async () => {
     query.maybeSingle.mockResolvedValueOnce({ data: null, error: null }).mockResolvedValueOnce({ data: null, error: { code: "23505" } });

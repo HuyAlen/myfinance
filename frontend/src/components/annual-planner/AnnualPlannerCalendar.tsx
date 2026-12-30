@@ -1,15 +1,18 @@
 "use client";
 
-import { useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
+import { useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { CalendarDays, ChevronLeft, ChevronRight, StickyNote } from "lucide-react";
 import AppModal from "@/src/components/ui/AppModal";
 import { buildAnnualCalendar, defaultCalendarMonth, vietnamHolidays, type CalendarDay, type CalendarHolidayKind, type CalendarMonth } from "@/src/lib/annual-planner/annualCalendar";
 import { lunarDateLabel, lunarDayLabel } from "@/src/lib/date/vietnameseLunar";
-import type { AnnualPlan } from "@/src/lib/annual-planner/annualPlanner";
+import { SaveError } from "@/src/components/ui/SaveError";
+import { CALENDAR_NOTE_MAX, type AnnualPlan } from "@/src/lib/annual-planner/annualPlanner";
 
 const WEEKDAYS = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
 const MONTHS = Array.from({ length: 12 }, (_, i) => i + 1);
 const CONTROLS = "inline-flex min-h-11 min-w-0 items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white px-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-40";
+const PRIMARY = "inline-flex min-h-11 items-center justify-center rounded-xl bg-blue-600 px-3 text-sm font-semibold text-white hover:bg-blue-700 focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-40";
+const SECONDARY = "inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-200 px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-40";
 const HOLIDAY_STYLE: Record<CalendarHolidayKind, { cell: string; label: string; legend: string }> = {
   holiday: { cell: "bg-rose-100 font-extrabold text-rose-800", label: "Ngày lễ / Tết", legend: "bg-rose-100 text-rose-800" },
   compensatory: { cell: "bg-amber-100 font-bold text-amber-800", label: "Nghỉ bù", legend: "bg-amber-100 text-amber-800" },
@@ -37,22 +40,24 @@ function DayCell({ day, onSelect }: { day: CalendarDay; onSelect: (day: Calendar
   const activeTasks = day.tasks.filter(t => t.status !== "done").length;
   const tone = holiday ? HOLIDAY_STYLE[holiday.kind].cell : day.weekend ? "text-slate-400" : "text-slate-700";
   const cellClass = `relative flex min-h-11 min-w-0 flex-col items-center justify-center gap-0.5 rounded-md px-0.5 pb-1.5 pt-0.5 text-xs leading-none tabular-nums sm:text-sm ${tone} ${day.today ? "ring-2 ring-inset ring-blue-600 font-extrabold" : ""}`;
-  const name = [displayDate(day.date), day.lunar ? lunarDateLabel(day.lunar) : "", day.today ? "Hôm nay" : "", holiday?.name ?? "", day.tasks.length ? `${day.tasks.length} công việc` : ""].filter(Boolean).join(" · ");
+  const name = [displayDate(day.date), day.lunar ? lunarDateLabel(day.lunar) : "", day.today ? "Hôm nay" : "", holiday?.name ?? "", day.tasks.length ? `${day.tasks.length} công việc` : "", day.note ? "Có ghi chú" : "", "Mở chi tiết ngày"].filter(Boolean).join(" · ");
   const contents = <>
     <span className="font-semibold">{day.day}</span>
     {day.lunar && <span data-calendar-lunar={lunarDateLabel(day.lunar)} aria-hidden="true"
       className={`max-w-full whitespace-nowrap text-[9px] font-medium leading-none tracking-tight sm:text-[10px] ${holiday ? "text-current opacity-90" : day.lunar.day === 1 || day.lunar.day === 15 ? "font-semibold text-teal-700" : "text-slate-500"}`}>{lunarDayLabel(day.lunar)}</span>}
-    {!!day.tasks.length && <span aria-hidden="true" className={`absolute bottom-0.5 size-1 rounded-full ${activeTasks ? "bg-blue-600" : "bg-emerald-600"}`} />}
+    {(day.tasks.length > 0 || day.note) && <span aria-hidden="true" className="absolute bottom-0.5 flex items-center gap-1">
+      {!!day.tasks.length && <span data-calendar-task-indicator className={`size-1.5 rounded-full ${activeTasks ? "bg-blue-600" : "bg-emerald-600"}`} />}
+      {day.note && <span data-calendar-note-indicator className="size-1.5 rounded-[1px] bg-violet-600" />}
+    </span>}
   </>;
   const attributes = {
     "data-calendar-date": day.date,
     "data-calendar-holiday": holiday?.kind,
     "data-calendar-task-count": day.tasks.length || undefined,
+    "data-calendar-note": day.note ? true : undefined,
     "aria-current": day.today ? "date" as const : undefined,
   };
-  return holiday || day.tasks.length
-    ? <button type="button" className={cellClass + " hover:ring-2 hover:ring-inset hover:ring-blue-400 focus-visible:ring-2 focus-visible:ring-blue-500"} {...attributes} aria-label={name} title={name} onClick={() => onSelect(day)}>{contents}</button>
-    : <span className={cellClass} {...attributes} aria-label={name} title={name}>{contents}</span>;
+  return <button type="button" className={cellClass + " hover:ring-2 hover:ring-inset hover:ring-blue-400 focus-visible:ring-2 focus-visible:ring-blue-500"} {...attributes} aria-label={name} title={name} onClick={() => onSelect(day)}>{contents}</button>;
 }
 
 function MonthCard({ month, selected, current, yearView, onSelect }: { month: CalendarMonth; selected: boolean; current: boolean; yearView: boolean; onSelect: (day: CalendarDay) => void }) {
@@ -65,18 +70,97 @@ function MonthCard({ month, selected, current, yearView, onSelect }: { month: Ca
     className={`grid min-w-0 content-start gap-2 rounded-xl border p-2.5 sm:p-3 ${selected ? "border-blue-500! bg-blue-50/30" : "border-slate-200 bg-white"}`}>
     <div className="flex min-w-0 flex-wrap items-center justify-between gap-1">
       <h3 className={`text-sm font-bold ${selected ? "text-blue-700" : "text-slate-900"}`}>Tháng {month.month}</h3>
+      <div className="flex flex-wrap items-center gap-1.5">
+      {month.noteCount > 0 && <span className="inline-flex items-center gap-1 text-xs font-semibold text-violet-700"><StickyNote size={12} aria-hidden="true" />{month.noteCount} ghi chú</span>}
       {current ? <span className="rounded-md bg-blue-100 px-1.5 py-0.5 text-[11px] font-semibold text-blue-700">Hiện tại</span>
         : month.dueCount > 0 ? <span className="text-xs font-semibold text-slate-500">{month.dueCount} việc</span> : null}
+      </div>
     </div>
     <div className="grid min-w-0 grid-cols-7 gap-0.5" aria-label={`Lịch tháng ${month.month}`}>
       {WEEKDAYS.map((label, i) => <span key={label} className={`pb-1 text-center text-[11px] font-semibold ${i >= 5 ? "text-slate-400" : "text-slate-500"}`}>{label}</span>)}
       {cells.map((cell, i) => cell ? <DayCell key={cell.date} day={cell} onSelect={onSelect} /> : <span key={`empty-${i}`} aria-hidden="true" className="min-h-11" />)}
     </div>
+    {!yearView && month.noteCount > 0 && <div className="grid min-w-0 gap-1 border-t border-slate-100 pt-2">
+      <h4 className="flex items-center gap-1.5 text-xs font-bold text-violet-700"><StickyNote size={14} aria-hidden="true" />Ghi chú tháng {month.month}</h4>
+      {month.cells.flatMap(day => day?.note ? [day] : []).map(day => <button key={day.date} type="button" onClick={() => onSelect(day)} className="flex min-h-11 min-w-0 items-center gap-2 rounded-lg bg-violet-50 px-2 text-left text-sm hover:bg-violet-100 focus-visible:ring-2 focus-visible:ring-violet-500">
+        <span className="shrink-0 font-semibold text-violet-700">{day.date.slice(8)}/{day.date.slice(5, 7)}</span>
+        <span className="min-w-0 flex-1 truncate text-slate-700">{day.note}</span>
+        <ChevronRight size={14} className="shrink-0 text-violet-600" />
+      </button>)}
+    </div>}
     {!!holidayNames.length && <p className="break-words text-xs leading-4 text-slate-600">{holidayNames.join(" · ")}</p>}
   </section>;
 }
 
-export default function AnnualPlannerCalendar({ plan, year, today, onViewDate }: { plan: AnnualPlan; year: number; today: string; onViewDate: (date: string) => void }) {
+type SaveNote = (date: string, text: string | null) => Promise<boolean>;
+
+export function CalendarDayDialog({ selectedDay, sheets, saving, error, onSaveNote, onClose, onViewTasks }: {
+  selectedDay: CalendarDay; sheets: AnnualPlan["sheets"]; saving: boolean; error: string | null;
+  onSaveNote: SaveNote; onClose: () => void; onViewTasks: () => void;
+}) {
+  const fieldId = useId();
+  const [draft, setDraft] = useState(selectedDay.note ?? "");
+  const [pending, setPending] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [discardTarget, setDiscardTarget] = useState<"close" | "tasks" | null>(null);
+  const submitting = useRef(false);
+  const busy = saving || pending;
+  const dirty = draft.trim() !== (selectedDay.note ?? "");
+  function leave(target: "close" | "tasks") {
+    if (busy || submitting.current) return;
+    if (dirty) { setConfirmDelete(false); setDiscardTarget(target); }
+    else if (target === "tasks") onViewTasks();
+    else onClose();
+  }
+  async function save(value: string | null) {
+    if (busy || submitting.current) return;
+    submitting.current = true; setPending(true); setFailed(false);
+    let ok = false;
+    try { ok = await onSaveNote(selectedDay.date, value); }
+    catch { /* Keep the draft and display a recoverable error. */ }
+    finally { submitting.current = false; setPending(false); }
+    if (ok) onClose();
+    else { setFailed(true); setConfirmDelete(false); }
+  }
+  return <AppModal open title={displayDate(selectedDay.date)} description={[selectedDay.lunar ? lunarDateLabel(selectedDay.lunar) : "", selectedDay.today ? "Hôm nay" : ""].filter(Boolean).join(" · ") || undefined} icon={<CalendarDays size={20} />} onClose={() => leave("close")}>
+    <div className="grid gap-3 p-4 sm:p-6">
+      {selectedDay.holiday && <div className={`grid gap-1 rounded-xl p-3 ${HOLIDAY_STYLE[selectedDay.holiday.kind].legend}`}>
+        <p className="text-xs font-semibold">{HOLIDAY_STYLE[selectedDay.holiday.kind].label}</p>
+        <p className="break-words text-sm font-bold">{selectedDay.holiday.name}</p>
+      </div>}
+      <form className="grid min-w-0 gap-2 rounded-xl border border-violet-200 bg-violet-50/40 p-3" onSubmit={e => { e.preventDefault(); if (dirty && draft.trim() && !confirmDelete && !discardTarget) void save(draft.trim()); }}>
+        <div className="flex items-center justify-between gap-2">
+          <label htmlFor={fieldId} className="flex items-center gap-1.5 text-sm font-bold text-violet-800"><StickyNote size={16} aria-hidden="true" />Ghi chú ngày</label>
+          <span className="text-xs tabular-nums text-slate-500">{draft.length}/{CALENDAR_NOTE_MAX}</span>
+        </div>
+        <textarea id={fieldId} className="min-h-28 w-full min-w-0 resize-y rounded-xl border border-slate-300 bg-white p-3 text-base text-slate-900 outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-100 disabled:opacity-60" rows={4} maxLength={CALENDAR_NOTE_MAX} placeholder="Nhập ghi chú, sự kiện hoặc lời nhắc…" value={draft} disabled={busy} onChange={e => { setDraft(e.target.value); setConfirmDelete(false); setDiscardTarget(null); }} />
+        <SaveError message={failed ? error || "Không lưu được ghi chú. Vui lòng thử lại." : null} />
+        {confirmDelete ? <div className="grid gap-2">
+          <p className="text-sm font-medium text-rose-700">Xóa ghi chú ngày này?</p>
+          <div className="flex flex-wrap justify-end gap-2"><button type="button" className={SECONDARY} disabled={busy} onClick={() => setConfirmDelete(false)}>Hủy</button><button type="button" className={SECONDARY + " text-rose-700!"} disabled={busy} onClick={() => void save(null)}>Xóa ghi chú</button></div>
+        </div> : discardTarget ? <div className="grid gap-2">
+          <p className="text-sm font-medium text-slate-700">Bỏ thay đổi chưa lưu?</p>
+          <div className="flex flex-wrap justify-end gap-2"><button type="button" className={SECONDARY} onClick={() => setDiscardTarget(null)}>Tiếp tục sửa</button><button type="button" className={SECONDARY} onClick={() => discardTarget === "tasks" ? onViewTasks() : onClose()}>Bỏ thay đổi</button></div>
+        </div> : <div className="flex flex-wrap items-center justify-end gap-2">
+          {selectedDay.note && <button type="button" className={SECONDARY + " mr-auto text-rose-700!"} disabled={busy} onClick={() => setConfirmDelete(true)}>Xóa ghi chú</button>}
+          <button type="submit" className={PRIMARY} disabled={busy || !dirty || !draft.trim()}>{pending ? "Đang lưu…" : "Lưu ghi chú"}</button>
+        </div>}
+      </form>
+      <p className="text-sm font-semibold text-slate-800">{selectedDay.tasks.length ? `${selectedDay.tasks.length} công việc đến hạn` : "Không có công việc đến hạn"}</p>
+      {selectedDay.tasks.slice(0, 5).map(t => <div className="flex min-w-0 items-start justify-between gap-2 rounded-lg border border-slate-200 p-2" key={t.id}>
+        <div className="min-w-0"><p className="break-words text-sm font-semibold text-slate-800">{t.title}</p><p className="break-words text-xs text-slate-500">{sheets.find(s => s.id === t.sheetId)?.name}</p></div>
+        <span className={`shrink-0 text-xs font-semibold ${t.status === "done" ? "text-emerald-700" : "text-blue-700"}`}>{t.status === "done" ? "Đã xong" : t.status === "doing" ? "Đang làm" : "Chưa làm"}</span>
+      </div>)}
+      {!!selectedDay.tasks.length && <button className={SECONDARY} type="button" disabled={busy} onClick={() => leave("tasks")}>Xem tất cả công việc ({selectedDay.tasks.length})</button>}
+    </div>
+  </AppModal>;
+}
+
+export default function AnnualPlannerCalendar({ plan, year, today, onViewDate, saving, error, onSaveNote }: {
+  plan: AnnualPlan; year: number; today: string; onViewDate: (date: string) => void;
+  saving: boolean; error: string | null; onSaveNote: SaveNote;
+}) {
   const wide = useSyncExternalStore(subscribeWide, getWide, getServerWide);
   const [mode, setMode] = useState<"year" | "month" | null>(null);
   const view = mode ?? (wide ? "year" : "month");
@@ -87,7 +171,7 @@ export default function AnnualPlannerCalendar({ plan, year, today, onViewDate }:
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
   const calendar = useMemo(() => vietnamHolidays(year), [year]);
-  const months = useMemo(() => buildAnnualCalendar(year, today, plan.tasks, calendar.days), [year, today, plan.tasks, calendar.days]);
+  const months = useMemo(() => buildAnnualCalendar(year, today, plan.tasks, calendar.days, plan.calendarNotes), [year, today, plan.tasks, calendar.days, plan.calendarNotes]);
   const selectedDay = selectedDate ? months.flatMap(m => m.cells).find(day => day?.date === selectedDate) : null;
 
   function chooseMonth(value: number, jump = true) {
@@ -122,6 +206,7 @@ export default function AnnualPlannerCalendar({ plan, year, today, onViewDate }:
         <span className="flex items-center gap-1"><span className="size-3 rounded-sm bg-amber-100 ring-1 ring-inset ring-amber-300" />Nghỉ bù / hoán đổi</span>
         <span className="flex items-center gap-1"><span className="size-2 rounded-full bg-blue-600" />Có việc</span>
         <span className="flex items-center gap-1"><span className="size-2 rounded-full bg-emerald-600" />Đã xong</span>
+        <span className="flex items-center gap-1"><span className="size-2 rounded-[1px] bg-violet-600" />Ghi chú</span>
         {calendar.days.some(h => h.kind === "workday") && <span className="flex items-center gap-1"><span className="font-semibold underline">T7</span>Làm bù</span>}
         {calendar.days.some(h => h.kind === "reference") && <span className="flex items-center gap-1"><span className="size-3 rounded-sm border border-dashed border-violet-400" />Mốc tham khảo</span>}
       </div>
@@ -133,19 +218,7 @@ export default function AnnualPlannerCalendar({ plan, year, today, onViewDate }:
       {calendar.reviewed ? <>Lịch tham khảo theo lịch nghỉ của công chức, viên chức và tuần làm việc T2–T6; lịch doanh nghiệp có thể khác. <a className="font-semibold text-blue-700 underline decoration-blue-300 underline-offset-2" href={calendar.source!} target="_blank" rel="noreferrer">Nguồn Chính phủ</a>.</>
         : "Năm này chưa có lịch nghỉ được đối chiếu. Chỉ hiển thị các mốc lễ cố định và mùng 1 Tết tham khảo (nếu có), chưa đánh dấu nghỉ bù."}
     </p>
-    {selectedDay && <AppModal open title={displayDate(selectedDay.date)} description={[selectedDay.lunar ? lunarDateLabel(selectedDay.lunar) : "", selectedDay.today ? "Hôm nay" : ""].filter(Boolean).join(" · ") || undefined} icon={<CalendarDays size={20} />} onClose={() => setSelectedDate(null)}>
-      <div className="grid gap-3 p-4 sm:p-6">
-        {selectedDay.holiday && <div className={`grid gap-1 rounded-xl p-3 ${HOLIDAY_STYLE[selectedDay.holiday.kind].legend}`}>
-          <p className="text-xs font-semibold">{HOLIDAY_STYLE[selectedDay.holiday.kind].label}</p>
-          <p className="break-words text-sm font-bold">{selectedDay.holiday.name}</p>
-        </div>}
-        <p className="text-sm font-semibold text-slate-800">{selectedDay.tasks.length ? `${selectedDay.tasks.length} công việc đến hạn` : "Không có công việc đến hạn"}</p>
-        {selectedDay.tasks.slice(0, 5).map(t => <div className="flex min-w-0 items-start justify-between gap-2 rounded-lg border border-slate-200 p-2" key={t.id}>
-          <div className="min-w-0"><p className="break-words text-sm font-semibold text-slate-800">{t.title}</p><p className="break-words text-xs text-slate-500">{plan.sheets.find(s => s.id === t.sheetId)?.name}</p></div>
-          <span className={`shrink-0 text-xs font-semibold ${t.status === "done" ? "text-emerald-700" : "text-blue-700"}`}>{t.status === "done" ? "Đã xong" : t.status === "doing" ? "Đang làm" : "Chưa làm"}</span>
-        </div>)}
-        {!!selectedDay.tasks.length && <button className="min-h-11 rounded-xl bg-blue-600 px-3 text-sm font-semibold text-white hover:bg-blue-700 focus-visible:ring-2 focus-visible:ring-blue-500" type="button" onClick={() => { setSelectedDate(null); onViewDate(selectedDay.date); }}>Xem tất cả công việc ({selectedDay.tasks.length})</button>}
-      </div>
-    </AppModal>}
+    {selectedDay && <CalendarDayDialog key={selectedDay.date} selectedDay={selectedDay} sheets={plan.sheets} saving={saving} error={error} onSaveNote={onSaveNote}
+      onClose={() => setSelectedDate(null)} onViewTasks={() => { setSelectedDate(null); onViewDate(selectedDay.date); }} />}
   </section>;
 }

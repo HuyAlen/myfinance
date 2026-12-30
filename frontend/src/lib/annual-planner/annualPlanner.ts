@@ -69,8 +69,10 @@ export type PlannerHabit = {
   id: string; sheetId: string; title: string; frequency: HabitFrequency; target: number;
   startDate: string; endDate: string; doneDates: string[];
 };
-/** Optional P2 field — existing P0/P1 documents and storage remain valid. */
-export type AnnualPlan = { version: 1; sheets: PlannerSheet[]; tasks: PlannerTask[]; habits?: PlannerHabit[]; snapshots?: KpiSnapshot[]; reviews?: PeriodReview[] };
+/** Optional fields keep older version-1 documents and storage valid. */
+export type CalendarNote = { date: string; text: string };
+export const CALENDAR_NOTE_MAX = 500;
+export type AnnualPlan = { version: 1; sheets: PlannerSheet[]; tasks: PlannerTask[]; habits?: PlannerHabit[]; snapshots?: KpiSnapshot[]; reviews?: PeriodReview[]; calendarNotes?: CalendarNote[] };
 export const MAX_HABITS = 30;
 export const HABIT_TARGET_MAX: Record<HabitFrequency, number> = { daily: 1, weekly: 7, monthly: 31 };
 export const MAX_SHEETS = 30;
@@ -193,14 +195,37 @@ export function validateAnnualPlan(raw: unknown, year: number): AnnualPlan {
     if (!Array.isArray(raw.reviews) || raw.reviews.length > 17 || !raw.reviews.every(validReview) ||
         new Set(raw.reviews.map(r => (r as PeriodReview).key)).size !== raw.reviews.length) throw new Error("Bản tổng kết không hợp lệ.");
   }
+  if (raw.calendarNotes !== undefined) {
+    if (!Array.isArray(raw.calendarNotes) || raw.calendarNotes.length > 366) throw new Error("Danh sách ghi chú lịch không hợp lệ.");
+    const dates = new Set<string>();
+    for (const note of raw.calendarNotes) {
+      if (!object(note) || typeof note.date !== "string" || !isValidISODate(note.date) ||
+          !note.date.startsWith(year + "-") || dates.has(note.date) || !str(note.text, CALENDAR_NOTE_MAX, true)) {
+        throw new Error("Ghi chú lịch không hợp lệ hoặc bị trùng ngày.");
+      }
+      dates.add(note.date);
+    }
+  }
   const encoded = JSON.stringify(raw);
   if (new TextEncoder().encode(encoded).length > 500_000) throw new Error("Kế hoạch vượt giới hạn lưu trữ.");
   return raw as AnnualPlan;
 }
 
-/** Import can replace an empty workbook, never goals, metrics or existing tasks. */
+/** Update a single date without modifying other planner data. Null explicitly deletes it. */
+export function setCalendarNote(plan: AnnualPlan, year: number, date: string, text: string | null): AnnualPlan {
+  if (!validYear(year) || !isValidISODate(date) || !date.startsWith(year + "-")) throw new Error("Ngày ghi chú phải thuộc năm đang chọn.");
+  const value = text?.trim() ?? null;
+  if (value !== null && !str(value, CALENDAR_NOTE_MAX, true)) throw new Error("Ghi chú phải có từ 1 đến 500 ký tự.");
+  const existing = plan.calendarNotes?.find(note => note.date === date);
+  if (value === null ? !existing : existing?.text === value) return plan;
+  const notes = (plan.calendarNotes ?? []).filter(note => note.date !== date);
+  if (value !== null) notes.push({ date, text: value });
+  return { ...plan, calendarNotes: notes.sort((a, b) => a.date.localeCompare(b.date)) };
+}
+
+/** Import can replace an empty workbook, never existing planner data. */
 export function canImportOverview(plan: AnnualPlan) {
-  return plan.tasks.length === 0 && !(plan.habits?.length) && !(plan.snapshots?.length) && !(plan.reviews?.length) && plan.sheets.every(s => !s.goal && s.plannedTasks === null && !s.metricLabel && !s.metricCurrent && !s.metricTarget && !s.metricLink);
+  return plan.tasks.length === 0 && !(plan.habits?.length) && !(plan.snapshots?.length) && !(plan.reviews?.length) && !(plan.calendarNotes?.length) && plan.sheets.every(s => !s.goal && s.plannedTasks === null && !s.metricLabel && !s.metricCurrent && !s.metricTarget && !s.metricLink);
 }
 export function summarizeTasks(tasks: PlannerTask[]) {
   const done = tasks.filter(t => t.status === "done").length;
