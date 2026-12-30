@@ -1,4 +1,5 @@
 import { supabase } from "@/src/lib/supabase";
+import { emptyCare, validateCare, type CareMonth } from "./careLog";
 import { emptyLibrary, emptyMeals, isId, LIMITS, validateLibrary, validateMeals, type Library, type MealYear } from "./familyCare";
 
 const LOCAL_UI_MODE = process.env.NODE_ENV === "development" && process.env.NEXT_PUBLIC_LOCAL_UI_MODE === "true";
@@ -9,7 +10,7 @@ export class ConflictError extends Error {
 }
 /** The table has not been created on this server yet. */
 export class SetupError extends Error {
-  constructor() { super("Chức năng Chăm sóc con cái chưa được kích hoạt trên máy chủ."); }
+  constructor(message = "Chức năng Chăm sóc con cái chưa được kích hoạt trên máy chủ.") { super(message); }
 }
 const missingTable = (code?: string) => code === "42P01" || code === "PGRST205";
 const demoKey = (userId: string, doc: string) => `myfinance:family-care:demo:${userId}:${doc}`;
@@ -52,6 +53,8 @@ async function saveDoc<T>(userId: string, doc: string, document: T, revision: nu
   const { data, error } = await query.select("revision").maybeSingle();
   await verifyOwner(userId);
   if (missingTable(error?.code)) throw new SetupError();
+  // Before family-care-p2.sql the doc name check rejects care months.
+  if (error?.code === "23514" && doc.startsWith("care-")) throw new SetupError("Máy chủ chưa nhận được nhật ký. Cần chạy migration Family Care P2.");
   if (error?.code === "23505" || (!error && !data)) throw new ConflictError();
   if (error || !data) throw new Error("Không lưu được. Kiểm tra kết nối rồi thử lại.");
   return { document, revision: data.revision };
@@ -64,6 +67,11 @@ export const loadMeals = (userId: string, year: number) =>
   loadDoc<MealYear>(userId, `meals-${year}`, emptyMeals, raw => validateMeals(raw, year));
 export const saveMeals = async (userId: string, year: number, document: MealYear, revision: number | null) =>
   saveDoc(userId, `meals-${year}`, validateMeals(document, year), revision);
+
+export const loadCare = (userId: string, month: string) =>
+  loadDoc<CareMonth>(userId, `care-${month}`, emptyCare, raw => validateCare(raw, month));
+export const saveCare = async (userId: string, month: string, document: CareMonth, revision: number | null) =>
+  saveDoc(userId, `care-${month}`, validateCare(document, month), revision);
 
 /** Thumbnails are their own rows so the library stays small. Never a public URL. */
 const isImage = (data: unknown): data is string =>

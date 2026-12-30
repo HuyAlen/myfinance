@@ -25,7 +25,7 @@ export const newEntry = (date: string, slot: MealSlot, childIds: string[], slotN
   entry: { id: crypto.randomUUID(), date, slot, slotName, foodId: "", foodName: "", childIds, note: "", childNotes: {} },
 });
 
-export function EntryDialog({ draft, data, entries, onClose }: { draft: EntryDraft; data: FamilyCareData; entries: MealEntry[]; onClose: () => void }) {
+export function EntryDialog({ draft, data, entries, onClose, onRecord }: { draft: EntryDraft; data: FamilyCareData; entries: MealEntry[]; onClose: () => void; onRecord?: () => void }) {
   const library = data.library!;
   const [entry, setEntry] = useState(draft.entry);
   const [query, setQuery] = useState("");
@@ -116,6 +116,7 @@ export function EntryDialog({ draft, data, entries, onClose }: { draft: EntryDra
         </Field>)}
 
         {!draft.isNew && <div className="flex flex-wrap gap-2">
+          {onRecord && <button type="button" className={SECONDARY} onClick={onRecord}>Ghi nhận ăn</button>}
           {peers.length > 1 && <>
             <button type="button" className={SECONDARY} disabled={data.saving || peers[0]?.id === entry.id} onClick={() => { void shift(-1); }}><ArrowUp size={16} />Lên trên</button>
             <button type="button" className={SECONDARY} disabled={data.saving || peers.at(-1)?.id === entry.id} onClick={() => { void shift(1); }}><ArrowDown size={16} />Xuống dưới</button>
