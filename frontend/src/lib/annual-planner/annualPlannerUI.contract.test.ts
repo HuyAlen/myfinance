@@ -11,6 +11,11 @@ describe("Annual Planner route and mobile contract", () => {
     expect(workspace).toContain("useSuppressGlobalFabsWhileOpen(true)");
     expect(workspace).toContain("lg:grid-cols-[44px_minmax(0,1fr)_115px_115px_98px]");
   });
+  it("fills the AppShell content viewport without a desktop width cap", () => {
+    expect(workspace).toContain('className="grid w-full min-w-0 gap-3 sm:gap-5" data-annual-planner-workspace="true"');
+    expect(workspace).not.toContain("max-w-7xl");
+    expect(workspace).not.toContain("w-screen");
+  });
   it("provides P1 KPI and deadline tracking without changing the P0 year storage boundary", () => {
     expect(workspace).toContain('data-annual-planner-phase="p1"');
     expect(workspace).toContain('data-deadline-tracker="true"');

@@ -485,7 +485,7 @@ export default function AnnualPlannerWorkspace() {
     const now = new Date();
     return Math.min(2100, now.getFullYear() + Number(now.getMonth() === 11));
   });
-  return <div className="mx-auto grid w-full max-w-7xl min-w-0 gap-3 sm:gap-5">
+  return <div className="grid w-full min-w-0 gap-3 sm:gap-5" data-annual-planner-workspace="true">
     <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
       <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
         <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-blue-100 text-blue-700 sm:size-12"><CalendarRange size={23} aria-hidden="true" /></span>
