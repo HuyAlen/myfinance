@@ -73,4 +73,31 @@ describe("Annual Planner lunar date rendering", () => {
     expect(html).toContain("Đi chơi");
     expect(html).toContain("Xem tất cả công việc (1)");
   });
+  it("keeps the mobile month compact, with an accessible expandable legend and readable note previews", () => {
+    const plan = defaultAnnualPlan();
+    const html = renderToStaticMarkup(createElement(AnnualPlannerCalendar, {
+      plan: { ...plan, calendarNotes: [{ date: "2027-01-15", text: "Ghi chú dài cần hiển thị tối đa hai dòng để dễ đọc" }] }, year: 2027, today: "2026-12-30", onViewDate: vi.fn(), saving: false, error: null, onSaveNote: vi.fn(async () => true),
+    }));
+    const tag = (query: RegExp) => html.match(query)?.[0] ?? "";
+    const toggle = tag(/<button[^>]*data-calendar-legend-toggle="true"[^>]*>/);
+    const legend = tag(/<div[^>]*data-calendar-legend="true"[^>]*>/);
+    expect(toggle).toContain('aria-expanded="false"');
+    expect(toggle).toContain("Hiện chú thích lịch");
+    expect(toggle).toContain("min-h-11");
+    expect(toggle).toContain("sm:hidden");
+    const legendId = toggle.match(/aria-controls="([^"]+)"/)?.[1];
+    expect(legendId).toBeTruthy();
+    expect(legend).toContain(`id="${legendId}"`);
+    expect(legend).toContain("hidden");
+    expect(legend).toContain("sm:flex");
+    expect(html).toContain("Âm lịch · N: nhuận");
+    expect(html).toContain('data-calendar-month-layout="focused"');
+    expect(html).toContain("sm:rounded-xl sm:border");
+    expect(html).toContain("line-clamp-2 break-words");
+    expect(html).toContain("Ghi chú dài cần hiển thị");
+    expect(tag(/<button[^>]*data-calendar-date="2027-01-15"[^>]*>/)).toContain("text-[13px]!");
+    expect(tag(/<button[^>]*data-calendar-date="2027-01-15"[^>]*>/)).toContain("min-h-11");
+    expect(tag(/<select[^>]*aria-label="Chọn tháng lịch"[^>]*>/)).toContain("text-base!");
+    expect(html).not.toContain('title="Hôm nay"');
+  });
 });
