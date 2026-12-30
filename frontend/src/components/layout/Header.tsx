@@ -114,7 +114,9 @@ import {
 } from "@/src/lib/notifications/notificationReadState";
 import { runWhenIdle } from "@/src/lib/performance/runWhenIdle";
 import { useAnnualReminders } from "@/src/lib/annual-planner/useAnnualReminders";
-import { reminderHref } from "@/src/lib/annual-planner/annualReminders";
+import { reminderHref, SHEET_DOTS } from "@/src/lib/annual-planner/annualReminders";
+import type { SheetColor } from "@/src/lib/annual-planner/annualPlanner";
+import { orderBySection, sectionHeadings } from "@/src/lib/notifications/planNotificationOrder";
 import { getFinanceScopeRevision } from "@/src/services/finance/householdService";
 import { loadHeaderInvestmentSearch, takeHeaderSearchMatches } from "@/src/lib/performance/headerInvestmentSearch";
 import {
@@ -224,6 +226,8 @@ type NotificationItem = {
   actionLabel?: string;
   priority?: ActionableFinanceAlertPriority;
   kind?: ActionableFinanceAlertKind | "plan";
+  /** Personal plan reminder details; `year` is set only for another year's plan. */
+  plan?: { now: boolean; sheet: string; color: SheetColor; year: number | null };
   read: boolean;
 };
 
@@ -596,7 +600,7 @@ export default function Header({
 }: HeaderProps) {
   const { user } = useAuth();
   const { context: householdContext, financeOwnerUserId } = useHousehold();
-  const { reminders: planReminders } = useAnnualReminders(user?.id, financeOwnerUserId || null);
+  const { reminders: planReminders, today: planToday } = useAnnualReminders(user?.id, financeOwnerUserId || null);
   const notificationScope = buildNotificationScope(user?.id, householdContext?.household?.id);
   const notificationPreferences = useAccountNotificationPreferences(user?.id);
   const notificationThresholds = useAccountNotificationAlertThresholds(user?.id);
@@ -758,12 +762,19 @@ export default function Header({
   const planNotifications = useMemo<NotificationItem[]>(() => planReminders.map((reminder) => ({
     id: reminder.key,
     title: reminder.title,
-    body: `${reminder.sheetName} · ${reminder.detail}`,
+    body: reminder.detail,
+    plan: {
+      now: reminder.group === "overdue" || reminder.group === "today",
+      sheet: reminder.sheetName,
+      color: reminder.color,
+      year: String(reminder.year) === planToday.slice(0, 4) ? null : reminder.year,
+    },
+    priority: reminder.group === "overdue" || reminder.group === "today" ? "action" as const : undefined,
     href: reminderHref(reminder),
     tone: reminder.group === "overdue" ? "warning" as const : "info" as const,
     kind: "plan" as const,
     read: false,
-  })), [planReminders]);
+  })), [planReminders, planToday]);
   const visibleNotifList = useMemo(() => {
     // This changes on local actions or cross-tab storage updates.
     void notificationReadRevision;
@@ -774,10 +785,10 @@ export default function Header({
       ...notification,
       read: readIds.has(notification.id),
     }));
-    return filterNotificationsByPreferences(withReadState, notificationPreferences);
+    return orderBySection(filterNotificationsByPreferences(withReadState, notificationPreferences));
   }, [householdInviteNotifications, notifList, planNotifications, notifDataScope, notificationScope, notificationReadRevision, notificationPreferences]);
   const filteredNotifList = filterNotificationsByRead(visibleNotifList, notificationReadFilter);
-  const firstPlanNotificationId = filteredNotifList.find((n) => n.kind === "plan")?.id;
+  const notificationHeadings = sectionHeadings(filteredNotifList);
   const readCount = visibleNotifList.filter((n) => n.read).length;
   const unreadCount = visibleNotifList.filter((n) => !n.read).length;
   const actionRequiredCount = visibleNotifList.filter(
@@ -1982,7 +1993,7 @@ export default function Header({
                         type="button"
                         aria-pressed={notificationReadFilter === tab.value}
                         onClick={() => setNotificationReadFilter(tab.value)}
-                        className={"min-h-10 rounded-xl px-1.5 text-[11px] font-bold transition sm:text-xs " +
+                        className={"min-h-10 whitespace-nowrap rounded-xl px-1.5 text-[11px] font-bold transition sm:text-xs " +
                           (notificationReadFilter === tab.value
                             ? "bg-white text-blue-700 shadow-sm ring-1 ring-blue-100"
                             : "text-slate-500 hover:bg-white/80 hover:text-slate-800")}
@@ -2002,9 +2013,9 @@ export default function Header({
                         const bg = n.read ? "bg-white" : "bg-blue-50/60";
                         return (
                           <Fragment key={n.id}>
-                          {n.id === firstPlanNotificationId ? (
-                            <p data-notification-section="plan" className="border-b border-slate-100 bg-slate-50 px-4 py-1.5 text-[11px] font-black uppercase tracking-wide text-slate-500">
-                              Kế hoạch cá nhân
+                          {notificationHeadings.has(n.id) ? (
+                            <p data-notification-section={notificationHeadings.get(n.id)!.section} className="border-b border-slate-100 bg-slate-50 px-4 py-1.5 text-[11px] font-black uppercase tracking-wide text-slate-500">
+                              {notificationHeadings.get(n.id)!.label}
                             </p>
                           ) : null}
                           <div
@@ -2046,6 +2057,13 @@ export default function Header({
                                   </span>
                                 ) : null}
                               </div>
+                              {n.plan ? (
+                                <span data-notification-sheet={n.plan.color} className="mt-1 flex min-w-0 flex-wrap items-center gap-1.5 text-xs font-bold text-slate-700">
+                                  <span aria-hidden="true" className={"size-2 shrink-0 rounded-full " + SHEET_DOTS[n.plan.color]} />
+                                  <span className="min-w-0 break-words">{n.plan.sheet}</span>
+                                  {n.plan.year ? <span data-notification-year className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] tabular-nums text-slate-600">{n.plan.year}</span> : null}
+                                </span>
+                              ) : null}
                               <p className="mt-1 text-[13px] leading-5 text-slate-500">
                                 {n.body}
                               </p>

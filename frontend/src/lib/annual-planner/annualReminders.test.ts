@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_PLANNER_REMINDERS, parsePlannerReminderSettings, type PlannerReminderSettings } from "@/src/lib/notifications/plannerReminderSettings";
 import { defaultAnnualPlan, type AnnualPlan, type KpiSnapshot, type PlannerHabit, type PlannerTask } from "./annualPlanner";
-import { buildReminders, parseReminderFocus, reminderHref, type YearPlan } from "./annualReminders";
+import { buildReminders, parseReminderFocus, reminderHref, reminderYears, type YearPlan } from "./annualReminders";
 import { loadReminderPlans, publishAnnualPlan, reminderEntry, REMINDER_STALE_MS } from "./reminderStore";
 
 vi.mock("@/src/components/auth/AuthProvider", () => ({ useAuth: () => ({ user: null }) }));
@@ -31,11 +31,28 @@ describe("task reminders", () => {
     expect(new Set(first.map(r => r.key)).size).toBe(first.length);
     expect(first.find(r => r.id === "now")!.key).not.toBe(run(plans, "2026-06-16").find(r => r.id === "now")!.key);
   });
-  it("ignores plans that have not started and keeps last year's overdue work after New Year", () => {
-    const both = [{ year: 2026, plan: plan({ tasks: [task("late", "2026-12-20")] }) }, { year: 2027, plan: plan({ tasks: [task("soon", "2027-01-02")] }) }];
-    expect(run(both, "2026-12-30", { review: false }).map(r => r.id)).toEqual(["late"]);
+  it("announces next year's deadlines across 31 December and keeps last year's overdue work", () => {
+    const next = plan({ tasks: [task("soon", "2027-01-02"), task("done-early", "2027-01-01", "done"), task("far", "2027-01-20")], habits: [habit({ startDate: "2027-01-01" })] });
+    const both = [{ year: 2026, plan: plan({ tasks: [task("late", "2026-12-20")] }) }, { year: 2027, plan: next }];
+    const december = run(both, "2026-12-30", { review: false });
+    expect(december.map(r => [r.id, r.year, r.group])).toEqual([["late", 2026, "overdue"], ["soon", 2027, "upcoming"]]);
+    // Same key once the year starts, so read state carries over.
+    expect(december[1].key).toBe(run(both, "2027-01-01", { review: false }).find(r => r.id === "soon")!.key);
+    expect(run(both, "2026-12-29", { review: false, leadDays: 3 }).map(r => r.id)).toEqual(["late"]);
+    expect(run(both, "2026-12-30", { review: false, leadDays: 3 }).map(r => r.id)).toEqual(["late", "soon"]);
+    expect(run(both, "2026-12-30", { review: false, upcoming: false }).map(r => r.id)).toEqual(["late"]);
     const january = run(both, "2027-01-01", { review: false });
     expect([keys(january, "overdue"), keys(january, "upcoming")]).toEqual([["late"], ["soon"]]);
+  });
+});
+
+describe("plans to read", () => {
+  it("adds next year only when the lead time crosses 31 December", () => {
+    expect(reminderYears("2026-12-24", 7)).toEqual([2025, 2026]);
+    expect(reminderYears("2026-12-25", 7)).toEqual([2025, 2026, 2027]);
+    expect(reminderYears("2026-12-28", 3)).toEqual([2025, 2026]);
+    expect(reminderYears("2026-12-29", 3)).toEqual([2025, 2026, 2027]);
+    expect(reminderYears("2027-01-01", 7)).toEqual([2026, 2027]);
   });
 });
 

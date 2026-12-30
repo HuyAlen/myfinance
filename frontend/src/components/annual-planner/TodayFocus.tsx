@@ -3,14 +3,9 @@
 import { useState } from "react";
 import Link from "next/link";
 import { ChevronRight, Settings, Sun } from "lucide-react";
-import type { SheetColor } from "@/src/lib/annual-planner/annualPlanner";
-import { reminderHref, type Reminder } from "@/src/lib/annual-planner/annualReminders";
+import { reminderHref, SHEET_DOTS, type Reminder } from "@/src/lib/annual-planner/annualReminders";
 
 const LIMIT = 6;
-const DOTS: Record<SheetColor, string> = {
-  pink: "bg-pink-500", emerald: "bg-emerald-500", blue: "bg-blue-500", violet: "bg-violet-500",
-  amber: "bg-amber-500", cyan: "bg-cyan-500", slate: "bg-slate-500",
-};
 
 /** What needs attention now; upcoming work stays in the bell and the deadline list. */
 export default function TodayFocus({ reminders, today }: { reminders: Reminder[]; today: string }) {
@@ -37,7 +32,7 @@ export default function TodayFocus({ reminders, today }: { reminders: Reminder[]
       <div className="flex flex-wrap gap-1.5">{chips.map(([label, value, tone]) => value > 0 && <span key={label} className={`rounded-lg px-2 py-1 text-xs font-semibold ${tone}`}>{label} <span className="tabular-nums">{value}</span></span>)}</div>
       <div className="mt-2 grid min-w-0 gap-x-4 gap-y-2 lg:grid-cols-2 2xl:grid-cols-3">
         {[...groups].map(([key, list]) => <div key={key} className="min-w-0" data-focus-group={key}>
-          <p className="flex items-center gap-1.5 text-xs font-bold text-slate-700"><span className={`size-2 shrink-0 rounded-full ${DOTS[list[0].color]}`} />{list[0].sheetName}{String(list[0].year) !== today.slice(0, 4) && ` · ${list[0].year}`}</p>
+          <p className="flex items-center gap-1.5 text-xs font-bold text-slate-700"><span className={`size-2 shrink-0 rounded-full ${SHEET_DOTS[list[0].color]}`} />{list[0].sheetName}{String(list[0].year) !== today.slice(0, 4) && ` · ${list[0].year}`}</p>
           {list.map(item => <Link key={item.key} href={reminderHref(item)} scroll={false} data-focus-item={item.group} className="flex min-h-11 min-w-0 items-center justify-between gap-2 rounded-lg px-2 py-1 hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-blue-500">
             <span className="min-w-0"><span className="block break-words text-sm font-semibold text-slate-900">{item.title}</span><span className={`block text-xs ${item.group === "overdue" ? "text-rose-700" : "text-slate-500"}`}>{item.detail}</span></span>
             <ChevronRight size={15} className="shrink-0 text-slate-400" aria-hidden="true" />
