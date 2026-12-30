@@ -6,6 +6,7 @@ import { WalletBrandLogo, type WalletLogoIdentity } from "@/src/components/walle
 import {
   useCallback,
   useEffect,
+  Fragment,
   useMemo,
   useRef,
   useState,
@@ -112,6 +113,8 @@ import {
   type NotificationReadFilter,
 } from "@/src/lib/notifications/notificationReadState";
 import { runWhenIdle } from "@/src/lib/performance/runWhenIdle";
+import { useAnnualReminders } from "@/src/lib/annual-planner/useAnnualReminders";
+import { reminderHref } from "@/src/lib/annual-planner/annualReminders";
 import { getFinanceScopeRevision } from "@/src/services/finance/householdService";
 import { loadHeaderInvestmentSearch, takeHeaderSearchMatches } from "@/src/lib/performance/headerInvestmentSearch";
 import {
@@ -220,7 +223,7 @@ type NotificationItem = {
   tone: "warning" | "success" | "info";
   actionLabel?: string;
   priority?: ActionableFinanceAlertPriority;
-  kind?: ActionableFinanceAlertKind;
+  kind?: ActionableFinanceAlertKind | "plan";
   read: boolean;
 };
 
@@ -592,7 +595,8 @@ export default function Header({
   onAccountMenuOpenChange,
 }: HeaderProps) {
   const { user } = useAuth();
-  const { context: householdContext } = useHousehold();
+  const { context: householdContext, financeOwnerUserId } = useHousehold();
+  const { reminders: planReminders } = useAnnualReminders(user?.id, financeOwnerUserId || null);
   const notificationScope = buildNotificationScope(user?.id, householdContext?.household?.id);
   const notificationPreferences = useAccountNotificationPreferences(user?.id);
   const notificationThresholds = useAccountNotificationAlertThresholds(user?.id);
@@ -750,19 +754,30 @@ export default function Header({
       };
     });
   }, [householdContext?.pendingInvites, notificationReadRevision, notificationScope]);
+  // Personal plan reminders: derived from the signed-in account's own plans.
+  const planNotifications = useMemo<NotificationItem[]>(() => planReminders.map((reminder) => ({
+    id: reminder.key,
+    title: reminder.title,
+    body: `${reminder.sheetName} · ${reminder.detail}`,
+    href: reminderHref(reminder),
+    tone: reminder.group === "overdue" ? "warning" as const : "info" as const,
+    kind: "plan" as const,
+    read: false,
+  })), [planReminders]);
   const visibleNotifList = useMemo(() => {
     // This changes on local actions or cross-tab storage updates.
     void notificationReadRevision;
     const readIds = readNotificationIdsForScope(notificationScope);
     // Never show stale finance notifications from the previous workspace.
     const financeNotifications = notifDataScope === notificationScope ? notifList : [];
-    const withReadState = [...householdInviteNotifications, ...financeNotifications].map((notification) => ({
+    const withReadState = [...householdInviteNotifications, ...financeNotifications, ...(notificationScope ? planNotifications : [])].map((notification) => ({
       ...notification,
       read: readIds.has(notification.id),
     }));
     return filterNotificationsByPreferences(withReadState, notificationPreferences);
-  }, [householdInviteNotifications, notifList, notifDataScope, notificationScope, notificationReadRevision, notificationPreferences]);
+  }, [householdInviteNotifications, notifList, planNotifications, notifDataScope, notificationScope, notificationReadRevision, notificationPreferences]);
   const filteredNotifList = filterNotificationsByRead(visibleNotifList, notificationReadFilter);
+  const firstPlanNotificationId = filteredNotifList.find((n) => n.kind === "plan")?.id;
   const readCount = visibleNotifList.filter((n) => n.read).length;
   const unreadCount = visibleNotifList.filter((n) => !n.read).length;
   const actionRequiredCount = visibleNotifList.filter(
@@ -1986,8 +2001,13 @@ export default function Header({
                         const dot = n.read ? "bg-slate-300" : "bg-blue-500";
                         const bg = n.read ? "bg-white" : "bg-blue-50/60";
                         return (
+                          <Fragment key={n.id}>
+                          {n.id === firstPlanNotificationId ? (
+                            <p data-notification-section="plan" className="border-b border-slate-100 bg-slate-50 px-4 py-1.5 text-[11px] font-black uppercase tracking-wide text-slate-500">
+                              Kế hoạch cá nhân
+                            </p>
+                          ) : null}
                           <div
-                            key={n.id}
                             data-notification-read-state={n.read ? "read" : "unread"}
                             className={"group flex w-full items-start border-b border-slate-100 transition-colors " + bg}
                           >
@@ -2058,6 +2078,7 @@ export default function Header({
                             )}
                           </button>
                           </div>
+                          </Fragment>
                         );
                       })
                     ) : !hasHeaderDataLoaded || notifDataScope !== notificationScope ? (

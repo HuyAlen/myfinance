@@ -1,12 +1,18 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ChangeEvent } from "react";
+import { useSearchParams } from "next/navigation";
 import {
   AlarmClock, ArrowLeft, ArrowRight, NotebookPen, CalendarDays, CalendarRange, ChevronRight, CircleCheck,
   ClipboardList, FileUp, HeartPulse, Languages, LayoutDashboard, Link2, ListChecks, ListTodo,
   Pencil, Plus, RefreshCw, Target, Trash2, TrendingUp, Users, Wallet,
 } from "lucide-react";
 import { useAuth } from "@/src/components/auth/AuthProvider";
+import { useHousehold } from "@/src/components/household/HouseholdProvider";
+import TodayFocus from "./TodayFocus";
+import { parseReminderFocus, type ReminderFocus } from "@/src/lib/annual-planner/annualReminders";
+import { publishAnnualPlan } from "@/src/lib/annual-planner/reminderStore";
+import { useAnnualReminders } from "@/src/lib/annual-planner/useAnnualReminders";
 import AnnualPlannerCalendar from "./AnnualPlannerCalendar";
 import TaskList, { formatDue, GroupedTaskList, STATUSES } from "./AnnualPlannerTaskList";
 import { evaluateSheet, FinancialGoalsPanel, FinancialKpiCard, FinancialLinkFields, toLinkDraft, toMetricLink, type LinkDraft } from "./AnnualFinance";
@@ -222,10 +228,11 @@ function MetricCard({ sheet, saving, onEdit, detail }: {
   </article>;
 }
 
-function OverviewDashboard({ plan, records, year, today, finance, saving, onSelectSheet, onAddSheet, onEditMetric, onAddTask, onOpenHabits, onOpenReview, taskListProps }: {
+function OverviewDashboard({ plan, records, year, today, finance, saving, onSelectSheet, onAddSheet, onEditMetric, onAddTask, onOpenHabits, onOpenReview, todayFocus, taskListProps }: {
   plan: AnnualPlan; records: KpiSnapshot[]; year: number; today: string; finance: AnnualFinance; saving: boolean;
   onSelectSheet: (id: string) => void; onAddSheet: () => void; onEditMetric: (sheet: PlannerSheet) => void;
   onAddTask: (sheetId: string) => void; onOpenHabits: () => void; onOpenReview: () => void;
+  todayFocus: React.ReactNode;
   taskListProps: Omit<React.ComponentProps<typeof TaskList>, "tasks">;
 }) {
   const progress = taskProgress(plan);
@@ -267,6 +274,7 @@ function OverviewDashboard({ plan, records, year, today, finance, saving, onSele
   const statClass = "grid min-w-0 content-start gap-1 rounded-2xl border border-slate-200 bg-white p-3 text-left sm:p-4";
   const empty = progress.planned === 0;
   return <>
+    {todayFocus}
     <div className="grid min-w-0 grid-cols-2 gap-2 lg:grid-cols-4 sm:gap-3" data-planner-summary="true">
       <section className={statClass}>
         <div className="flex min-w-0 items-center gap-1.5"><Target size={17} className="shrink-0 text-blue-600" /><p className="break-words text-xs font-semibold text-slate-600 sm:text-sm">Tiến độ năm</p></div>
@@ -368,8 +376,15 @@ function OverviewDashboard({ plan, records, year, today, finance, saving, onSele
   </>;
 }
 
-function PlannerYear({ userId, year }: { userId: string; year: number }) {
+function clearReminderParams() {
+  const url = new URL(window.location.href);
+  for (const name of ["year", "focus", "id"]) url.searchParams.delete(name);
+  window.history.replaceState(null, "", url);
+}
+
+function PlannerYear({ userId, year, focus, onFocusOpened }: { userId: string; year: number; focus: ReminderFocus | null; onFocusOpened: (year: number) => void }) {
   const [record, setRecord] = useState<StoredAnnualPlan | null>(null);
+  const householdScope = useHousehold().financeOwnerUserId || null;
   const [error, setError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
@@ -411,6 +426,46 @@ function PlannerYear({ userId, year }: { userId: string; year: number }) {
   const keepScroll = useRef(false);
   const attachTabs = useCallback((element: HTMLDivElement | null) => { tabsRef.current = element; setContainer(element); }, [setContainer]);
 
+  // Deep link from a reminder: open its view once the plan is there. Deferred so
+  // it is applied after any earlier tab or year change, never underneath it.
+  const [scrollTarget, setScrollTarget] = useState<{ selector: string; block: ScrollLogicalPosition } | null>(null);
+  const focusKind = focus?.kind, focusId = focus?.id;
+  const loaded = record?.document;
+  useEffect(() => {
+    if (!focusKind || !focusId || !loaded) return;
+    const timer = window.setTimeout(() => {
+      const task = focusKind === "task" ? loaded.tasks.find(t => t.id === focusId) : undefined;
+      const habit = focusKind === "habit" ? loaded.habits?.find(h => h.id === focusId) : undefined;
+      let target: typeof scrollTarget = null;
+      if (task) {
+        setActive(task.sheetId); setFilter("all");
+        target = { selector: `[data-task-row="${CSS.escape(task.id)}"]`, block: "center" };
+      } else if (habit) {
+        setHabitSheetFilter(habit.sheetId); setActive(HABITS_TAB);
+        target = { selector: `[data-habit-card="${CSS.escape(habit.id)}"]`, block: "center" };
+      } else if (focusKind === "kpi" && loaded.sheets.some(s => s.id === focusId)) {
+        setActive(focusId);
+        target = { selector: "[data-sheet-kpi]", block: "center" };
+      } else if (focusKind === "review" && /^(month-([1-9]|1[0-2])|quarter-[1-4]|year-1)$/.test(focusId)) {
+        const [cadence, index] = focusId.split("-");
+        setReviewSelection({ cadence: cadence as ReviewSelection["cadence"], index: Number(index) }); setActive(REVIEW_VIEW);
+        target = { selector: "[data-period-review]", block: "start" };
+      } else setActive("overview");
+      setScrollTarget(target);
+      onFocusOpened(year);
+      clearReminderParams(); // so the same reminder can be opened again
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [focusKind, focusId, loaded, year, onFocusOpened]);
+  useEffect(() => {
+    if (!scrollTarget) return;
+    const element = document.querySelector<HTMLElement>(scrollTarget.selector);
+    element?.scrollIntoView({ block: scrollTarget.block });
+    element?.classList.add("ring-2", "ring-blue-500");
+    const timer = window.setTimeout(() => element?.classList.remove("ring-2", "ring-blue-500"), 2500);
+    return () => { window.clearTimeout(timer); element?.classList.remove("ring-2", "ring-blue-500"); };
+  }, [scrollTarget]);
+
   // One shared load for every linked KPI plus the source open in the editor.
   const finance = useAnnualFinance([
     ...(record?.document.sheets ?? []).flatMap(s => s.metricLink ? [...SOURCE_META[s.metricLink.source].domains] : []),
@@ -427,7 +482,7 @@ function PlannerYear({ userId, year }: { userId: string; year: number }) {
   useEffect(() => {
     let current = true;
     void loadAnnualPlan(userId, year).then(value => {
-      if (current) { setRecord(value); setLoadError(null); }
+      if (current) { setRecord(value); setLoadError(null); publishAnnualPlan(userId, year, value); }
     }).catch(e => { if (current) setLoadError(errorMessage(e)); });
     return () => { current = false; };
   }, [userId, year, retry]);
@@ -448,6 +503,7 @@ function PlannerYear({ userId, year }: { userId: string; year: number }) {
     busy.current = true; setSaving(true); setError(null);
     try {
       const saved = await saveAnnualPlan(userId, year, next, record.revision);
+      publishAnnualPlan(userId, year, saved);
       if (mounted.current) { setRecord(saved); after?.(); }
       return true;
     } catch (e) {
@@ -487,6 +543,7 @@ function PlannerYear({ userId, year }: { userId: string; year: number }) {
       setConfirm({ title: "Nhập kế hoạch từ CSV?", description: `Tệp có ${next.sheets.length} sheet và ${next.tasks.length} công việc chi tiết. Thay thế các sheet trống hiện tại. Chỉ nhập dữ liệu có trong tệp; phần còn thiếu sẽ không được tạo giả.`, variant: "info", confirmText: "Nhập", onConfirm: async () => { await persist(next, () => selectSheet("overview")); } });
     }
   }
+  const { reminders, ready: remindersReady } = useAnnualReminders(userId, householdScope);
   if (loadError) return <section className={PANEL}><SaveError message={loadError} /><button type="button" className={SECONDARY + " mt-3"} onClick={reload}><RefreshCw size={16} />Thử lại</button></section>;
   if (!record) return <section className={PANEL} role="status"><p className="text-sm text-slate-500">Đang tải kế hoạch…</p></section>;
   const plan = record.document;
@@ -562,6 +619,7 @@ function PlannerYear({ userId, year }: { userId: string; year: number }) {
       onBack={() => selectSheet("overview")} onOpenSheet={selectSheet} /> : active === HABITS_TAB ? <AnnualHabitTracker key={habitSheetFilter} plan={plan} year={year} today={today} saving={saving} initialSheet={habitSheetFilter}
       onCreate={(sheetId, anchor, frequency) => openHabit(sheetId, anchor, undefined, frequency)} onToggle={toggleHabit}
       onEdit={habit => openHabit(habit.sheetId, habit.startDate, habit)} onDelete={removeHabit} /> : !sheet ? <OverviewDashboard plan={plan} records={records} year={year} today={today} finance={finance} saving={saving}
+      todayFocus={remindersReady && <TodayFocus reminders={reminders} today={today} />}
       onSelectSheet={selectSheet} onAddSheet={() => openSheet()} onEditMetric={openMetric}
       onAddTask={sheetId => openTask(sheetId)} onOpenHabits={() => openHabits()} onOpenReview={() => { selectSheet(REVIEW_VIEW); tabsRef.current?.closest("main")?.scrollTo({ top: 0 }); }} taskListProps={taskListProps} /> : <>
 
@@ -632,23 +690,31 @@ function PlannerYear({ userId, year }: { userId: string; year: number }) {
 
 export default function AnnualPlannerWorkspace() {
   const { user } = useAuth();
+  const searchParams = useSearchParams();
+  const focus = parseReminderFocus(searchParams);
   // This workspace has its own task creation controls; keep the finance FAB
   // from obscuring them on phone-size screens. The lease is released on exit.
   useSuppressGlobalFabsWhileOpen(true);
-  const [year, setYear] = useState(() => {
+  const [pickedYear, setPickedYear] = useState(() => {
     const now = new Date();
     return Math.min(2100, now.getFullYear() + Number(now.getMonth() === 11));
   });
+  // A reminder link decides the year until its view has opened.
+  const year = focus?.year ?? pickedYear;
+  function chooseYear(value: number) {
+    setPickedYear(value);
+    if (focus) clearReminderParams();
+  }
   return <div className="grid w-full min-w-0 gap-3 sm:gap-5" data-annual-planner-workspace="true">
     <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
       <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
         <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-blue-100 text-blue-700 sm:size-12"><CalendarRange size={23} aria-hidden="true" /></span>
         <div className="min-w-0"><h1 className="break-words text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl">Kế hoạch {year}</h1><p className="text-xs text-slate-500">01/01 – 31/12/{year}</p></div>
       </div>
-      <select aria-label="Chọn năm kế hoạch" className={FIELD.replace("w-full", "w-auto") + " font-bold"} value={year} onChange={e => setYear(Number(e.target.value))}>
+      <select aria-label="Chọn năm kế hoạch" className={FIELD.replace("w-full", "w-auto") + " font-bold"} value={year} onChange={e => chooseYear(Number(e.target.value))}>
         {Array.from({ length: 101 }, (_, i) => 2000 + i).map(y => <option key={y} value={y}>{y}</option>)}
       </select>
     </div>
-    {user && <PlannerYear key={`${user.id}:${year}`} userId={user.id} year={year} />}
+    {user && <PlannerYear key={`${user.id}:${year}`} userId={user.id} year={year} focus={focus} onFocusOpened={setPickedYear} />}
   </div>;
 }
