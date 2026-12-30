@@ -18,7 +18,7 @@ const HOLIDAY_STYLE: Record<CalendarHolidayKind, { cell: string; label: string; 
   compensatory: { cell: "bg-amber-100 font-bold text-amber-800", label: "Nghỉ bù", legend: "bg-amber-100 text-amber-800" },
   swap: { cell: "bg-amber-100 font-bold text-amber-800", label: "Nghỉ hoán đổi", legend: "bg-amber-100 text-amber-800" },
   workday: { cell: "bg-slate-100 font-semibold text-slate-700 underline", label: "Ngày làm bù", legend: "bg-slate-100 text-slate-700" },
-  reference: { cell: "border border-dashed border-violet-400 font-semibold text-violet-700", label: "Mốc tham khảo", legend: "bg-violet-50 text-violet-700" },
+  reference: { cell: "border-dashed font-semibold text-violet-700", label: "Mốc tham khảo", legend: "bg-violet-50 text-violet-700" },
 };
 
 const WIDE_QUERY = "(min-width: 768px)";
@@ -38,17 +38,19 @@ function displayDate(date: string) {
 function DayCell({ day, onSelect }: { day: CalendarDay; onSelect: (day: CalendarDay) => void }) {
   const holiday = day.holiday;
   const activeTasks = day.tasks.filter(t => t.status !== "done").length;
-  const tone = holiday ? HOLIDAY_STYLE[holiday.kind].cell : day.weekend ? "text-slate-400" : "text-slate-700";
-  const cellClass = `relative flex min-h-11 min-w-0 flex-col items-center justify-center gap-0.5 rounded-md px-0.5 pb-1.5 pt-0.5 text-xs leading-none tabular-nums sm:text-sm ${tone} ${day.today ? "ring-2 ring-inset ring-blue-600 font-extrabold" : ""}`;
+  // Notes get a separate frame; holiday and compensatory-day fills take priority.
+  const tone = holiday ? HOLIDAY_STYLE[holiday.kind].cell : day.note ? "bg-violet-100 text-violet-800" : day.weekend ? "text-slate-400" : "text-slate-700";
+  const frame = day.note ? "border-violet-500" : holiday?.kind === "reference" ? "border-violet-400" : "border-transparent";
+  const cellClass = `relative flex min-h-11 min-w-0 flex-col items-center justify-center gap-0.5 rounded-md border px-0.5 py-0.5 text-xs leading-none tabular-nums sm:text-sm ${tone} ${frame} ${day.today ? "ring-2 ring-inset ring-blue-600 font-extrabold" : ""}`;
   const name = [displayDate(day.date), day.lunar ? lunarDateLabel(day.lunar) : "", day.today ? "Hôm nay" : "", holiday?.name ?? "", day.tasks.length ? `${day.tasks.length} công việc` : "", day.note ? "Có ghi chú" : "", "Mở chi tiết ngày"].filter(Boolean).join(" · ");
   const contents = <>
-    <span className="font-semibold">{day.day}</span>
+    <span className={day.note || day.today ? "font-bold" : "font-semibold"}>{day.day}</span>
     {day.lunar && <span data-calendar-lunar={lunarDateLabel(day.lunar)} aria-hidden="true"
-      className={`max-w-full whitespace-nowrap text-[9px] font-medium leading-none tracking-tight sm:text-[10px] ${holiday ? "text-current opacity-90" : day.lunar.day === 1 || day.lunar.day === 15 ? "font-semibold text-teal-700" : "text-slate-500"}`}>{lunarDayLabel(day.lunar)}</span>}
-    {(day.tasks.length > 0 || day.note) && <span aria-hidden="true" className="absolute bottom-0.5 flex items-center gap-1">
+      className={`max-w-full whitespace-nowrap text-[9px] font-medium leading-none tracking-tight sm:text-[10px] ${holiday ? "text-current opacity-90" : day.lunar.day === 1 || day.lunar.day === 15 ? "font-semibold text-teal-700" : day.note ? "text-violet-700" : "text-slate-500"}`}>{lunarDayLabel(day.lunar)}</span>}
+    <span aria-hidden="true" data-calendar-indicators className="flex h-2.5 shrink-0 items-center justify-center gap-1">
       {!!day.tasks.length && <span data-calendar-task-indicator className={`size-1.5 rounded-full ${activeTasks ? "bg-blue-600" : "bg-emerald-600"}`} />}
-      {day.note && <span data-calendar-note-indicator className="size-1.5 rounded-[1px] bg-violet-600" />}
-    </span>}
+      {day.note && <span data-calendar-note-indicator className="inline-flex shrink-0 text-violet-700"><StickyNote size={10} strokeWidth={2.5} /></span>}
+    </span>
   </>;
   const attributes = {
     "data-calendar-date": day.date,
@@ -206,7 +208,7 @@ export default function AnnualPlannerCalendar({ plan, year, today, onViewDate, s
         <span className="flex items-center gap-1"><span className="size-3 rounded-sm bg-amber-100 ring-1 ring-inset ring-amber-300" />Nghỉ bù / hoán đổi</span>
         <span className="flex items-center gap-1"><span className="size-2 rounded-full bg-blue-600" />Có việc</span>
         <span className="flex items-center gap-1"><span className="size-2 rounded-full bg-emerald-600" />Đã xong</span>
-        <span className="flex items-center gap-1"><span className="size-2 rounded-[1px] bg-violet-600" />Ghi chú</span>
+        <span className="flex items-center gap-1"><span className="inline-flex size-3 items-center justify-center rounded-sm border border-violet-500 bg-violet-100 text-violet-700"><StickyNote size={8} strokeWidth={2.5} aria-hidden="true" /></span>Ghi chú</span>
         {calendar.days.some(h => h.kind === "workday") && <span className="flex items-center gap-1"><span className="font-semibold underline">T7</span>Làm bù</span>}
         {calendar.days.some(h => h.kind === "reference") && <span className="flex items-center gap-1"><span className="size-3 rounded-sm border border-dashed border-violet-400" />Mốc tham khảo</span>}
       </div>
