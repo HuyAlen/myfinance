@@ -57,6 +57,13 @@ a violet border, tinted cell on ordinary days and a separate note icon.
 Holiday colors stay visible, today retains its blue ring, and both task and
 note indicators have their own space below the lunar date. The focused
 month also lists note previews.
+
+The focused month on phones uses the full available panel width without
+a nested card border or duplicate visible month title. The compact toolbar
+keeps date navigation touch-friendly and provides an accessible toggle for
+the color legend; the full legend stays visible on larger screens.
+Day cells reserve a separate indicator row and note previews wrap to two
+lines. The 12-month view retains its individual month tiles.
 Holiday/lunar/task indicators and navigation to due tasks are unchanged.
 The editor retains the draft on write errors and asks before discarding edits.
 
