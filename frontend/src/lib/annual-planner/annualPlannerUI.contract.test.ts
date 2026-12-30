@@ -11,6 +11,16 @@ describe("Annual Planner route and mobile contract", () => {
     expect(workspace).toContain("useSuppressGlobalFabsWhileOpen(true)");
     expect(workspace).toContain("lg:grid-cols-[44px_minmax(0,1fr)_115px_115px_98px]");
   });
+  it("provides P1 KPI and deadline tracking without changing the P0 year storage boundary", () => {
+    expect(workspace).toContain('data-annual-planner-phase="p1"');
+    expect(workspace).toContain('data-deadline-tracker="true"');
+    expect(workspace).toContain('aria-label="Lọc deadline"');
+    expect(workspace).toContain('aria-label="Lọc sheet"');
+    expect(workspace).toContain('aria-label="Tìm công việc"');
+    expect(workspace).toContain("metricRef");
+    expect(workspace).toContain("saveAnnualPlan(userId, year");
+    expect(workspace).toContain("matchingTasks.slice(0, limit)");
+  });
   it("uses the annual selector, not the unrelated monthly financial control", () => {
     expect(header.match(/pathname !== "\/annual-planner" && <div/g)).toHaveLength(2);
     expect(workspace).toContain('aria-label="Chọn năm kế hoạch"');

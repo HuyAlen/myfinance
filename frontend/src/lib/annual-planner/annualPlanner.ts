@@ -4,9 +4,12 @@ export const SHEET_COLORS = ["pink", "emerald", "blue", "violet", "amber", "cyan
 export type SheetColor = typeof SHEET_COLORS[number];
 export type TaskStatus = "todo" | "doing" | "done";
 export type Priority = "normal" | "high";
+export type MetricDirection = "atLeast" | "atMost";
 export type PlannerSheet = {
   id: string; name: string; color: SheetColor; goal: string;
   plannedTasks: number | null; metricLabel: string; metricCurrent: string; metricTarget: string;
+  /** Optional for backward compatibility with P0 saved JSON. */
+  metricDirection?: MetricDirection;
 };
 export type PlannerTask = {
   id: string; sheetId: string; title: string; due: string; status: TaskStatus; priority: Priority; note: string;
@@ -41,6 +44,7 @@ export function validateAnnualPlan(raw: unknown, year: number): AnnualPlan {
     if (!object(s) || !id(s.id) || ids.has(s.id) || !str(s.name, 60, true) || names.has(s.name.trim().toLocaleLowerCase("vi")) ||
         s.name.trim().toLocaleLowerCase("vi") === "tổng quan" || !SHEET_COLORS.includes(s.color as SheetColor) ||
         !str(s.goal, 1000) || !str(s.metricLabel, 140) || !str(s.metricCurrent, 60) || !str(s.metricTarget, 60) ||
+        (s.metricDirection !== undefined && s.metricDirection !== "atLeast" && s.metricDirection !== "atMost") ||
         !(s.plannedTasks === null || (typeof s.plannedTasks === "number" && Number.isInteger(s.plannedTasks) && s.plannedTasks >= 0 && s.plannedTasks <= MAX_TASKS))) {
       throw new Error("Sheet không hợp lệ hoặc trùng tên.");
     }
