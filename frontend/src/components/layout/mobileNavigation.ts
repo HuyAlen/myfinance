@@ -1,4 +1,5 @@
 import {
+  Baby,
   BarChart3,
   BookOpen,
   BriefcaseBusiness,
@@ -49,6 +50,12 @@ export const MOBILE_MORE_GROUPS = [
         icon: CalendarRange,
         href: "/annual-planner",
         iconClass: "bg-blue-50 text-blue-700",
+      },
+      {
+        label: "Chăm sóc con cái",
+        icon: Baby,
+        href: "/family-care",
+        iconClass: "bg-emerald-50 text-emerald-700",
       },
       {
         label: "Định kỳ",

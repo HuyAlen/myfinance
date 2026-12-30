@@ -43,6 +43,7 @@ describe("MOBILE-NAV-SSOT-1", () => {
       "/wallets",
       "/goals",
       "/annual-planner",
+      "/family-care",
       "/recurring",
       "/categories",
       "/reports",
