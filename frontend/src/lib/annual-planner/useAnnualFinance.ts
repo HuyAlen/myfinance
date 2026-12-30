@@ -7,6 +7,8 @@ import {
   getCategories, getDebts, getForexCashTransactionsInRange, getGoalFundingTransactions, getGoals,
   getInvestments, getSavings, getTransactionsInRange, getWallets,
 } from "@/src/services/finance/financeStorage";
+import { getFinanceScopeRevision } from "@/src/services/finance/householdService";
+import { invalidateFinanceReadFlights } from "@/src/lib/performance/financeReadTransport";
 import type { FinanceData, FinanceDomain } from "./annualFinance";
 
 const READERS: { [K in FinanceDomain]-?: (year: number) => Promise<NonNullable<FinanceData[K]>> } = {
@@ -20,6 +22,16 @@ const READERS: { [K in FinanceDomain]-?: (year: number) => Promise<NonNullable<F
   transactions: year => getTransactionsInRange(`${year}-01-01`, `${year}-12-31`),
   forex: year => getForexCashTransactionsInRange(`${year}-01-01`, `${year}-12-31`),
 };
+
+/** Fresh all-or-nothing read for recording a KPI: never a cached or partial view,
+ * and never rows from a workspace that changed while loading. */
+export async function readFinance(domains: readonly FinanceDomain[], year: number): Promise<FinanceData> {
+  invalidateFinanceReadFlights();
+  const revision = getFinanceScopeRevision();
+  const entries = await Promise.all(domains.map(async domain => [domain, await READERS[domain](year)] as const));
+  if (revision !== getFinanceScopeRevision()) throw new Error("Không gian tài chính đã thay đổi. Vui lòng thử lại.");
+  return Object.fromEntries(entries) as FinanceData;
+}
 
 type Snapshot = { key: string; data: FinanceData; errors: Partial<Record<FinanceDomain, string>>; updatedAt: Date | null };
 const empty = (key: string): Snapshot => ({ key, data: {}, errors: {}, updatedAt: null });
@@ -55,7 +67,14 @@ export function useAnnualFinance(domains: readonly FinanceDomain[], year: number
     }
   }, [key, scope, version, wanted, year]);
 
-  const refresh = useCallback(() => setVersion(n => n + 1), []);
+  const refresh = useCallback(() => { invalidateFinanceReadFlights(); setVersion(n => n + 1); }, []);
+  // Realtime events can be missed while a phone tab is in the background.
+  useEffect(() => {
+    if (!wanted) return;
+    const onVisible = () => { if (document.visibilityState === "visible") refresh(); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [wanted, refresh]);
   useRealtimeTable(["wallets", "savings", "saving_transactions", "goals", "transactions", "categories", "investments", "debts", "forex_cash_transactions"], () => {
     if (wanted) refresh();
   });

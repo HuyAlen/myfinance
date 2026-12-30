@@ -9,8 +9,10 @@ import {
 import { useAuth } from "@/src/components/auth/AuthProvider";
 import AnnualPlannerCalendar from "./AnnualPlannerCalendar";
 import { evaluateSheet, FinancialGoalsPanel, FinancialKpiCard, FinancialLinkFields, toLinkDraft, toMetricLink, type LinkDraft } from "./AnnualFinance";
-import { SOURCE_META } from "@/src/lib/annual-planner/annualFinance";
-import { useAnnualFinance, type AnnualFinance } from "@/src/lib/annual-planner/useAnnualFinance";
+import FinancialHistory from "./AnnualFinanceHistory";
+import { SOURCE_META, sourceOptions } from "@/src/lib/annual-planner/annualFinance";
+import { addSnapshot, captureSnapshot, visibleSnapshots } from "@/src/lib/annual-planner/annualSnapshot";
+import { readFinance, useAnnualFinance, type AnnualFinance } from "@/src/lib/annual-planner/useAnnualFinance";
 import AnnualHabitTracker, { HABITS_TAB, HabitEditor, HabitOverviewPanel } from "./AnnualHabitTracker";
 import { toggleHabitDate } from "@/src/lib/annual-planner/annualHabit";
 import AppModal from "@/src/components/ui/AppModal";
@@ -23,7 +25,7 @@ import { formatISODateForDisplay, DEFAULT_DATE_DISPLAY_FORMAT } from "@/src/lib/
 import {
   canImportOverview, deleteSheet, importOverviewCsv, makeSheet, MAX_HABITS, MAX_SHEETS, MAX_TASKS,
   moveSheet, SHEET_COLORS, sortTasks,
-  type AnnualPlan, type PlannerHabit, type PlannerSheet, type PlannerTask, type Priority, type SheetColor, type TaskStatus, type MetricDirection,
+  type AnnualPlan, type PlannerHabit, type PlannerSheet, type PlannerTask, type KpiSnapshot, type Priority, type SheetColor, type TaskStatus, type MetricDirection,
 } from "@/src/lib/annual-planner/annualPlanner";
 import { loadAnnualPlan, saveAnnualPlan, type StoredAnnualPlan } from "@/src/lib/annual-planner/annualPlannerStorage";
 import { DEADLINE_FILTERS, deadlineBucket, deadlineCounts, deadlineText, filteredDeadlineTasks, goalProgress, metricProgress, monthlyDeadlines, taskProgress, type DeadlineFilter } from "@/src/lib/annual-planner/annualPlannerDashboard";
@@ -228,8 +230,8 @@ function MetricCard({ sheet, saving, onEdit }: { sheet: PlannerSheet; saving: bo
   </article>;
 }
 
-function OverviewDashboard({ plan, year, today, finance, saving, onSelectSheet, onAddSheet, onEditMetric, onAddTask, onOpenHabits, taskListProps }: {
-  plan: AnnualPlan; year: number; today: string; finance: AnnualFinance; saving: boolean;
+function OverviewDashboard({ plan, records, year, today, finance, saving, onSelectSheet, onAddSheet, onEditMetric, onAddTask, onOpenHabits, taskListProps }: {
+  plan: AnnualPlan; records: KpiSnapshot[]; year: number; today: string; finance: AnnualFinance; saving: boolean;
   onSelectSheet: (id: string) => void; onAddSheet: () => void; onEditMetric: (sheet: PlannerSheet) => void;
   onAddTask: (sheetId: string) => void; onOpenHabits: () => void;
   taskListProps: Omit<React.ComponentProps<typeof TaskList>, "tasks">;
@@ -298,7 +300,7 @@ function OverviewDashboard({ plan, year, today, finance, saving, onSelectSheet, 
     {progress.missing > 0 && <p className="rounded-xl border border-blue-100 bg-blue-50 px-3 py-2.5 text-xs font-medium text-blue-800" role="status">
       Đã nhập {progress.entered}/{progress.planned} việc dự kiến. Tiến độ năm tính số việc đã hoàn thành ghi nhận trên tổng dự kiến; còn {progress.missing} việc chưa nhập chi tiết.
     </p>}
-    <FinancialGoalsPanel sheets={plan.sheets} finance={finance} year={year} today={today} onOpen={onSelectSheet} />
+    <FinancialGoalsPanel sheets={plan.sheets} records={records} finance={finance} year={year} today={today} onOpen={onSelectSheet} />
     <HabitOverviewPanel plan={plan} year={year} today={today} onOpen={onOpenHabits} />
     <AnnualPlannerCalendar plan={plan} year={year} today={today} onViewDate={focusDate} />
     <section className={PANEL}>
@@ -464,6 +466,21 @@ function PlannerYear({ userId, year }: { userId: string; year: number }) {
   const sheetTasks = sheet ? plan.tasks.filter(t => t.sheetId === sheet.id) : [];
   const sheetStats = sheet ? goalProgress(sheet, sheetTasks) : null;
   const filtered = sortTasks(sheetTasks.filter(t => filter === "all" || t.status === filter));
+  const records = visibleSnapshots(plan, userId, finance.scope);
+  // Re-read before recording so the stored value is what the ledger says now.
+  async function recordKpi(target: PlannerSheet, closingDate?: string) {
+    const link = target.metricLink;
+    if (!link || !finance.scope || busy.current) return;
+    busy.current = true; setSaving(true); setError(null);
+    let next: AnnualPlan | null = null;
+    try {
+      const data = await readFinance(SOURCE_META[link.source].domains, year);
+      const refName = link.refId ? sourceOptions(link.source, data)?.find(o => o.id === link.refId)?.name ?? "" : SOURCE_META[link.source].allLabel ?? "";
+      next = addSnapshot(plan, captureSnapshot({ id: newId(), sheet: target, link, refName, owner: userId, scope: finance.scope, year, data, now: new Date(), closingDate }));
+    } catch (e) { if (mounted.current) setError(errorMessage(e)); }
+    finally { busy.current = false; if (mounted.current) setSaving(false); }
+    if (next && mounted.current) { await persist(next); finance.refresh(); }
+  }
   const saveTask = (task: PlannerTask) => persist({ ...plan, tasks: plan.tasks.some(t => t.id === task.id) ? plan.tasks.map(t => t.id === task.id ? task : t) : [...plan.tasks, task] }, () => { setTaskEditor(null); if (active !== "overview") selectSheet(task.sheetId); });
   const toggleTask = (task: PlannerTask) => { void persist({ ...plan, tasks: plan.tasks.map(t => t.id === task.id ? { ...t, status: t.status === "done" ? "todo" : "done" } : t) }); };
   const removeTask = (task: PlannerTask) => setConfirm({ title: "Xóa công việc?", description: task.title, confirmText: "Xóa", variant: "danger", onConfirm: async () => { await persist({ ...plan, tasks: plan.tasks.filter(t => t.id !== task.id) }); } });
@@ -480,7 +497,7 @@ function PlannerYear({ userId, year }: { userId: string; year: number }) {
   const removeHabit = (habit: PlannerHabit) => setConfirm({ title: "Xóa thói quen?", description: `"${habit.title}" và ${habit.doneDates.length} ngày đã check-in sẽ bị xóa. Không thể hoàn tác.`, confirmText: "Xóa", variant: "danger", onConfirm: async () => { await persist({ ...plan, habits: habits.filter(h => h.id !== habit.id) }); } });
   const taskListProps = { sheets: plan.sheets, today, saving, onToggle: toggleTask, onEdit: (task: PlannerTask) => openTask(task.sheetId, task), onDelete: removeTask };
 
-  return <div className="grid min-w-0 gap-3 sm:gap-4" data-annual-planner="p0" data-annual-planner-phase="p3">
+  return <div className="grid min-w-0 gap-3 sm:gap-4" data-annual-planner="p0" data-annual-planner-phase="p3.1">
     <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-2 sm:p-3">
       <div className="flex min-w-0 items-center gap-1">
         <div ref={tabsRef} className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto overscroll-x-contain pr-1" aria-label="Các sheet kế hoạch">
@@ -506,7 +523,7 @@ function PlannerYear({ userId, year }: { userId: string; year: number }) {
 
     {active === HABITS_TAB ? <AnnualHabitTracker key={habitSheetFilter} plan={plan} year={year} today={today} saving={saving} initialSheet={habitSheetFilter}
       onCreate={(sheetId, anchor) => openHabit(sheetId, anchor)} onToggle={toggleHabit}
-      onEdit={habit => openHabit(habit.sheetId, habit.startDate, habit)} onDelete={removeHabit} /> : !sheet ? <OverviewDashboard plan={plan} year={year} today={today} finance={finance} saving={saving}
+      onEdit={habit => openHabit(habit.sheetId, habit.startDate, habit)} onDelete={removeHabit} /> : !sheet ? <OverviewDashboard plan={plan} records={records} year={year} today={today} finance={finance} saving={saving}
       onSelectSheet={selectSheet} onAddSheet={() => openSheet()} onEditMetric={openMetric}
       onAddTask={sheetId => openTask(sheetId)} onOpenHabits={() => openHabits()} taskListProps={taskListProps} /> : <>
 
@@ -517,7 +534,7 @@ function PlannerYear({ userId, year }: { userId: string; year: number }) {
             <button type="button" className={ICON_BUTTON} aria-label="Chuyển sheet sang trái" disabled={saving || plan.sheets[0]?.id === sheet.id} onClick={() => { void persist(moveSheet(plan, sheet.id, -1)); }}><ArrowLeft size={17} /></button>
             <button type="button" className={ICON_BUTTON} aria-label="Chuyển sheet sang phải" disabled={saving || plan.sheets.at(-1)?.id === sheet.id} onClick={() => { void persist(moveSheet(plan, sheet.id, 1)); }}><ArrowRight size={17} /></button>
             <button type="button" className={ICON_BUTTON} aria-label="Sửa sheet" disabled={saving} onClick={() => openSheet(sheet)}><Pencil size={17} /></button>
-            <button type="button" className={ICON_BUTTON + " hover:text-rose-700"} aria-label="Xóa sheet" disabled={saving} onClick={() => setConfirm({ title: "Xóa sheet?", description: `Xóa "${sheet.name}" cùng ${sheetTasks.length} công việc, ${sheetHabits.length} thói quen và lịch sử check-in. Không thể hoàn tác.`, confirmText: "Xóa sheet", variant: "danger", onConfirm: async () => { await persist(deleteSheet(plan, sheet.id), () => selectSheet("overview")); } })}><Trash2 size={17} /></button>
+            <button type="button" className={ICON_BUTTON + " hover:text-rose-700"} aria-label="Xóa sheet" disabled={saving} onClick={() => setConfirm({ title: "Xóa sheet?", description: `Xóa "${sheet.name}" cùng ${sheetTasks.length} công việc, ${sheetHabits.length} thói quen, lịch sử check-in và ${(plan.snapshots ?? []).filter(r => r.sheetId === sheet.id).length} bản ghi KPI. Không thể hoàn tác.`, confirmText: "Xóa sheet", variant: "danger", onConfirm: async () => { await persist(deleteSheet(plan, sheet.id), () => selectSheet("overview")); } })}><Trash2 size={17} /></button>
           </div>
         </div>
         <div className="grid min-w-0 gap-3 rounded-xl bg-slate-50 p-3 sm:grid-cols-[minmax(0,1fr)_minmax(160px,0.55fr)]">
@@ -525,10 +542,13 @@ function PlannerYear({ userId, year }: { userId: string; year: number }) {
           <div className="min-w-0 self-center">{sheetStats && <><div className="mb-2 flex items-center justify-between gap-2 text-sm"><span className="text-slate-600">{sheetStats.done}/{sheetStats.planned} việc</span><strong className="tabular-nums text-slate-900">{sheetStats.percent === null ? "—" : `${sheetStats.percent}%`}</strong></div><Progress percent={sheetStats.percent ?? 0} color={sheet.color} />{sheetStats.missing > 0 && <p className="mt-2 text-xs text-slate-500">Đã nhập {sheetStats.entered}/{sheetStats.planned} việc dự kiến</p>}</>}</div>
         </div>
       </section>
-      {sheet.metricLink ? <FinancialKpiCard sheet={{ ...sheet, metricLink: sheet.metricLink }} finance={finance} year={year} today={today} saving={saving} onEdit={() => openMetric(sheet)} /> : <>
+      {sheet.metricLink ? <FinancialKpiCard sheet={{ ...sheet, metricLink: sheet.metricLink }} records={records} finance={finance} year={year} today={today} saving={saving} onEdit={() => openMetric(sheet)} /> : <>
         <MetricCard sheet={sheet} saving={saving} onEdit={() => openMetric(sheet)} />
         <button type="button" className={SECONDARY + " justify-self-start"} disabled={saving} onClick={() => openMetric(sheet, true)}><Link2 size={16} />Liên kết dữ liệu tài chính</button>
       </>}
+      {(sheet.metricLink || plan.snapshots?.some(r => r.sheetId === sheet.id)) && <FinancialHistory key={sheet.id} sheet={sheet} records={records.filter(r => r.sheetId === sheet.id)}
+        hidden={(plan.snapshots ?? []).filter(r => r.sheetId === sheet.id).length - records.filter(r => r.sheetId === sheet.id).length}
+        finance={finance} year={year} today={today} saving={saving} onRecord={closingDate => { void recordKpi(sheet, closingDate); }} />}
       <div className={PANEL + " flex min-w-0 flex-wrap items-center justify-between gap-2"}>
         <div className="flex min-w-0 items-center gap-2"><ListChecks size={19} className="shrink-0 text-emerald-600"/><span className="text-sm font-bold text-slate-900">{sheetHabits.length} thói quen</span></div>
         <button className={SECONDARY} type="button" onClick={() => openHabits(sheet.id)}>Theo dõi thói quen<ChevronRight size={16}/></button>
