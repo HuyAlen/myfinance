@@ -5,7 +5,6 @@ import { ClipboardCopy, NotebookPen, Trash2 } from "lucide-react";
 import AppModal from "@/src/components/ui/AppModal";
 import ConfirmDialog, { type PendingConfirm } from "@/src/components/ui/ConfirmDialog";
 import FormattedDateInput from "@/src/components/ui/FormattedDateInput";
-import { SaveError } from "@/src/components/ui/SaveError";
 import { useToast } from "@/src/components/ui/ToastProvider";
 import { DEFAULT_DATE_DISPLAY_FORMAT } from "@/src/lib/date/dateDisplay";
 import { addDays, MEAL_SLOTS, type MealEntry, type MealSlot } from "@/src/lib/family-care/familyCare";
@@ -14,7 +13,7 @@ import {
   stamp, stampOf, timeOf, upsertCare, type CareEntry, type CareKind,
 } from "@/src/lib/family-care/careLog";
 import type { FamilyCareData } from "@/src/lib/family-care/useFamilyCare";
-import { AllergyWarning, chip, DANGER, Field, FIELD, PRIMARY, SECONDARY } from "./shared";
+import { AllergyWarning, chip, Choice, DANGER, Field, FIELD, FormFooter, parseNumber, SECONDARY } from "./shared";
 
 /** `entry` edits one record; `plan` records a planned dish. */
 export type CareDraft = { kind: CareKind; date: string; childIds: string[]; entry?: CareEntry; plan?: MealEntry };
@@ -27,14 +26,6 @@ const perChild = (e: CareEntry): PerChild => ({
   ...(e.kind === "meal" ? { amount: text(e.amount), unit: e.unit, level: e.level, liking: e.liking, reaction: e.reaction } : {}),
   ...(e.kind === "milk" ? { milkType: e.milkType, prepared: text(e.preparedMl), consumed: text(e.consumedMl) } : {}),
 });
-/** "" is "not recorded"; anything unreadable is rejected rather than saved as 0. */
-function number(value: string, max: number) {
-  if (!value.trim()) return null;
-  const n = Number(value.trim().replace(",", "."));
-  if (!Number.isFinite(n) || n < 0 || n > max) throw new Error(`Nhập số từ 0 đến ${max}.`);
-  return n;
-}
-
 export default function CareDialog({ draft, data, entries, onClose }: { draft: CareDraft; data: FamilyCareData; entries: CareEntry[]; onClose: () => void }) {
   const library = data.library!;
   const { entry, plan } = draft;
@@ -102,17 +93,17 @@ export default function CareDialog({ draft, data, entries, onClose }: { draft: C
       const base = { id: idFor(childId), childId, at, note: (separate ? v.note : note).trim() };
       if (kind === "meal") return {
         ...base, kind, slot, slotName: slot === "other" ? slotName.trim() : "", foodId: food?.id ?? "", foodName: foodName.trim().slice(0, 80),
-        planId: meal?.planId ?? plan?.id ?? "", amount: number(v.amount, CARE_LIMITS.amount), unit: v.unit.trim().slice(0, 20),
+        planId: meal?.planId ?? plan?.id ?? "", amount: parseNumber(v.amount, 0, CARE_LIMITS.amount), unit: v.unit.trim().slice(0, 20),
         level: v.level as "", liking: v.liking as "", reaction: v.reaction.trim(),
       };
       if (kind === "milk") {
-        const prepared = number(v.prepared, CARE_LIMITS.ml), consumed = number(v.consumed, CARE_LIMITS.ml);
+        const prepared = parseNumber(v.prepared, 0, CARE_LIMITS.ml), consumed = parseNumber(v.consumed, 0, CARE_LIMITS.ml);
         if (prepared === null && consumed === null) throw new Error("Nhập lượng đã uống hoặc lượng đã pha.");
         return { ...base, kind, milkType: v.milkType.trim().slice(0, 60), preparedMl: prepared, consumedMl: consumed };
       }
       if (kind === "sleep") return { ...base, kind, sleepType, end };
       if (kind === "diaper") return { ...base, kind, diaper: diaper as "wet" };
-      return { ...base, kind, activity: activity as "bath", minutes: number(minutes, CARE_LIMITS.duration) };
+      return { ...base, kind, activity: activity as "bath", minutes: parseNumber(minutes, 0, CARE_LIMITS.duration) };
     });
   }
 
@@ -136,10 +127,6 @@ export default function CareDialog({ draft, data, entries, onClose }: { draft: C
     title: "Xóa bản ghi?", description: "Bản ghi này sẽ bị xóa khỏi nhật ký.", confirmText: "Xóa", variant: "danger",
     onConfirm: async () => { if (await data.updateCare([monthOf(entry!.at)], current => current.filter(e => e.id !== entry!.id))) onClose(); },
   });
-  const choice = (options: readonly (readonly [string, string])[], selected: string, pick: (key: string) => void, label: string) =>
-    <div className="flex flex-wrap gap-2" role="group" aria-label={label}>
-      {options.map(([key, name]) => <button key={key} type="button" className={chip(selected === key)} aria-pressed={selected === key} onClick={() => { setProblem(null); pick(key); }}>{name}</button>)}
-    </div>;
   const title = `${entry ? "Sửa" : "Ghi nhận"}: ${CARE_KINDS.find(([k]) => k === kind)![1]}`;
 
   return <>
@@ -167,7 +154,7 @@ export default function CareDialog({ draft, data, entries, onClose }: { draft: C
           <AllergyWarning food={food} kids={chosen} />
         </>}
         {kind === "sleep" && <>
-          {choice(SLEEP_TYPES, sleepType, key => setSleepType(key as "day"), "Loại giấc ngủ")}
+          <Choice label="Loại giấc ngủ" options={SLEEP_TYPES} selected={sleepType} onPick={key => { setProblem(null); setSleepType(key as "day"); }} />
           <div className="grid min-w-0 grid-cols-1 gap-3 min-[380px]:grid-cols-[minmax(0,1fr)_9rem]">
             <div className="grid min-w-0 content-start gap-1.5">
               <label htmlFor="care-end-date" className="text-sm font-semibold text-slate-700">Ngày thức dậy</label>
@@ -179,9 +166,9 @@ export default function CareDialog({ draft, data, entries, onClose }: { draft: C
           {endTime && time && endDate === date && endTime <= time && date < dateOf(nowStamp) &&
             <button type="button" className={SECONDARY + " justify-self-start"} onClick={() => setEndDate(addDays(date, 1))}>Qua đêm: thức dậy ngày hôm sau</button>}
         </>}
-        {kind === "diaper" && choice(DIAPERS, diaper, key => setDiaper(key as "wet"), "Loại tã")}
+        {kind === "diaper" && <Choice label="Loại tã" options={DIAPERS} selected={diaper} onPick={key => { setProblem(null); setDiaper(key as "wet"); }} />}
         {kind === "activity" && <>
-          {choice(ACTIVITIES, activity, key => setActivity(key as "bath"), "Loại hoạt động")}
+          <Choice label="Loại hoạt động" options={ACTIVITIES} selected={activity} onPick={key => { setProblem(null); setActivity(key as "bath"); }} />
           <Field label="Thời lượng (phút, không bắt buộc)"><input className={FIELD} inputMode="numeric" value={minutes} onChange={e => setMinutes(e.target.value)} /></Field>
         </>}
 
@@ -196,12 +183,12 @@ export default function CareDialog({ draft, data, entries, onClose }: { draft: C
             </div>
             <Field label="Loại sữa"><input className={FIELD} list="care-milk-types" maxLength={60} value={v.milkType} onChange={e => set(child.id, { milkType: e.target.value })} /></Field>
           </> : <>
-            {choice(EAT_LEVELS, v.level, key => set(child.id, { level: v.level === key ? "" : key }), `Mức độ ăn của ${child.nickname}`)}
+            <Choice label={`Mức độ ăn của ${child.nickname}`} options={EAT_LEVELS} selected={v.level} onPick={key => set(child.id, { level: v.level === key ? "" : key })} />
             <div className="grid min-w-0 grid-cols-2 gap-3">
               <Field label="Lượng ăn"><input className={FIELD} inputMode="decimal" value={v.amount} onChange={e => set(child.id, { amount: e.target.value })} /></Field>
               <Field label="Đơn vị"><input className={FIELD} list="care-units" maxLength={20} value={v.unit} onChange={e => set(child.id, { unit: e.target.value })} /></Field>
             </div>
-            {choice(LIKINGS, v.liking, key => set(child.id, { liking: v.liking === key ? "" : key }), `Mức độ yêu thích của ${child.nickname}`)}
+            <Choice label={`Mức độ yêu thích của ${child.nickname}`} options={LIKINGS} selected={v.liking} onPick={key => set(child.id, { liking: v.liking === key ? "" : key })} />
             <Field label="Phản ứng phụ huynh quan sát"><input className={FIELD} maxLength={500} value={v.reaction} onChange={e => set(child.id, { reaction: e.target.value })} /></Field>
           </>}
           <Field label="Ghi chú"><input className={FIELD} maxLength={500} value={v.note} onChange={e => set(child.id, { note: e.target.value })} /></Field>
@@ -209,13 +196,7 @@ export default function CareDialog({ draft, data, entries, onClose }: { draft: C
         {!separate && <Field label="Ghi chú"><input className={FIELD} maxLength={500} value={note} onChange={e => setNote(e.target.value)} /></Field>}
 
         {entry && <button type="button" className={DANGER + " justify-self-start"} disabled={data.saving} onClick={remove}><Trash2 size={16} />Xóa bản ghi</button>}
-        <div className="sticky bottom-0 -mx-4 grid gap-2 border-t border-slate-200 bg-white px-4 py-3 sm:-mx-6 sm:px-6">
-          <SaveError message={problem ?? data.error} />
-          <div className="grid grid-cols-2 gap-2 sm:flex sm:justify-end">
-            <button type="button" className={SECONDARY} onClick={onClose}>Hủy</button>
-            <button type="submit" className={PRIMARY} disabled={data.saving}>{data.saving ? "Đang lưu…" : "Lưu"}</button>
-          </div>
-        </div>
+        <FormFooter error={problem ?? data.error} saving={data.saving} onClose={onClose} />
       </form>
     </AppModal>
     <ConfirmDialog action={confirm} onCancel={() => setConfirm(null)} />

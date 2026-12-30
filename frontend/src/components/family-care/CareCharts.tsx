@@ -4,9 +4,8 @@ import { useState } from "react";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { shortDate, type Child, type ChildColor } from "@/src/lib/family-care/familyCare";
 import { daysEnding, daySummary, formatDuration, type CareEntry } from "@/src/lib/family-care/careLog";
-import { chip, PANEL } from "./shared";
+import { chip, CHILD_HEX as HEX, PANEL } from "./shared";
 
-const HEX: Record<ChildColor, string> = { mint: "#10b981", pink: "#ec4899", blue: "#3b82f6", violet: "#8b5cf6", amber: "#f59e0b", slate: "#64748b" };
 /** Lighter step of the same hue for day sleep, so the legend can tell it from night. */
 const LIGHT: Record<ChildColor, string> = { mint: "#6ee7b7", pink: "#f9a8d4", blue: "#93c5fd", violet: "#c4b5fd", amber: "#fcd34d", slate: "#cbd5e1" };
 type Series = { key: string; name: string; color: string; stack: string };

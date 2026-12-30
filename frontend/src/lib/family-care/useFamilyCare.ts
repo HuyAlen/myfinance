@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { monthOf, type CareEntry } from "./careLog";
+import { healthKey, type HealthEntry } from "./healthLog";
 import { yearOf, type Library, type MealEntry } from "./familyCare";
-import { ConflictError, loadCare, loadImages, loadLibrary, loadMeals, saveCare, saveImage, saveLibrary, saveMeals, SetupError, type Stored } from "./familyCareStorage";
+import { ConflictError, listHealthKeys, loadCare, loadHealth, loadImages, loadLibrary, loadMeals, saveCare, saveHealth, saveImage, saveLibrary, saveMeals, SetupError, type Stored } from "./familyCareStorage";
 
 const message = (e: unknown) => e instanceof Error ? e.message : "Đã xảy ra lỗi. Vui lòng thử lại.";
 
@@ -14,6 +15,7 @@ type Source<K extends string | number, E> = {
 };
 const MEALS: Source<number, MealEntry> = { load: loadMeals, save: saveMeals, keyOf: e => yearOf(e.date) };
 const CARE: Source<string, CareEntry> = { load: loadCare, save: saveCare, keyOf: e => monthOf(e.at) };
+const HEALTH: Source<string, HealthEntry> = { load: loadHealth, save: saveHealth, keyOf: healthKey };
 
 type Run = (work: () => Promise<void>) => Promise<boolean>;
 
@@ -105,6 +107,11 @@ export function useFamilyCare(userId: string, years: readonly number[], months: 
   useEffect(() => { loadLibrary(userId).then(keepLibrary).catch(fail); }, [userId, retry, keepLibrary, fail]);
   const meals = usePartitions(MEALS, userId, years, retry, fail, run);
   const care = usePartitions(CARE, userId, months, retry, fail, run);
+  // Health history is loaded whole: whichever documents exist, plus the ones a new record goes to.
+  const [healthKeys, setHealthKeys] = useState<string[] | null>(null);
+  useEffect(() => { listHealthKeys(userId).then(setHealthKeys).catch(fail); }, [userId, retry, fail]);
+  const wantedHealth = healthKeys ? [...new Set([...healthKeys, "growth", "plans", String(new Date().getFullYear())])] : [];
+  const health = usePartitions(HEALTH, userId, wantedHealth, retry, fail, run);
 
   const photoKey = library ? [...library.document.children, ...library.document.foods].map(i => i.photoId).filter(Boolean).join(",") : "";
   useEffect(() => {
@@ -134,15 +141,16 @@ export function useFamilyCare(userId: string, years: readonly number[], months: 
 
   function reload() {
     requestedImages.current.clear();
-    meals.clear(); care.clear();
+    meals.clear(); care.clear(); health.clear(); setHealthKeys(null);
     libraryRef.current = null; setLibrary(null);
     setLoadError(null); setNotReady(false); setError(null);
     setRetry(n => n + 1);
   }
 
   return {
-    library: library?.document ?? null, meals: meals.docs, care: care.docs, images, loadError, notReady, error, saving,
-    clearError: () => setError(null), updateLibrary, updateEntries: meals.update, readYear: meals.read, updateCare: care.update, addImage, reload,
+    library: library?.document ?? null, meals: meals.docs, care: care.docs, health: health.docs, images,
+    healthLoaded: Boolean(healthKeys) && wantedHealth.every(key => health.docs[key]), loadError, notReady, error, saving,
+    clearError: () => setError(null), updateLibrary, updateEntries: meals.update, readYear: meals.read, updateCare: care.update, updateHealth: health.update, addImage, reload,
   };
 }
 export type FamilyCareData = ReturnType<typeof useFamilyCare>;

@@ -15,6 +15,9 @@ export type Child = {
   id: string; nickname: string; fullName: string; birthDate: string; gender: "" | "male" | "female";
   color: ChildColor; avatar: string; photoId: string; note: string;
   allergies: string[]; likes: string[]; dislikes: string[]; archived: boolean;
+  /* P3, all optional so earlier profiles stay valid. */
+  gestationWeeks?: number | null; gestationDays?: number | null; birthWeightKg?: number | null; birthLengthCm?: number | null;
+  birthType?: "" | "single" | "twin" | "multiple"; history?: string;
 };
 export type Food = {
   id: string; name: string; photoId: string; category: string; ingredients: string[]; recipe: string;
@@ -42,12 +45,15 @@ const list = (v: unknown, max: number, each: (item: unknown) => boolean) => Arra
 const words = (v: unknown) => list(v, LIMITS.list, item => str(item, 80, true));
 const uniqueIds = (v: unknown[]) => new Set(v.map(item => (item as { id: string }).id)).size === v.length;
 
+const optional = (v: unknown, min: number, max: number) => v === undefined || v === null || (typeof v === "number" && v >= min && v <= max);
 function validChild(c: unknown) {
   return object(c) && isId(c.id) && str(c.nickname, 40, true) && str(c.fullName, 80) &&
     str(c.birthDate, 10) && (c.birthDate === "" || isValidISODate(c.birthDate)) &&
     ["", "male", "female"].includes(c.gender as string) && CHILD_COLORS.includes(c.color as ChildColor) &&
     str(c.avatar, 8) && (c.photoId === "" || isId(c.photoId)) && str(c.note, 1000) &&
-    words(c.allergies) && words(c.likes) && words(c.dislikes) && typeof c.archived === "boolean";
+    words(c.allergies) && words(c.likes) && words(c.dislikes) && typeof c.archived === "boolean" &&
+    optional(c.gestationWeeks, 20, 45) && optional(c.gestationDays, 0, 6) && optional(c.birthWeightKg, 0.2, 10) && optional(c.birthLengthCm, 20, 70) &&
+    [undefined, "", "single", "twin", "multiple"].includes(c.birthType as string | undefined) && (c.history === undefined || str(c.history, 2000));
 }
 function validFood(f: unknown) {
   return object(f) && isId(f.id) && str(f.name, 80, true) && (f.photoId === "" || isId(f.photoId)) && str(f.category, 40) &&

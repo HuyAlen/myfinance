@@ -1,5 +1,6 @@
 import { supabase } from "@/src/lib/supabase";
 import { emptyCare, validateCare, type CareMonth } from "./careLog";
+import { emptyHealth, isHealthKey, validateHealth, type HealthDoc } from "./healthLog";
 import { emptyLibrary, emptyMeals, isId, LIMITS, validateLibrary, validateMeals, type Library, type MealYear } from "./familyCare";
 
 const LOCAL_UI_MODE = process.env.NODE_ENV === "development" && process.env.NEXT_PUBLIC_LOCAL_UI_MODE === "true";
@@ -55,6 +56,7 @@ async function saveDoc<T>(userId: string, doc: string, document: T, revision: nu
   if (missingTable(error?.code)) throw new SetupError();
   // Before family-care-p2.sql the doc name check rejects care months.
   if (error?.code === "23514" && doc.startsWith("care-")) throw new SetupError("Máy chủ chưa nhận được nhật ký. Cần chạy migration Family Care P2.");
+  if (error?.code === "23514" && doc.startsWith("health-")) throw new SetupError("Máy chủ chưa nhận được hồ sơ sức khỏe. Cần chạy migration Family Care P3.");
   if (error?.code === "23505" || (!error && !data)) throw new ConflictError();
   if (error || !data) throw new Error("Không lưu được. Kiểm tra kết nối rồi thử lại.");
   return { document, revision: data.revision };
@@ -72,6 +74,28 @@ export const loadCare = (userId: string, month: string) =>
   loadDoc<CareMonth>(userId, `care-${month}`, emptyCare, raw => validateCare(raw, month));
 export const saveCare = async (userId: string, month: string, document: CareMonth, revision: number | null) =>
   saveDoc(userId, `care-${month}`, validateCare(document, month), revision);
+
+export const loadHealth = (userId: string, key: string) =>
+  loadDoc<HealthDoc>(userId, `health-${key}`, emptyHealth, raw => validateHealth(raw, key));
+export const saveHealth = async (userId: string, key: string, document: HealthDoc, revision: number | null) =>
+  saveDoc(userId, `health-${key}`, validateHealth(document, key), revision);
+
+/** Which health documents exist, so the whole history can be loaded. */
+export async function listHealthKeys(userId: string): Promise<string[]> {
+  await verifyOwner(userId);
+  let docs: string[];
+  if (LOCAL_UI_MODE) {
+    const prefix = demoKey(userId, "health-");
+    docs = Object.keys(localStorage).filter(key => key.startsWith(prefix)).map(key => "health-" + key.slice(prefix.length));
+  } else {
+    const { data, error } = await supabase.from(TABLE).select("doc").eq("user_id", userId).like("doc", "health-%");
+    await verifyOwner(userId);
+    if (missingTable(error?.code)) throw new SetupError();
+    if (error) throw new Error("Không tải được dữ liệu. Kiểm tra kết nối rồi thử lại.");
+    docs = (data ?? []).map(row => row.doc as string);
+  }
+  return docs.map(doc => doc.slice("health-".length)).filter(isHealthKey);
+}
 
 /** Thumbnails are their own rows so the library stays small. Never a public URL. */
 const isImage = (data: unknown): data is string =>
