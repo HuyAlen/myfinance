@@ -26,3 +26,24 @@ Sources (Government of Vietnam):
 - 24 November (28/2026/QH16): https://xaydungchinhsach.chinhphu.vn/toan-van-nghi-quyet-so-28-2026-qh16-ve-phat-trien-van-hoa-viet-nam-119260508142130402.htm
 - Effective date of 52/2026/QH16: https://congbao.chinhphu.vn/van-ban/luat-so-52-2026-qh16-472146/72155.htm
 - Article 112: https://xaydungchinhsach.chinhphu.vn/chi-tiet-quy-dinh-ve-thoi-gian-nghi-ngoi-nghi-le-nghi-tet-cua-nguoi-lao-dong-119261228085248288.htm
+
+### Vietnamese lunar labels
+
+Both calendar views show the Gregorian day on the upper line and the
+Vietnamese lunar day below. On lunar month starts the label is `1/month`;
+`N` denotes an intercalary month. The full lunar date is included in the
+accessible day label, tooltip, and the existing holiday/task detail dialog.
+Holiday, compensatory-day, today and task indicators retain their semantics.
+
+The converter is date-only and uses Vietnam's UTC+7 civil calendar, with
+astronomical new moons and principal solar terms (Meeus chapters 25 and 49;
+NASA Delta T estimates). It covers the existing 2000–2100 planner selector,
+does not call a network service, and does not alter holiday schedules or
+persist lunar dates. Predictions for astronomical events close to midnight,
+especially in distant future years, can change with improved ephemerides
+or Delta T data. This is not a new official holiday schedule.
+
+Tests cover reviewed Tết dates, Vietnam/China's distinct 2007 Tết date,
+Giỗ Tổ 2027, leap months in 2025 and 2033, and date continuity across the
+entire supported interval. Browser and real iPhone visual acceptance is
+separate from render and contract tests.

@@ -4,6 +4,7 @@ import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 import AppModal from "@/src/components/ui/AppModal";
 import { buildAnnualCalendar, defaultCalendarMonth, vietnamHolidays, type CalendarDay, type CalendarHolidayKind, type CalendarMonth } from "@/src/lib/annual-planner/annualCalendar";
+import { lunarDateLabel, lunarDayLabel } from "@/src/lib/date/vietnameseLunar";
 import type { AnnualPlan } from "@/src/lib/annual-planner/annualPlanner";
 
 const WEEKDAYS = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
@@ -35,11 +36,13 @@ function DayCell({ day, onSelect }: { day: CalendarDay; onSelect: (day: Calendar
   const holiday = day.holiday;
   const activeTasks = day.tasks.filter(t => t.status !== "done").length;
   const tone = holiday ? HOLIDAY_STYLE[holiday.kind].cell : day.weekend ? "text-slate-400" : "text-slate-700";
-  const cellClass = `relative flex min-h-11 min-w-0 items-center justify-center rounded-md text-xs tabular-nums sm:min-h-8 sm:text-sm ${tone} ${day.today ? "ring-2 ring-inset ring-blue-600 font-extrabold" : ""}`;
-  const name = [displayDate(day.date), day.today ? "Hôm nay" : "", holiday?.name ?? "", day.tasks.length ? `${day.tasks.length} công việc` : ""].filter(Boolean).join(" · ");
+  const cellClass = `relative flex min-h-11 min-w-0 flex-col items-center justify-center gap-0.5 rounded-md px-0.5 pb-1.5 pt-0.5 text-xs leading-none tabular-nums sm:text-sm ${tone} ${day.today ? "ring-2 ring-inset ring-blue-600 font-extrabold" : ""}`;
+  const name = [displayDate(day.date), day.lunar ? lunarDateLabel(day.lunar) : "", day.today ? "Hôm nay" : "", holiday?.name ?? "", day.tasks.length ? `${day.tasks.length} công việc` : ""].filter(Boolean).join(" · ");
   const contents = <>
-    <span>{day.day}</span>
-    {!!day.tasks.length && <span aria-hidden="true" className={`absolute bottom-0.5 size-1.5 rounded-full ${activeTasks ? "bg-blue-600" : "bg-emerald-600"}`} />}
+    <span className="font-semibold">{day.day}</span>
+    {day.lunar && <span data-calendar-lunar={lunarDateLabel(day.lunar)} aria-hidden="true"
+      className={`max-w-full whitespace-nowrap text-[9px] font-medium leading-none tracking-tight sm:text-[10px] ${holiday ? "text-current opacity-90" : day.lunar.day === 1 || day.lunar.day === 15 ? "font-semibold text-teal-700" : "text-slate-500"}`}>{lunarDayLabel(day.lunar)}</span>}
+    {!!day.tasks.length && <span aria-hidden="true" className={`absolute bottom-0.5 size-1 rounded-full ${activeTasks ? "bg-blue-600" : "bg-emerald-600"}`} />}
   </>;
   const attributes = {
     "data-calendar-date": day.date,
@@ -49,7 +52,7 @@ function DayCell({ day, onSelect }: { day: CalendarDay; onSelect: (day: Calendar
   };
   return holiday || day.tasks.length
     ? <button type="button" className={cellClass + " hover:ring-2 hover:ring-inset hover:ring-blue-400 focus-visible:ring-2 focus-visible:ring-blue-500"} {...attributes} aria-label={name} title={name} onClick={() => onSelect(day)}>{contents}</button>
-    : <span className={cellClass} {...attributes} aria-label={name}>{contents}</span>;
+    : <span className={cellClass} {...attributes} aria-label={name} title={name}>{contents}</span>;
 }
 
 function MonthCard({ month, selected, current, yearView, onSelect }: { month: CalendarMonth; selected: boolean; current: boolean; yearView: boolean; onSelect: (day: CalendarDay) => void }) {
@@ -67,7 +70,7 @@ function MonthCard({ month, selected, current, yearView, onSelect }: { month: Ca
     </div>
     <div className="grid min-w-0 grid-cols-7 gap-0.5" aria-label={`Lịch tháng ${month.month}`}>
       {WEEKDAYS.map((label, i) => <span key={label} className={`pb-1 text-center text-[11px] font-semibold ${i >= 5 ? "text-slate-400" : "text-slate-500"}`}>{label}</span>)}
-      {cells.map((cell, i) => cell ? <DayCell key={cell.date} day={cell} onSelect={onSelect} /> : <span key={`empty-${i}`} aria-hidden="true" className="min-h-11 sm:min-h-8" />)}
+      {cells.map((cell, i) => cell ? <DayCell key={cell.date} day={cell} onSelect={onSelect} /> : <span key={`empty-${i}`} aria-hidden="true" className="min-h-11" />)}
     </div>
     {!!holidayNames.length && <p className="break-words text-xs leading-4 text-slate-600">{holidayNames.join(" · ")}</p>}
   </section>;
@@ -114,6 +117,7 @@ export default function AnnualPlannerCalendar({ plan, year, today, onViewDate }:
         {currentYear && <button type="button" className={CONTROLS + " px-2 text-xs"} onClick={() => chooseMonth(initialMonth)}>Hôm nay</button>}
       </div>
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-slate-600" aria-label="Chú thích lịch">
+        <span className="flex items-center gap-1"><span className="font-semibold text-teal-700 tabular-nums">1/8</span>Âm lịch · N: nhuận</span>
         <span className="flex items-center gap-1"><span className="size-3 rounded-sm bg-rose-100 ring-1 ring-inset ring-rose-300" />Lễ / Tết</span>
         <span className="flex items-center gap-1"><span className="size-3 rounded-sm bg-amber-100 ring-1 ring-inset ring-amber-300" />Nghỉ bù / hoán đổi</span>
         <span className="flex items-center gap-1"><span className="size-2 rounded-full bg-blue-600" />Có việc</span>
@@ -129,7 +133,7 @@ export default function AnnualPlannerCalendar({ plan, year, today, onViewDate }:
       {calendar.reviewed ? <>Lịch tham khảo theo lịch nghỉ của công chức, viên chức và tuần làm việc T2–T6; lịch doanh nghiệp có thể khác. <a className="font-semibold text-blue-700 underline decoration-blue-300 underline-offset-2" href={calendar.source!} target="_blank" rel="noreferrer">Nguồn Chính phủ</a>.</>
         : "Năm này chưa có lịch nghỉ được đối chiếu. Chỉ hiển thị các mốc lễ cố định và mùng 1 Tết tham khảo (nếu có), chưa đánh dấu nghỉ bù."}
     </p>
-    {selectedDay && <AppModal open title={displayDate(selectedDay.date)} description={selectedDay.today ? "Hôm nay" : undefined} icon={<CalendarDays size={20} />} onClose={() => setSelectedDate(null)}>
+    {selectedDay && <AppModal open title={displayDate(selectedDay.date)} description={[selectedDay.lunar ? lunarDateLabel(selectedDay.lunar) : "", selectedDay.today ? "Hôm nay" : ""].filter(Boolean).join(" · ") || undefined} icon={<CalendarDays size={20} />} onClose={() => setSelectedDate(null)}>
       <div className="grid gap-3 p-4 sm:p-6">
         {selectedDay.holiday && <div className={`grid gap-1 rounded-xl p-3 ${HOLIDAY_STYLE[selectedDay.holiday.kind].legend}`}>
           <p className="text-xs font-semibold">{HOLIDAY_STYLE[selectedDay.holiday.kind].label}</p>

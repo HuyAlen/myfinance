@@ -36,6 +36,11 @@ describe("Annual Planner route and mobile contract", () => {
     expect(calendar).toContain('data-annual-calendar="true"');
     expect(calendar).toContain('data-calendar-date');
     expect(calendar).toContain('data-calendar-holiday');
+    expect(calendar).toContain('data-calendar-lunar={lunarDateLabel(day.lunar)}');
+    expect(calendar).toContain('lunarDayLabel(day.lunar)');
+    expect(calendar).toContain('lunarDateLabel(selectedDay.lunar)');
+    expect(calendar).toContain('flex-col items-center justify-center');
+    expect(calendar).toContain('absolute bottom-0.5 size-1');
     expect(calendar).toContain('wide ? "year" : "month"');
     expect(calendar).toContain('onViewDate(selectedDay.date)');
   });

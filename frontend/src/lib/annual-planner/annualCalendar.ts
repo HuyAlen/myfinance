@@ -1,4 +1,5 @@
 import { getMonthDateRange, isValidISODate } from "@/src/lib/date/calendarDate";
+import { vietnameseLunarDate, type VietnameseLunarDate } from "@/src/lib/date/vietnameseLunar";
 import { VIETNAMESE_TET_DAY } from "@/src/lib/seasonal-auth";
 import type { PlannerTask } from "./annualPlanner";
 
@@ -54,7 +55,7 @@ export function vietnamHolidays(year: number): { reviewed: boolean; days: Calend
   return { reviewed: source !== null, days: days.sort((a, b) => a.date.localeCompare(b.date)), source };
 }
 
-export type CalendarDay = { date: string; day: number; weekend: boolean; today: boolean; holiday?: CalendarHoliday; tasks: PlannerTask[] };
+export type CalendarDay = { date: string; day: number; lunar: VietnameseLunarDate | null; weekend: boolean; today: boolean; holiday?: CalendarHoliday; tasks: PlannerTask[] };
 export type CalendarMonth = { month: number; cells: (CalendarDay | null)[]; holidays: CalendarHoliday[]; dueCount: number };
 
 /** Calendar dates remain date-only; UTC is used solely for weekday arithmetic. */
@@ -77,7 +78,7 @@ export function buildAnnualCalendar(year: number, today: string, tasks: readonly
       const day = index - offset + 1;
       if (day < 1 || day > count) return null;
       const date = `${key}-${String(day).padStart(2, "0")}`;
-      return { date, day, weekend: index % 7 >= 5, today: today === date, holiday: holidayByDate.get(date), tasks: byDate.get(date) ?? [] };
+      return { date, day, lunar: vietnameseLunarDate(date), weekend: index % 7 >= 5, today: today === date, holiday: holidayByDate.get(date), tasks: byDate.get(date) ?? [] };
     });
     return {
       month, cells,
