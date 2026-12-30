@@ -10,7 +10,7 @@ vi.mock("@/src/lib/supabase", () => {
   return { supabase: { from: () => query, auth: { getSession: async () => ({ data: { session: { user: { id: db.session } } }, error: null }) } } };
 });
 
-import { ConflictError, loadLibrary, loadMeals, saveImage, saveLibrary, SetupError } from "./familyCareStorage";
+import { ConflictError, loadCare, loadLibrary, loadMeals, saveCare, saveImage, saveLibrary, SetupError } from "./familyCareStorage";
 import { emptyLibrary } from "./familyCare";
 
 beforeEach(() => { db.session = "user-a"; db.result = { data: null, error: null }; db.filters = []; });
@@ -30,6 +30,12 @@ describe("family care storage", () => {
     expect(db.filters).toContainEqual(["revision", 3]);
     db.result = { data: null, error: { code: "PGRST205" } };
     await expect(loadLibrary("user-a")).rejects.toBeInstanceOf(SetupError);
+  });
+  it("reads care months and says when the P2 migration is missing", async () => {
+    expect((await loadCare("user-a", "2027-01")).document.entries).toEqual([]);
+    expect(db.filters).toContainEqual(["doc", "care-2027-01"]);
+    db.result = { data: null, error: { code: "23514" } };
+    await expect(saveCare("user-a", "2027-01", { version: 1, entries: [] }, null)).rejects.toThrow("migration Family Care P2");
   });
   it("accepts only small embedded images", async () => {
     await expect(saveImage("user-a", "a", "https://example.com/x.jpg")).rejects.toThrow();

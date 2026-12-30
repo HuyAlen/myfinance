@@ -1,64 +1,118 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { yearOf, type Library, type MealEntry, type MealYear } from "./familyCare";
-import { ConflictError, loadImages, loadLibrary, loadMeals, saveImage, saveLibrary, saveMeals, SetupError, type Stored } from "./familyCareStorage";
+import { monthOf, type CareEntry } from "./careLog";
+import { yearOf, type Library, type MealEntry } from "./familyCare";
+import { ConflictError, loadCare, loadImages, loadLibrary, loadMeals, saveCare, saveImage, saveLibrary, saveMeals, SetupError, type Stored } from "./familyCareStorage";
 
 const message = (e: unknown) => e instanceof Error ? e.message : "Đã xảy ra lỗi. Vui lòng thử lại.";
 
+type Source<K extends string | number, E> = {
+  load: (userId: string, key: K) => Promise<Stored<{ version: 1; entries: E[] }>>;
+  save: (userId: string, key: K, document: { version: 1; entries: E[] }, revision: number | null) => Promise<Stored<{ version: 1; entries: E[] }>>;
+  keyOf: (entry: E) => K;
+};
+const MEALS: Source<number, MealEntry> = { load: loadMeals, save: saveMeals, keyOf: e => yearOf(e.date) };
+const CARE: Source<string, CareEntry> = { load: loadCare, save: saveCare, keyOf: e => monthOf(e.at) };
+
+type Run = (work: () => Promise<void>) => Promise<boolean>;
+
+/** Entry documents split by period (meal years, care months), loaded on demand. */
+function usePartitions<K extends string | number, E>(source: Source<K, E>, userId: string, keys: readonly K[], retry: number, fail: (e: unknown) => void, run: Run) {
+  const [docs, setDocs] = useState<Record<string, Stored<{ version: 1; entries: E[] }>>>({});
+  // Latest rows, so consecutive saves never reuse an old revision.
+  const ref = useRef(docs);
+  const requested = useRef(new Set<string>());
+  const keep = useCallback((key: K, row: Stored<{ version: 1; entries: E[] }>) => {
+    ref.current = { ...ref.current, [key]: row };
+    setDocs(ref.current);
+  }, []);
+
+  /** Loads a period on demand, for changes that reach outside the visible range. */
+  const read = useCallback(async (key: K) => {
+    const cached = ref.current[String(key)];
+    if (cached) return cached;
+    const row = await source.load(userId, key);
+    keep(key, row);
+    return row;
+  }, [source, userId, keep]);
+
+  const wanted = [...new Set(keys)].sort().join(",");
+  const numeric = typeof keys[0] === "number";
+  useEffect(() => {
+    for (const text of wanted.split(",").filter(Boolean)) {
+      const key = (numeric ? Number(text) : text) as K;
+      const request = `${text}:${retry}`;
+      if (ref.current[String(key)] || requested.current.has(request)) continue;
+      requested.current.add(request);
+      source.load(userId, key).then(row => keep(key, row)).catch(fail);
+    }
+  }, [source, userId, wanted, numeric, retry, keep, fail]);
+
+  /** Applies `change` to the entries of the given periods and saves those that differ.
+   * Destinations are saved before sources, so a failure can duplicate but never lose an entry. */
+  const update = useCallback((involved: readonly K[], change: (entries: E[]) => E[]) => run(async () => {
+    const unique = [...new Set(involved)];
+    const rows = new Map<K, Stored<{ version: 1; entries: E[] }>>();
+    for (const key of unique) rows.set(key, await read(key));
+    const before = unique.flatMap(key => rows.get(key)!.document.entries);
+    const after = change(before);
+    const changed = unique.map(key => {
+      const entries = after.filter(e => source.keyOf(e) === key);
+      return { key, entries, grew: entries.filter(e => !before.includes(e)).length };
+    }).filter(({ key, entries }) => JSON.stringify(entries) !== JSON.stringify(rows.get(key)!.document.entries))
+      .sort((a, b) => b.grew - a.grew);
+    for (const { key, entries } of changed) {
+      try { keep(key, await source.save(userId, key, { version: 1, entries }, rows.get(key)!.revision)); }
+      catch (e) {
+        if (e instanceof ConflictError) keep(key, await source.load(userId, key));
+        throw e;
+      }
+    }
+  }), [source, userId, run, read, keep]);
+
+  const clear = useCallback(() => { requested.current.clear(); ref.current = {}; setDocs({}); }, []);
+  return { docs, read, update, clear };
+}
+
 /** One account's family data. Mount with `key={userId}` so nothing crosses accounts. */
-export function useFamilyCare(userId: string, years: readonly number[]) {
+export function useFamilyCare(userId: string, years: readonly number[], months: readonly string[]) {
   const [library, setLibrary] = useState<Stored<Library> | null>(null);
-  const [meals, setMeals] = useState<Record<number, Stored<MealYear>>>({});
   const [images, setImages] = useState<Record<string, string>>({});
   const [loadError, setLoadError] = useState<string | null>(null);
   const [notReady, setNotReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [retry, setRetry] = useState(0);
-  // Latest rows, so consecutive saves never reuse an old revision.
   const libraryRef = useRef(library);
-  const mealsRef = useRef(meals);
   const busy = useRef(false);
-  const requested = useRef(new Set<string>());
+  const requestedImages = useRef(new Set<string>());
 
   const keepLibrary = useCallback((row: Stored<Library>) => { libraryRef.current = row; setLibrary(row); }, []);
-  const keepMeals = useCallback((year: number, row: Stored<MealYear>) => {
-    mealsRef.current = { ...mealsRef.current, [year]: row };
-    setMeals(mealsRef.current);
-  }, []);
   const fail = useCallback((e: unknown) => {
     if (e instanceof SetupError) setNotReady(true);
     setLoadError(message(e));
   }, []);
-
-  useEffect(() => { loadLibrary(userId).then(keepLibrary).catch(fail); }, [userId, retry, keepLibrary, fail]);
-
-  const yearKey = [...new Set(years)].sort().join(",");
-  useEffect(() => {
-    for (const year of yearKey.split(",").map(Number)) {
-      const request = `${year}:${retry}`;
-      if (mealsRef.current[year] || requested.current.has(request)) continue;
-      requested.current.add(request);
-      loadMeals(userId, year).then(row => keepMeals(year, row)).catch(fail);
-    }
-  }, [userId, yearKey, retry, keepMeals, fail]);
-
-  const photoKey = library ? [...library.document.children, ...library.document.foods].map(i => i.photoId).filter(Boolean).join(",") : "";
-  useEffect(() => {
-    const missing = photoKey.split(",").filter(id => id && !requested.current.has("image:" + id));
-    if (!missing.length) return;
-    for (const id of missing) requested.current.add("image:" + id);
-    loadImages(userId, missing).then(found => setImages(prev => ({ ...prev, ...found }))).catch(() => undefined);
-  }, [userId, photoKey]);
-
-  const run = useCallback(async (work: () => Promise<void>) => {
+  /** One save at a time: a second tap while saving does nothing. */
+  const run = useCallback<Run>(async work => {
     if (busy.current) return false;
     busy.current = true; setSaving(true); setError(null);
     try { await work(); return true; }
     catch (e) { setError(message(e)); return false; }
     finally { busy.current = false; setSaving(false); }
   }, []);
+
+  useEffect(() => { loadLibrary(userId).then(keepLibrary).catch(fail); }, [userId, retry, keepLibrary, fail]);
+  const meals = usePartitions(MEALS, userId, years, retry, fail, run);
+  const care = usePartitions(CARE, userId, months, retry, fail, run);
+
+  const photoKey = library ? [...library.document.children, ...library.document.foods].map(i => i.photoId).filter(Boolean).join(",") : "";
+  useEffect(() => {
+    const missing = photoKey.split(",").filter(id => id && !requestedImages.current.has(id));
+    if (!missing.length) return;
+    for (const id of missing) requestedImages.current.add(id);
+    loadImages(userId, missing).then(found => setImages(prev => ({ ...prev, ...found }))).catch(() => undefined);
+  }, [userId, photoKey]);
 
   const updateLibrary = useCallback((change: (current: Library) => Library) => run(async () => {
     const row = libraryRef.current;
@@ -70,56 +124,25 @@ export function useFamilyCare(userId: string, years: readonly number[]) {
     }
   }), [userId, run, keepLibrary]);
 
-  /** Loads a year on demand, for copies that reach outside the visible range. */
-  const readYear = useCallback(async (year: number) => {
-    const cached = mealsRef.current[year];
-    if (cached) return cached;
-    const row = await loadMeals(userId, year);
-    keepMeals(year, row);
-    return row;
-  }, [userId, keepMeals]);
-
-  /** Applies `change` to the entries of the given years and saves the years that differ.
-   * Destinations are saved before sources, so a failure can duplicate but never lose a meal. */
-  const updateEntries = useCallback((involved: readonly number[], change: (entries: MealEntry[]) => MealEntry[]) => run(async () => {
-    const unique = [...new Set(involved)];
-    const rows = new Map<number, Stored<MealYear>>();
-    for (const year of unique) rows.set(year, await readYear(year));
-    const before = unique.flatMap(year => rows.get(year)!.document.entries);
-    const after = change(before);
-    const changed = unique.map(year => {
-      const entries = after.filter(e => yearOf(e.date) === year);
-      return { year, entries, grew: entries.filter(e => !before.includes(e)).length };
-    }).filter(({ year, entries }) => JSON.stringify(entries) !== JSON.stringify(rows.get(year)!.document.entries))
-      .sort((a, b) => b.grew - a.grew);
-    for (const { year, entries } of changed) {
-      try { keepMeals(year, await saveMeals(userId, year, { version: 1, entries }, rows.get(year)!.revision)); }
-      catch (e) {
-        if (e instanceof ConflictError) keepMeals(year, await loadMeals(userId, year));
-        throw e;
-      }
-    }
-  }), [userId, run, readYear, keepMeals]);
-
   const addImage = useCallback(async (data: string) => {
     const id = crypto.randomUUID();
     await saveImage(userId, id, data);
-    requested.current.add("image:" + id);
+    requestedImages.current.add(id);
     setImages(prev => ({ ...prev, [id]: data }));
     return id;
   }, [userId]);
 
   function reload() {
-    requested.current.clear();
-    mealsRef.current = {}; setMeals({});
+    requestedImages.current.clear();
+    meals.clear(); care.clear();
     libraryRef.current = null; setLibrary(null);
     setLoadError(null); setNotReady(false); setError(null);
     setRetry(n => n + 1);
   }
 
   return {
-    library: library?.document ?? null, meals, images, loadError, notReady, error, saving,
-    clearError: () => setError(null), updateLibrary, updateEntries, readYear, addImage, reload,
+    library: library?.document ?? null, meals: meals.docs, care: care.docs, images, loadError, notReady, error, saving,
+    clearError: () => setError(null), updateLibrary, updateEntries: meals.update, readYear: meals.read, updateCare: care.update, addImage, reload,
   };
 }
 export type FamilyCareData = ReturnType<typeof useFamilyCare>;
