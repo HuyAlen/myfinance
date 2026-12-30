@@ -69,5 +69,14 @@ describe("annual calendar", () => {
     expect(day?.today).toBe(true);
     expect(day?.holiday?.name).toBe("Giỗ Tổ Hùng Vương");
     expect(day?.tasks).toHaveLength(1);
+    expect(day?.lunar).toEqual({ day: 10, month: 3, year: 2027, leap: false });
+  });
+  it("attaches lunar dates to every Gregorian date, including lunar year transitions", () => {
+    const months = buildAnnualCalendar(2027, "2027-02-06", [], vietnamHolidays(2027).days);
+    const days = months.flatMap(m => m.cells).filter(d => d !== null);
+    expect(days).toHaveLength(365);
+    expect(days.every(d => d.lunar !== null)).toBe(true);
+    expect(days.find(d => d.date === "2027-02-06")?.lunar).toEqual({ day: 1, month: 1, year: 2027, leap: false });
+    expect(days[0].lunar?.year).toBe(2026);
   });
 });
