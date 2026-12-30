@@ -37,8 +37,12 @@ export function useSheetTabDrag({ disabled, order, onDrop }: {
   useEffect(() => {
     if (!container) return;
     const hold = (event: TouchEvent) => { if (dragging.current && event.cancelable) event.preventDefault(); };
+    // A drag released off its tab fires no click, so any new press starts clean;
+    // otherwise the next click on a fixed tab would be swallowed.
+    const reset = () => { suppressClick.current = false; };
     container.addEventListener("touchmove", hold, { passive: false });
-    return () => container.removeEventListener("touchmove", hold);
+    container.addEventListener("pointerdown", reset, true);
+    return () => { container.removeEventListener("touchmove", hold); container.removeEventListener("pointerdown", reset, true); };
   }, [container]);
 
   // Slide tabs from their old place to the new one after an order change.

@@ -41,3 +41,11 @@ describe("annual planner sheet reordering", () => {
     expect(workspace).toContain('aria-label="Chuyển sheet sang phải"');
   });
 });
+
+describe("sheet drag click suppression", () => {
+  // A drag released off its tab fires no click; the flag must not eat the next one.
+  it("clears on every new press inside the tab bar", () => {
+    const hook = readFileSync("src/lib/annual-planner/useSheetTabDrag.ts", "utf8");
+    expect(hook).toContain('container.addEventListener("pointerdown", reset, true);');
+  });
+});

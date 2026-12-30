@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { usePlannerReminderSettings } from "@/src/lib/notifications/plannerReminderSettings";
 import { formatLocalISODate } from "@/src/lib/date/calendarDate";
 import { runWhenIdle } from "@/src/lib/performance/runWhenIdle";
-import { buildReminders } from "./annualReminders";
+import { buildReminders, reminderYears } from "./annualReminders";
 import { loadReminderPlans, reminderEntry, subscribeReminderPlans } from "./reminderStore";
 
 export function useAnnualReminders(userId: string | null | undefined, scope: string | null) {
@@ -23,11 +23,10 @@ export function useAnnualReminders(userId: string | null | undefined, scope: str
   }, []);
   useEffect(() => {
     if (!userId) return;
-    const year = Number(today.slice(0, 4));
     runWhenIdle(() => {
-      void import("./annualPlannerStorage").then(({ loadAnnualPlan }) => loadReminderPlans(userId, [year - 1, year], loadAnnualPlan));
+      void import("./annualPlannerStorage").then(({ loadAnnualPlan }) => loadReminderPlans(userId, reminderYears(today, settings.leadDays), loadAnnualPlan));
     });
-  }, [userId, today, wake]);
+  }, [userId, today, wake, settings.leadDays]);
 
   const reminders = useMemo(() => {
     // A plan that was never saved is only the default template.
@@ -35,5 +34,5 @@ export function useAnnualReminders(userId: string | null | undefined, scope: str
     return userId ? buildReminders(plans, { today, owner: userId, scope, settings }) : [];
   }, [entry, userId, today, scope, settings]);
   // Not ready until both years have been read once, so "nothing to do" is never guessed.
-  return { reminders, ready: entry.loadedAt > 0 };
+  return { reminders, ready: entry.loadedAt > 0, today };
 }

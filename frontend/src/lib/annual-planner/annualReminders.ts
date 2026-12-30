@@ -12,6 +12,16 @@ export type Reminder = ReminderFocus & {
   key: string; group: PlannerReminderGroup; sheetId: string | null; sheetName: string; color: SheetColor;
   title: string; detail: string; date: string;
 };
+export const SHEET_DOTS: Record<SheetColor, string> = {
+  pink: "bg-pink-500", emerald: "bg-emerald-500", blue: "bg-blue-500", violet: "bg-violet-500",
+  amber: "bg-amber-500", cyan: "bg-cyan-500", slate: "bg-slate-500",
+};
+/** Years whose plans can raise a reminder today: last year, this year, and next
+ * year only once the lead time reaches past 31 December. */
+export function reminderYears(today: string, leadDays: number): number[] {
+  const year = Number(today.slice(0, 4));
+  return Number(shiftHabitDate(today, leadDays).slice(0, 4)) > year ? [year - 1, year, year + 1] : [year - 1, year];
+}
 const GROUP_ORDER: PlannerReminderGroup[] = ["overdue", "today", "habit", "upcoming", "kpi", "review"];
 const shortDate = (date: string) => date.split("-").reverse().join("/");
 
@@ -41,7 +51,8 @@ export function buildReminders(plans: readonly YearPlan[], { today, owner, scope
   const horizon = shiftHabitDate(today, settings.leadDays);
   const currentYear = Number(today.slice(0, 4));
   for (const { year, plan } of plans) {
-    if (year > currentYear) continue; // the plan has not started
+    // A plan that has not started only announces deadlines inside the lead time.
+    if (year > Number(horizon.slice(0, 4))) continue;
     const sheets = new Map(plan.sheets.map(s => [s.id, s]));
     const add = (group: PlannerReminderGroup, sheet: PlannerSheet | null, item: Omit<Reminder, "year" | "group" | "sheetId" | "sheetName" | "color" | "key">, stamp: string) => {
       if (settings[group]) reminders.push({
@@ -67,6 +78,7 @@ export function buildReminders(plans: readonly YearPlan[], { today, owner, scope
       add("habit", sheet, { kind: "habit", id: habit.id, title: habit.title, detail: `Thói quen ${unit}: ${cycle.done}/${cycle.target}`, date: today }, cycle.start);
     }
 
+    if (year > currentYear) continue;
     const records = visibleSnapshots(plan, owner, scope);
     for (const sheet of plan.sheets) {
       const link = sheet.metricLink;
