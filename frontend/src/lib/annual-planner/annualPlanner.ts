@@ -5,11 +5,27 @@ export type SheetColor = typeof SHEET_COLORS[number];
 export type TaskStatus = "todo" | "doing" | "done";
 export type Priority = "normal" | "high";
 export type MetricDirection = "atLeast" | "atMost";
+export const FINANCIAL_SOURCES = ["wallet", "savings", "goal", "income", "expense", "investment", "debt"] as const;
+export type FinancialSource = typeof FINANCIAL_SOURCES[number];
+/** P3: read-only binding of a sheet KPI to finance data. The time range is the
+ * plan year. Manual metric fields stay untouched so unlinking restores them. */
+export type MetricLink = {
+  source: FinancialSource;
+  /** Wallet, saving, goal, category, investment or debt id. Empty means all. */
+  refId: string;
+  target: number;
+  direction: MetricDirection;
+  currency: "VND";
+  /** Finance workspace owner at link time; another workspace never substitutes. */
+  scope: string;
+};
 export type PlannerSheet = {
   id: string; name: string; color: SheetColor; goal: string;
   plannedTasks: number | null; metricLabel: string; metricCurrent: string; metricTarget: string;
   /** Optional for backward compatibility with P0 saved JSON. */
   metricDirection?: MetricDirection;
+  /** Optional P3 field. */
+  metricLink?: MetricLink;
 };
 export type PlannerTask = {
   id: string; sheetId: string; title: string; due: string; status: TaskStatus; priority: Priority; note: string;
@@ -42,6 +58,15 @@ const str = (value: unknown, max: number, required = false): value is string =>
   typeof value === "string" && value.length <= max && (!required || Boolean(value.trim()));
 const id = (value: unknown): value is string => typeof value === "string" && /^[a-zA-Z0-9_-]{1,80}$/.test(value);
 
+function validMetricLink(link: unknown) {
+  if (!object(link) || !FINANCIAL_SOURCES.includes(link.source as FinancialSource) ||
+      !(link.refId === "" || str(link.refId, 80, true)) || !str(link.scope, 80, true) || link.currency !== "VND" ||
+      (link.direction !== "atLeast" && link.direction !== "atMost") ||
+      typeof link.target !== "number" || !Number.isFinite(link.target) || link.target > Number.MAX_SAFE_INTEGER ||
+      (link.direction === "atLeast" ? link.target <= 0 : link.target < 0)) return false;
+  return link.source !== "goal" || link.refId !== "";
+}
+
 export function validYear(year: number) { return Number.isInteger(year) && year >= 2000 && year <= 2100; }
 export function validateAnnualPlan(raw: unknown, year: number): AnnualPlan {
   if (!validYear(year) || !object(raw) || raw.version !== 1 || !Array.isArray(raw.sheets) || !Array.isArray(raw.tasks) ||
@@ -56,6 +81,7 @@ export function validateAnnualPlan(raw: unknown, year: number): AnnualPlan {
         !(s.plannedTasks === null || (typeof s.plannedTasks === "number" && Number.isInteger(s.plannedTasks) && s.plannedTasks >= 0 && s.plannedTasks <= MAX_TASKS))) {
       throw new Error("Sheet không hợp lệ hoặc trùng tên.");
     }
+    if (s.metricLink !== undefined && !validMetricLink(s.metricLink)) throw new Error("Liên kết dữ liệu tài chính không hợp lệ.");
     ids.add(s.id); names.add(s.name.trim().toLocaleLowerCase("vi"));
   }
   const taskIds = new Set<string>();
@@ -93,7 +119,7 @@ export function validateAnnualPlan(raw: unknown, year: number): AnnualPlan {
 
 /** Import can replace an empty workbook, never goals, metrics or existing tasks. */
 export function canImportOverview(plan: AnnualPlan) {
-  return plan.tasks.length === 0 && !(plan.habits?.length) && plan.sheets.every(s => !s.goal && s.plannedTasks === null && !s.metricLabel && !s.metricCurrent && !s.metricTarget);
+  return plan.tasks.length === 0 && !(plan.habits?.length) && plan.sheets.every(s => !s.goal && s.plannedTasks === null && !s.metricLabel && !s.metricCurrent && !s.metricTarget && !s.metricLink);
 }
 export function summarizeTasks(tasks: PlannerTask[]) {
   const done = tasks.filter(t => t.status === "done").length;
