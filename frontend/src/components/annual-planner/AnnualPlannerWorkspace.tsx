@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/src/components/auth/AuthProvider";
 import AnnualPlannerCalendar from "./AnnualPlannerCalendar";
-import TaskList, { formatDue, STATUSES } from "./AnnualPlannerTaskList";
+import TaskList, { formatDue, GroupedTaskList, STATUSES } from "./AnnualPlannerTaskList";
 import { evaluateSheet, FinancialGoalsPanel, FinancialKpiCard, FinancialLinkFields, toLinkDraft, toMetricLink, type LinkDraft } from "./AnnualFinance";
 import AnnualReview, { type ReviewDrafts, type ReviewSelection } from "./AnnualReview";
 import FinancialHistory from "./AnnualFinanceHistory";
@@ -242,6 +242,7 @@ function OverviewDashboard({ plan, records, year, today, finance, saving, onSele
   const [date, setDate] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [limit, setLimit] = useState(8);
+  const [taskView, setTaskView] = useState<"group" | "deadline">("group");
   const trackerRef = useRef<HTMLElement>(null);
   const metricRef = useRef<HTMLElement>(null);
 
@@ -350,10 +351,19 @@ function OverviewDashboard({ plan, records, year, today, finance, saving, onSele
       </div>
       <div className="mb-2 flex min-w-0 flex-wrap items-center justify-between gap-2">
         <p role="status" className="text-xs text-slate-500" data-deadline-result>{matchingTasks.length} công việc{date ? ` · ${formatDue(date)}` : month !== null ? ` · Tháng ${month}` : ""}</p>
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+          <div className="flex min-w-0 rounded-xl border border-slate-200 bg-slate-50 p-0.5" aria-label="Cách hiển thị công việc">
+            {([{ value: "group", label: "Theo mục tiêu" }, { value: "deadline", label: "Theo hạn" }] as const).map(view => <button type="button" key={view.value} aria-pressed={taskView === view.value}
+              onClick={() => { setTaskView(view.value); setLimit(8); }}
+              className={`min-h-11 rounded-lg px-2.5 text-xs font-semibold focus-visible:ring-2 focus-visible:ring-blue-500 sm:text-sm ${taskView === view.value ? "bg-blue-600 text-white" : "text-slate-600 hover:bg-white"}`}>{view.label}</button>)}
+          </div>
         {(deadlineFilter !== "open" || sheetFilter || month !== null || date || query) && <button type="button" className="min-h-11 rounded-lg px-2 text-xs font-semibold text-blue-700 hover:bg-blue-50" onClick={() => { setDeadlineFilter("open"); setSheetFilter(""); setMonth(null); setDate(null); setQuery(""); setLimit(8); }}>Xóa bộ lọc</button>}
+        </div>
       </div>
-      <TaskList tasks={matchingTasks.slice(0, limit)} {...taskListProps} />
-      {matchingTasks.length > limit && <button type="button" className={SECONDARY + " mt-3 w-full"} onClick={() => setLimit(n => n + 8)}>Xem thêm ({matchingTasks.length - limit})</button>}
+      {taskView === "group" ? <GroupedTaskList key={JSON.stringify([deadlineFilter, sheetFilter, month, date, query])} tasks={matchingTasks} {...taskListProps} /> : <>
+        <TaskList tasks={matchingTasks.slice(0, limit)} {...taskListProps} />
+        {matchingTasks.length > limit && <button type="button" className={SECONDARY + " mt-3 w-full"} onClick={() => setLimit(n => n + 8)}>Xem thêm ({matchingTasks.length - limit})</button>}
+      </>}
     </section>
   </>;
 }
