@@ -3,11 +3,13 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ChangeEvent } from "react";
 import {
   AlarmClock, ArrowLeft, ArrowRight, CalendarDays, CalendarRange, Check, ChevronRight, CircleCheck,
-  ClipboardList, FileUp, HeartPulse, Languages, LayoutDashboard, ListTodo,
+  ClipboardList, FileUp, HeartPulse, Languages, LayoutDashboard, ListChecks, ListTodo,
   Pencil, Plus, RefreshCw, Target, Trash2, TrendingUp, Users, Wallet,
 } from "lucide-react";
 import { useAuth } from "@/src/components/auth/AuthProvider";
 import AnnualPlannerCalendar from "./AnnualPlannerCalendar";
+import AnnualHabitTracker, { HABITS_TAB, HabitEditor, HabitOverviewPanel } from "./AnnualHabitTracker";
+import { toggleHabitDate } from "@/src/lib/annual-planner/annualHabit";
 import AppModal from "@/src/components/ui/AppModal";
 import FormattedDateInput from "@/src/components/ui/FormattedDateInput";
 import { useSuppressGlobalFabsWhileOpen } from "@/src/components/layout/FabVisibilityProvider";
@@ -16,9 +18,9 @@ import { SaveError } from "@/src/components/ui/SaveError";
 import { formatLocalISODate } from "@/src/lib/date/calendarDate";
 import { formatISODateForDisplay, DEFAULT_DATE_DISPLAY_FORMAT } from "@/src/lib/date/dateDisplay";
 import {
-  canImportOverview, deleteSheet, importOverviewCsv, makeSheet, MAX_SHEETS, MAX_TASKS,
+  canImportOverview, deleteSheet, importOverviewCsv, makeSheet, MAX_HABITS, MAX_SHEETS, MAX_TASKS,
   moveSheet, SHEET_COLORS, sortTasks,
-  type AnnualPlan, type PlannerSheet, type PlannerTask, type Priority, type SheetColor, type TaskStatus, type MetricDirection,
+  type AnnualPlan, type PlannerHabit, type PlannerSheet, type PlannerTask, type Priority, type SheetColor, type TaskStatus, type MetricDirection,
 } from "@/src/lib/annual-planner/annualPlanner";
 import { loadAnnualPlan, saveAnnualPlan, type StoredAnnualPlan } from "@/src/lib/annual-planner/annualPlannerStorage";
 import { DEADLINE_FILTERS, deadlineBucket, deadlineCounts, deadlineText, filteredDeadlineTasks, goalProgress, metricProgress, monthlyDeadlines, taskProgress, type DeadlineFilter } from "@/src/lib/annual-planner/annualPlannerDashboard";
@@ -203,10 +205,10 @@ function MetricCard({ sheet, saving, onEdit }: { sheet: PlannerSheet; saving: bo
   </article>;
 }
 
-function OverviewDashboard({ plan, year, today, saving, onSelectSheet, onAddSheet, onEditMetric, onAddTask, taskListProps }: {
+function OverviewDashboard({ plan, year, today, saving, onSelectSheet, onAddSheet, onEditMetric, onAddTask, onOpenHabits, taskListProps }: {
   plan: AnnualPlan; year: number; today: string; saving: boolean;
   onSelectSheet: (id: string) => void; onAddSheet: () => void; onEditMetric: (sheet: PlannerSheet) => void;
-  onAddTask: (sheetId: string) => void;
+  onAddTask: (sheetId: string) => void; onOpenHabits: () => void;
   taskListProps: Omit<React.ComponentProps<typeof TaskList>, "tasks">;
 }) {
   const progress = taskProgress(plan);
@@ -271,6 +273,7 @@ function OverviewDashboard({ plan, year, today, saving, onSelectSheet, onAddShee
     {progress.missing > 0 && <p className="rounded-xl border border-blue-100 bg-blue-50 px-3 py-2.5 text-xs font-medium text-blue-800" role="status">
       Đã nhập {progress.entered}/{progress.planned} việc dự kiến. Tiến độ năm tính số việc đã hoàn thành ghi nhận trên tổng dự kiến; còn {progress.missing} việc chưa nhập chi tiết.
     </p>}
+    <HabitOverviewPanel plan={plan} year={year} today={today} onOpen={onOpenHabits} />
     <AnnualPlannerCalendar plan={plan} year={year} today={today} onViewDate={focusDate} />
     <section className={PANEL}>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -343,6 +346,8 @@ function PlannerYear({ userId, year }: { userId: string; year: number }) {
   const [filter, setFilter] = useState<"all" | TaskStatus>("all");
   const [sheetEditor, setSheetEditor] = useState<PlannerSheet | null>(null);
   const [metricEditor, setMetricEditor] = useState<PlannerSheet | null>(null);
+  const [habitEditor, setHabitEditor] = useState<PlannerHabit | null>(null);
+  const [habitSheetFilter, setHabitSheetFilter] = useState("");
   const [today, setToday] = useState(() => formatLocalISODate());
   const [taskEditor, setTaskEditor] = useState<PlannerTask | null>(null);
   const [confirm, setConfirm] = useState<PendingConfirm | null>(null);
@@ -396,6 +401,15 @@ function PlannerYear({ userId, year }: { userId: string; year: number }) {
     setError(null); setTaskEditor(task ?? { id: newId(), sheetId, title: "", due: "", status: "todo", priority: "normal", note: "" });
   }
   function selectSheet(id: string) { setActive(id); setFilter("all"); }
+  function openHabits(sheetId = "") {
+    setHabitSheetFilter(sheetId);
+    selectSheet(HABITS_TAB);
+    if (active !== HABITS_TAB) tabsRef.current?.closest("main")?.scrollTo({ top: 0 });
+  }
+  function openHabit(sheetId: string, anchor: string, habit?: PlannerHabit) {
+    setError(null);
+    setHabitEditor(habit ?? { id: newId(), sheetId, title: "", frequency: "daily", target: 1, startDate: anchor, endDate: "", doneDates: [] });
+  }
   async function importFile(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0]; event.target.value = "";
     if (!file || !record || !canImportOverview(record.document) || busy.current) return;
@@ -421,13 +435,25 @@ function PlannerYear({ userId, year }: { userId: string; year: number }) {
   const saveTask = (task: PlannerTask) => persist({ ...plan, tasks: plan.tasks.some(t => t.id === task.id) ? plan.tasks.map(t => t.id === task.id ? task : t) : [...plan.tasks, task] }, () => { setTaskEditor(null); if (active !== "overview") selectSheet(task.sheetId); });
   const toggleTask = (task: PlannerTask) => { void persist({ ...plan, tasks: plan.tasks.map(t => t.id === task.id ? { ...t, status: t.status === "done" ? "todo" : "done" } : t) }); };
   const removeTask = (task: PlannerTask) => setConfirm({ title: "Xóa công việc?", description: task.title, confirmText: "Xóa", variant: "danger", onConfirm: async () => { await persist({ ...plan, tasks: plan.tasks.filter(t => t.id !== task.id) }); } });
+  const habits = plan.habits ?? [];
+  const sheetHabits = habits.filter(h => h.sheetId === sheet?.id);
+  const saveHabit = (habit: PlannerHabit) => {
+    if (!habits.some(h => h.id === habit.id) && habits.length >= MAX_HABITS) return;
+    void persist({ ...plan, habits: habits.some(h => h.id === habit.id) ? habits.map(h => h.id === habit.id ? habit : h) : [...habits, habit] }, () => setHabitEditor(null));
+  };
+  const toggleHabit = (habit: PlannerHabit, date: string) => {
+    const next = toggleHabitDate(habit, year, date, today);
+    if (next !== habit) void persist({ ...plan, habits: habits.map(h => h.id === habit.id ? next : h) });
+  };
+  const removeHabit = (habit: PlannerHabit) => setConfirm({ title: "Xóa thói quen?", description: `"${habit.title}" và ${habit.doneDates.length} ngày đã check-in sẽ bị xóa. Không thể hoàn tác.`, confirmText: "Xóa", variant: "danger", onConfirm: async () => { await persist({ ...plan, habits: habits.filter(h => h.id !== habit.id) }); } });
   const taskListProps = { sheets: plan.sheets, today, saving, onToggle: toggleTask, onEdit: (task: PlannerTask) => openTask(task.sheetId, task), onDelete: removeTask };
 
-  return <div className="grid min-w-0 gap-3 sm:gap-4" data-annual-planner="p0" data-annual-planner-phase="p1">
+  return <div className="grid min-w-0 gap-3 sm:gap-4" data-annual-planner="p0" data-annual-planner-phase="p2">
     <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-2 sm:p-3">
       <div className="flex min-w-0 items-center gap-1">
         <div ref={tabsRef} className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto overscroll-x-contain pr-1" aria-label="Các sheet kế hoạch">
           <button type="button" aria-current={active === "overview" ? "page" : undefined} className={`flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-sm font-semibold ${active === "overview" ? "bg-blue-600 text-white" : "text-slate-600 hover:bg-slate-100"}`} onClick={() => selectSheet("overview")}><LayoutDashboard size={16} />Tổng quan</button>
+          <button type="button" aria-current={active === HABITS_TAB ? "page" : undefined} className={`flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-sm font-semibold ${active === HABITS_TAB ? "bg-blue-600 text-white" : "text-slate-600 hover:bg-slate-100"}`} onClick={() => openHabits()}><ListChecks size={16}/>Thói quen</button>
           {plan.sheets.map(s => <button key={s.id} type="button" aria-current={active === s.id ? "page" : undefined} className={`flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-sm font-semibold ${active === s.id ? "bg-blue-600 text-white" : "text-slate-600 hover:bg-slate-100"}`} onClick={() => selectSheet(s.id)}>
             <span className={`size-2 rounded-full ${active === s.id ? "bg-white" : TONES[s.color].fill}`} />{s.name}
           </button>)}
@@ -436,9 +462,9 @@ function PlannerYear({ userId, year }: { userId: string; year: number }) {
         <button type="button" className={ICON_BUTTON + " border border-slate-200"} aria-label="Thêm sheet" title="Thêm sheet" disabled={saving || plan.sheets.length >= MAX_SHEETS} onClick={() => openSheet()}><Plus size={20} /></button>
       </div>
     </div>
-    {!sheetEditor && !taskEditor && !metricEditor && <SaveError message={error} onDismiss={() => setError(null)} />}
+    {!sheetEditor && !taskEditor && !metricEditor && !habitEditor && <SaveError message={error} onDismiss={() => setError(null)} />}
     {error && record.revision === null && <button className={SECONDARY + " justify-self-start"} disabled={saving} type="button" onClick={reload}><RefreshCw size={15} />Tải lại kế hoạch</button>}
-    {canImportOverview(plan) && <div className={PANEL + " flex flex-wrap items-center justify-between gap-2"}>
+    {active === "overview" && canImportOverview(plan) && <div className={PANEL + " flex flex-wrap items-center justify-between gap-2"}>
       <div className="min-w-0"><p className="text-sm font-semibold text-slate-800">Bắt đầu từ mẫu kế hoạch hoặc nhập CSV</p><p className="text-xs text-slate-500">Nhập tệp Tổng quan đúng năm; chỉ lưu vào tài khoản của bạn.</p></div>
       <input className="hidden" type="file" accept=".csv,text/csv" ref={importInput} onChange={e => { void importFile(e); }} aria-label="Tệp CSV tổng quan" />
       <button type="button" className={SECONDARY} disabled={saving} onClick={() => importInput.current?.click()}><FileUp size={16} />Nhập CSV</button>
@@ -446,9 +472,11 @@ function PlannerYear({ userId, year }: { userId: string; year: number }) {
     </div>}
     {saving && <p role="status" className="text-xs font-medium text-blue-700">Đang lưu…</p>}
 
-    {!sheet ? <OverviewDashboard plan={plan} year={year} today={today} saving={saving}
+    {active === HABITS_TAB ? <AnnualHabitTracker key={habitSheetFilter} plan={plan} year={year} today={today} saving={saving} initialSheet={habitSheetFilter}
+      onCreate={(sheetId, anchor) => openHabit(sheetId, anchor)} onToggle={toggleHabit}
+      onEdit={habit => openHabit(habit.sheetId, habit.startDate, habit)} onDelete={removeHabit} /> : !sheet ? <OverviewDashboard plan={plan} year={year} today={today} saving={saving}
       onSelectSheet={selectSheet} onAddSheet={() => openSheet()} onEditMetric={openMetric}
-      onAddTask={sheetId => openTask(sheetId)} taskListProps={taskListProps} /> : <>
+      onAddTask={sheetId => openTask(sheetId)} onOpenHabits={() => openHabits()} taskListProps={taskListProps} /> : <>
 
       <section className={PANEL + " grid gap-3"}>
         <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
@@ -457,7 +485,7 @@ function PlannerYear({ userId, year }: { userId: string; year: number }) {
             <button type="button" className={ICON_BUTTON} aria-label="Chuyển sheet sang trái" disabled={saving || plan.sheets[0]?.id === sheet.id} onClick={() => { void persist(moveSheet(plan, sheet.id, -1)); }}><ArrowLeft size={17} /></button>
             <button type="button" className={ICON_BUTTON} aria-label="Chuyển sheet sang phải" disabled={saving || plan.sheets.at(-1)?.id === sheet.id} onClick={() => { void persist(moveSheet(plan, sheet.id, 1)); }}><ArrowRight size={17} /></button>
             <button type="button" className={ICON_BUTTON} aria-label="Sửa sheet" disabled={saving} onClick={() => openSheet(sheet)}><Pencil size={17} /></button>
-            <button type="button" className={ICON_BUTTON + " hover:text-rose-700"} aria-label="Xóa sheet" disabled={saving} onClick={() => setConfirm({ title: "Xóa sheet?", description: `Xóa "${sheet.name}" cùng ${sheetTasks.length} công việc. Không thể hoàn tác.`, confirmText: "Xóa sheet", variant: "danger", onConfirm: async () => { await persist(deleteSheet(plan, sheet.id), () => selectSheet("overview")); } })}><Trash2 size={17} /></button>
+            <button type="button" className={ICON_BUTTON + " hover:text-rose-700"} aria-label="Xóa sheet" disabled={saving} onClick={() => setConfirm({ title: "Xóa sheet?", description: `Xóa "${sheet.name}" cùng ${sheetTasks.length} công việc, ${sheetHabits.length} thói quen và lịch sử check-in. Không thể hoàn tác.`, confirmText: "Xóa sheet", variant: "danger", onConfirm: async () => { await persist(deleteSheet(plan, sheet.id), () => selectSheet("overview")); } })}><Trash2 size={17} /></button>
           </div>
         </div>
         <div className="grid min-w-0 gap-3 rounded-xl bg-slate-50 p-3 sm:grid-cols-[minmax(0,1fr)_minmax(160px,0.55fr)]">
@@ -466,6 +494,10 @@ function PlannerYear({ userId, year }: { userId: string; year: number }) {
         </div>
       </section>
       <MetricCard sheet={sheet} saving={saving} onEdit={() => openMetric(sheet)} />
+      <div className={PANEL + " flex min-w-0 flex-wrap items-center justify-between gap-2"}>
+        <div className="flex min-w-0 items-center gap-2"><ListChecks size={19} className="shrink-0 text-emerald-600"/><span className="text-sm font-bold text-slate-900">{sheetHabits.length} thói quen</span></div>
+        <button className={SECONDARY} type="button" onClick={() => openHabits(sheet.id)}>Theo dõi thói quen<ChevronRight size={16}/></button>
+      </div>
       <section className={PANEL}>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h2 className="text-base font-bold text-slate-900">Kế hoạch hành động</h2><button type="button" className={PRIMARY} disabled={saving || plan.tasks.length >= MAX_TASKS} onClick={() => openTask(sheet.id)}><Plus size={16} />Thêm việc</button></div>
         <div className="mb-3 flex flex-wrap gap-1.5" aria-label="Lọc công việc">
@@ -479,6 +511,8 @@ function PlannerYear({ userId, year }: { userId: string; year: number }) {
       onClose={() => { if (!busy.current) { setMetricEditor(null); setError(null); } }}
       onSave={next => { void persist({ ...plan, sheets: plan.sheets.map(s => s.id === next.id ? next : s) }, () => setMetricEditor(null)); }} />}
     {taskEditor && <TaskEditor key={taskEditor.id} task={taskEditor} sheets={plan.sheets} year={year} saving={saving} error={error} onClose={() => { if (!busy.current) { setTaskEditor(null); setError(null); } }} onSave={next => { void saveTask(next); }} />}
+    {habitEditor && <HabitEditor key={habitEditor.id} habit={habitEditor} year={year} sheets={plan.sheets} saving={saving} error={error}
+      onClose={() => { if (!busy.current) { setHabitEditor(null); setError(null); } }} onSave={saveHabit} />}
     <ConfirmDialog action={confirm} onCancel={() => setConfirm(null)} />
   </div>;
 }
