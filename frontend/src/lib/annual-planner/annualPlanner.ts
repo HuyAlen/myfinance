@@ -36,6 +36,21 @@ export const MAX_SNAPSHOTS = 600;
 export function snapshotKey(s: KpiSnapshot) {
   return [s.sheetId, s.kind, s.asOf, s.source, s.refId, s.target, s.direction, s.scope].join("|");
 }
+export const REVIEW_TEXT_FIELDS = ["achievements", "wentWell", "wentBadly", "difficulties", "lessons", "priorities"] as const;
+export type ReviewTextField = typeof REVIEW_TEXT_FIELDS[number];
+export const REVIEW_TEXT_MAX = 2000;
+export type Ratio = { achieved: number; total: number };
+export type TaskCounts = { total: number; done: number; open: number; overdue: number; carried: number };
+/** P4: figures as they were when the review was saved. */
+export type ReviewStats = {
+  at: string; scope: string; tasks: TaskCounts; habit: Ratio; kpi: Ratio;
+  finance: { sheetId: string; sheet: string; label: string; source: FinancialSource; value: number; target: number; direction: MetricDirection; state: SnapshotState; kind: "observed" | "closing"; asOf: string }[];
+};
+export type PeriodReview = Record<ReviewTextField, string> & {
+  /** "month-1".."month-12", "quarter-1".."quarter-4" or "year-1". */
+  key: string; rating: number | null; sheetNotes: Record<string, string>;
+  status: "draft" | "done"; updatedAt: string; completedAt: string | null; stats: ReviewStats;
+};
 export type PlannerSheet = {
   id: string; name: string; color: SheetColor; goal: string;
   plannedTasks: number | null; metricLabel: string; metricCurrent: string; metricTarget: string;
@@ -46,6 +61,8 @@ export type PlannerSheet = {
 };
 export type PlannerTask = {
   id: string; sheetId: string; title: string; due: string; status: TaskStatus; priority: Priority; note: string;
+  /** P4: deadlines this task was explicitly carried forward from. */
+  carriedFrom?: string[];
 };
 export type HabitFrequency = "daily" | "weekly" | "monthly";
 export type PlannerHabit = {
@@ -53,7 +70,7 @@ export type PlannerHabit = {
   startDate: string; endDate: string; doneDates: string[];
 };
 /** Optional P2 field — existing P0/P1 documents and storage remain valid. */
-export type AnnualPlan = { version: 1; sheets: PlannerSheet[]; tasks: PlannerTask[]; habits?: PlannerHabit[]; snapshots?: KpiSnapshot[] };
+export type AnnualPlan = { version: 1; sheets: PlannerSheet[]; tasks: PlannerTask[]; habits?: PlannerHabit[]; snapshots?: KpiSnapshot[]; reviews?: PeriodReview[] };
 export const MAX_HABITS = 30;
 export const HABIT_TARGET_MAX: Record<HabitFrequency, number> = { daily: 1, weekly: 7, monthly: 31 };
 export const MAX_SHEETS = 30;
@@ -84,6 +101,26 @@ function validMetricLink(link: unknown) {
   return link.source !== "goal" || link.refId !== "";
 }
 
+const count = (value: unknown) => typeof value === "number" && Number.isInteger(value) && value >= 0;
+const ratio = (value: unknown) => object(value) && count(value.achieved) && count(value.total);
+const stamp = (value: unknown) => typeof value === "string" && value.length <= 40 && Number.isFinite(Date.parse(value));
+function validReview(review: unknown) {
+  if (!object(review) || typeof review.key !== "string" || !/^(month-([1-9]|1[0-2])|quarter-[1-4]|year-1)$/.test(review.key) ||
+      !REVIEW_TEXT_FIELDS.every(field => str(review[field], REVIEW_TEXT_MAX)) ||
+      !(review.rating === null || (count(review.rating) && (review.rating as number) >= 1 && (review.rating as number) <= 5)) ||
+      !object(review.sheetNotes) || !Object.entries(review.sheetNotes).every(([key, note]) => id(key) && str(note, REVIEW_TEXT_MAX)) ||
+      (review.status !== "draft" && review.status !== "done") || !stamp(review.updatedAt) ||
+      !(review.completedAt === null || stamp(review.completedAt))) return false;
+  const stats = review.stats;
+  return object(stats) && stamp(stats.at) && str(stats.scope, 80) && ratio(stats.habit) && ratio(stats.kpi) && object(stats.tasks) &&
+    ["total", "done", "open", "overdue", "carried"].every(k => count((stats.tasks as Record<string, unknown>)[k])) &&
+    Array.isArray(stats.finance) && stats.finance.length <= MAX_SHEETS && stats.finance.every(line =>
+      object(line) && id(line.sheetId) && str(line.sheet, 60) && str(line.label, 140) && FINANCIAL_SOURCES.includes(line.source as FinancialSource) &&
+      Number.isFinite(line.value) && Number.isFinite(line.target) && str(line.asOf, 10) &&
+      ["atLeast", "atMost"].includes(line.direction as string) && ["achieved", "not-achieved", "exceeded"].includes(line.state as string) &&
+      ["observed", "closing"].includes(line.kind as string));
+}
+
 export function validYear(year: number) { return Number.isInteger(year) && year >= 2000 && year <= 2100; }
 export function validateAnnualPlan(raw: unknown, year: number): AnnualPlan {
   if (!validYear(year) || !object(raw) || raw.version !== 1 || !Array.isArray(raw.sheets) || !Array.isArray(raw.tasks) ||
@@ -108,6 +145,10 @@ export function validateAnnualPlan(raw: unknown, year: number): AnnualPlan {
         (t.due !== "" && (!isValidISODate(t.due) || !t.due.startsWith(String(year) + "-"))) ||
         !["todo", "doing", "done"].includes(t.status as string) || !["normal", "high"].includes(t.priority as string)) {
       throw new Error("Công việc không hợp lệ. Hạn phải thuộc năm đang chọn.");
+    }
+    if (t.carriedFrom !== undefined && !(Array.isArray(t.carriedFrom) && t.carriedFrom.length <= 24 &&
+        t.carriedFrom.every(date => typeof date === "string" && isValidISODate(date) && date.startsWith(year + "-")))) {
+      throw new Error("Lịch sử chuyển tiếp công việc không hợp lệ.");
     }
     taskIds.add(t.id);
   }
@@ -148,6 +189,10 @@ export function validateAnnualPlan(raw: unknown, year: number): AnnualPlan {
       snapshotIds.add(r.id); keys.add(snapshotKey(r as KpiSnapshot));
     }
   }
+  if (raw.reviews !== undefined) {
+    if (!Array.isArray(raw.reviews) || raw.reviews.length > 17 || !raw.reviews.every(validReview) ||
+        new Set(raw.reviews.map(r => (r as PeriodReview).key)).size !== raw.reviews.length) throw new Error("Bản tổng kết không hợp lệ.");
+  }
   const encoded = JSON.stringify(raw);
   if (new TextEncoder().encode(encoded).length > 500_000) throw new Error("Kế hoạch vượt giới hạn lưu trữ.");
   return raw as AnnualPlan;
@@ -155,7 +200,7 @@ export function validateAnnualPlan(raw: unknown, year: number): AnnualPlan {
 
 /** Import can replace an empty workbook, never goals, metrics or existing tasks. */
 export function canImportOverview(plan: AnnualPlan) {
-  return plan.tasks.length === 0 && !(plan.habits?.length) && !(plan.snapshots?.length) && plan.sheets.every(s => !s.goal && s.plannedTasks === null && !s.metricLabel && !s.metricCurrent && !s.metricTarget && !s.metricLink);
+  return plan.tasks.length === 0 && !(plan.habits?.length) && !(plan.snapshots?.length) && !(plan.reviews?.length) && plan.sheets.every(s => !s.goal && s.plannedTasks === null && !s.metricLabel && !s.metricCurrent && !s.metricTarget && !s.metricLink);
 }
 export function summarizeTasks(tasks: PlannerTask[]) {
   const done = tasks.filter(t => t.status === "done").length;

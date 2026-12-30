@@ -17,7 +17,7 @@ describe("Annual Planner route and mobile contract", () => {
     expect(workspace).not.toContain("w-screen");
   });
   it("provides P1 KPI and deadline tracking without changing the P0 year storage boundary", () => {
-    expect(workspace).toContain('data-annual-planner-phase="p3.1"');
+    expect(workspace).toContain('data-annual-planner-phase="p4"');
     expect(workspace).toContain('data-deadline-tracker="true"');
     expect(workspace).toContain('aria-label="Lọc deadline"');
     expect(workspace).toContain('aria-label="Lọc sheet"');
