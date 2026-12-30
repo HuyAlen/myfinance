@@ -47,7 +47,6 @@ describe("annual calendar notes", () => {
     }
   });
   it("keeps notes alongside holidays, date-only tasks and lunar labels in the correct month", () => {
-    const plan = defaultAnnualPlan();
     const task: PlannerTask = { id: "task", sheetId: "family", title: "Đi chơi", due: "2027-02-06", status: "todo", priority: "normal", note: "" };
     const months = buildAnnualCalendar(2027, "2027-02-06", [task], vietnamHolidays(2027).days, [{ date: "2027-02-06", text: "Tết" }, { date: "2027-01-01", text: "Năm mới" }, { date: "2028-01-01", text: "Khác năm" }]);
     expect(months.map(m => m.noteCount)).toEqual([1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
