@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ChangeEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ChangeEvent } from "react";
 import {
   AlarmClock, ArrowLeft, ArrowRight, CalendarDays, CalendarRange, Check, ChevronRight, CircleCheck,
   ClipboardList, FileUp, HeartPulse, Languages, LayoutDashboard, Link2, ListChecks, ListTodo,
@@ -24,9 +24,10 @@ import { formatLocalISODate } from "@/src/lib/date/calendarDate";
 import { formatISODateForDisplay, DEFAULT_DATE_DISPLAY_FORMAT } from "@/src/lib/date/dateDisplay";
 import {
   canImportOverview, deleteSheet, importOverviewCsv, makeSheet, MAX_HABITS, MAX_SHEETS, MAX_TASKS,
-  moveSheet, SHEET_COLORS, sortTasks,
+  moveSheet, reorderSheets, SHEET_COLORS, sortTasks,
   type AnnualPlan, type PlannerHabit, type PlannerSheet, type PlannerTask, type KpiSnapshot, type Priority, type SheetColor, type TaskStatus, type MetricDirection,
 } from "@/src/lib/annual-planner/annualPlanner";
+import { useSheetTabDrag } from "@/src/lib/annual-planner/useSheetTabDrag";
 import { loadAnnualPlan, saveAnnualPlan, type StoredAnnualPlan } from "@/src/lib/annual-planner/annualPlannerStorage";
 import { DEADLINE_FILTERS, deadlineBucket, deadlineCounts, deadlineText, filteredDeadlineTasks, goalProgress, metricProgress, monthlyDeadlines, taskProgress, type DeadlineFilter } from "@/src/lib/annual-planner/annualPlannerDashboard";
 
@@ -383,7 +384,23 @@ function PlannerYear({ userId, year }: { userId: string; year: number }) {
   const busy = useRef(false);
   const mounted = useRef(false);
   const importInput = useRef<HTMLInputElement>(null);
-  const tabsRef = useRef<HTMLDivElement>(null);
+  const tabsRef = useRef<HTMLDivElement | null>(null);
+  // Order shown while a drop is being saved; a failed save falls back to the stored one.
+  const [pendingSheets, setPendingSheets] = useState<PlannerSheet[] | null>(null);
+  const tabSheets = pendingSheets ?? record?.document.sheets ?? [];
+  const { setContainer, drag, onPointerDown, onClickCapture } = useSheetTabDrag({
+    disabled: saving, order: tabSheets.map(s => s.id).join(","),
+    onDrop: (sheetId, slot) => {
+      if (!record || busy.current) return;
+      const next = reorderSheets(record.document, sheetId, slot);
+      if (next === record.document) return;
+      keepScroll.current = true;
+      setPendingSheets(next.sheets);
+      void persist(next).finally(() => { if (mounted.current) setPendingSheets(null); });
+    },
+  });
+  const keepScroll = useRef(false);
+  const attachTabs = useCallback((element: HTMLDivElement | null) => { tabsRef.current = element; setContainer(element); }, [setContainer]);
 
   // One shared load for every linked KPI plus the source open in the editor.
   const finance = useAnnualFinance([
@@ -406,6 +423,8 @@ function PlannerYear({ userId, year }: { userId: string; year: number }) {
     return () => { current = false; };
   }, [userId, year, retry]);
   useEffect(() => {
+    // A drop must not jump the bar away from where the user just worked.
+    if (keepScroll.current) { keepScroll.current = false; return; }
     const element = tabsRef.current?.querySelector<HTMLElement>('[aria-current="page"]');
     if (!element || !tabsRef.current) return;
     const container = tabsRef.current;
@@ -500,12 +519,16 @@ function PlannerYear({ userId, year }: { userId: string; year: number }) {
   return <div className="grid min-w-0 gap-3 sm:gap-4" data-annual-planner="p0" data-annual-planner-phase="p3.1">
     <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-2 sm:p-3">
       <div className="flex min-w-0 items-center gap-1">
-        <div ref={tabsRef} className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto overscroll-x-contain pr-1" aria-label="Các sheet kế hoạch">
+        <div ref={attachTabs} onClickCapture={onClickCapture} className="relative flex min-w-0 flex-1 items-center gap-1 overflow-x-auto overscroll-x-contain pr-1" aria-label="Các sheet kế hoạch">
           <button type="button" aria-current={active === "overview" ? "page" : undefined} className={`flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-sm font-semibold ${active === "overview" ? "bg-blue-600 text-white" : "text-slate-600 hover:bg-slate-100"}`} onClick={() => selectSheet("overview")}><LayoutDashboard size={16} />Tổng quan</button>
           <button type="button" aria-current={active === HABITS_TAB ? "page" : undefined} className={`flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-sm font-semibold ${active === HABITS_TAB ? "bg-blue-600 text-white" : "text-slate-600 hover:bg-slate-100"}`} onClick={() => openHabits()}><ListChecks size={16}/>Thói quen</button>
-          {plan.sheets.map(s => <button key={s.id} type="button" aria-current={active === s.id ? "page" : undefined} className={`flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-sm font-semibold ${active === s.id ? "bg-blue-600 text-white" : "text-slate-600 hover:bg-slate-100"}`} onClick={() => selectSheet(s.id)}>
+          {tabSheets.map(s => <button key={s.id} type="button" data-sheet-tab={s.id} draggable={false} aria-current={active === s.id ? "page" : undefined} title="Kéo để sắp xếp"
+            className={`flex min-h-11 shrink-0 select-none items-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-sm font-semibold [-webkit-touch-callout:none] ${drag?.id === s.id ? "relative z-10 cursor-grabbing shadow-lg ring-2 ring-blue-500" : "cursor-grab"} ${active === s.id ? "bg-blue-600 text-white" : drag?.id === s.id ? "bg-white text-slate-600" : "text-slate-600 hover:bg-slate-100"}`}
+            style={drag?.id === s.id ? { transform: `translateX(${drag.offset}px)` } : undefined}
+            onPointerDown={e => onPointerDown(s.id, e)} onClick={() => selectSheet(s.id)}>
             <span className={`size-2 rounded-full ${active === s.id ? "bg-white" : TONES[s.color].fill}`} />{s.name}
           </button>)}
+          {drag && <span aria-hidden="true" data-drop-indicator className="pointer-events-none absolute inset-y-1 z-20 w-0.5 rounded-full bg-blue-500" style={{ left: drag.indicator }} />}
         </div>
         {record.revision !== null && <button type="button" className={ICON_BUTTON} aria-label="Tải lại kế hoạch" title="Tải lại kế hoạch" disabled={saving} onClick={reload}><RefreshCw size={17} /></button>}
         <button type="button" className={ICON_BUTTON + " border border-slate-200"} aria-label="Thêm sheet" title="Thêm sheet" disabled={saving || plan.sheets.length >= MAX_SHEETS} onClick={() => openSheet()}><Plus size={20} /></button>

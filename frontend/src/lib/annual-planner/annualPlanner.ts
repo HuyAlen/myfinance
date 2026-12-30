@@ -179,6 +179,18 @@ export function moveSheet(plan: AnnualPlan, sheetId: string, delta: -1 | 1): Ann
   return { ...plan, sheets };
 }
 
+/** Move a sheet to an insertion slot (0..sheets.length) of the current order.
+ * Only the order changes; ids and everything linked to them stay as they are. */
+export function reorderSheets(plan: AnnualPlan, sheetId: string, slot: number): AnnualPlan {
+  const from = plan.sheets.findIndex(s => s.id === sheetId);
+  if (from < 0 || !Number.isInteger(slot) || slot < 0 || slot > plan.sheets.length) return plan;
+  const to = slot > from ? slot - 1 : slot;
+  if (to === from) return plan;
+  const sheets = [...plan.sheets];
+  sheets.splice(to, 0, ...sheets.splice(from, 1));
+  return { ...plan, sheets };
+}
+
 /** Parse the exported overview worksheet locally. No missing tasks are fabricated. */
 export function parseCsvRows(input: string): string[][] {
   if (input.length > 500_000) throw new Error("Tệp CSV quá lớn.");
