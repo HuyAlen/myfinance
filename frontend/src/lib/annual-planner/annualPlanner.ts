@@ -14,7 +14,15 @@ export type PlannerSheet = {
 export type PlannerTask = {
   id: string; sheetId: string; title: string; due: string; status: TaskStatus; priority: Priority; note: string;
 };
-export type AnnualPlan = { version: 1; sheets: PlannerSheet[]; tasks: PlannerTask[] };
+export type HabitFrequency = "daily" | "weekly" | "monthly";
+export type PlannerHabit = {
+  id: string; sheetId: string; title: string; frequency: HabitFrequency; target: number;
+  startDate: string; endDate: string; doneDates: string[];
+};
+/** Optional P2 field — existing P0/P1 documents and storage remain valid. */
+export type AnnualPlan = { version: 1; sheets: PlannerSheet[]; tasks: PlannerTask[]; habits?: PlannerHabit[] };
+export const MAX_HABITS = 30;
+export const HABIT_TARGET_MAX: Record<HabitFrequency, number> = { daily: 1, weekly: 7, monthly: 31 };
 export const MAX_SHEETS = 30;
 export const MAX_TASKS = 1000;
 export const DEFAULT_SHEETS = [
@@ -60,6 +68,24 @@ export function validateAnnualPlan(raw: unknown, year: number): AnnualPlan {
     }
     taskIds.add(t.id);
   }
+  if (raw.habits !== undefined) {
+    if (!Array.isArray(raw.habits) || raw.habits.length > MAX_HABITS) throw new Error("Danh sách thói quen không hợp lệ.");
+    const habitIds = new Set<string>();
+    const inYear = (date: unknown): date is string => typeof date === "string" && isValidISODate(date) && date.startsWith(year + "-");
+    for (const h of raw.habits) {
+      if (!object(h) || !id(h.id) || habitIds.has(h.id) || typeof h.sheetId !== "string" || !ids.has(h.sheetId) ||
+        !str(h.title, 140, true) || !["daily", "weekly", "monthly"].includes(h.frequency as string) ||
+        typeof h.target !== "number" || !Number.isInteger(h.target) || h.target < 1 || h.target > HABIT_TARGET_MAX[h.frequency as HabitFrequency] ||
+        !inYear(h.startDate) || !(h.endDate === "" || (inYear(h.endDate) && h.endDate >= h.startDate)) ||
+        !Array.isArray(h.doneDates) || h.doneDates.length > 366) throw new Error("Thói quen không hợp lệ.");
+      const checked = new Set<string>();
+      for (const date of h.doneDates) {
+        if (!inYear(date) || date < h.startDate || (h.endDate && date > h.endDate) || checked.has(date)) throw new Error("Ngày check-in thói quen không hợp lệ.");
+        checked.add(date);
+      }
+      habitIds.add(h.id);
+    }
+  }
   const encoded = JSON.stringify(raw);
   if (new TextEncoder().encode(encoded).length > 500_000) throw new Error("Kế hoạch vượt giới hạn lưu trữ.");
   return raw as AnnualPlan;
@@ -67,7 +93,7 @@ export function validateAnnualPlan(raw: unknown, year: number): AnnualPlan {
 
 /** Import can replace an empty workbook, never goals, metrics or existing tasks. */
 export function canImportOverview(plan: AnnualPlan) {
-  return plan.tasks.length === 0 && plan.sheets.every(s => !s.goal && s.plannedTasks === null && !s.metricLabel && !s.metricCurrent && !s.metricTarget);
+  return plan.tasks.length === 0 && !(plan.habits?.length) && plan.sheets.every(s => !s.goal && s.plannedTasks === null && !s.metricLabel && !s.metricCurrent && !s.metricTarget);
 }
 export function summarizeTasks(tasks: PlannerTask[]) {
   const done = tasks.filter(t => t.status === "done").length;
@@ -81,7 +107,7 @@ export function sortTasks(tasks: PlannerTask[]) {
     (a.due || "9999").localeCompare(b.due || "9999") || Number(b.priority === "high") - Number(a.priority === "high"));
 }
 export function deleteSheet(plan: AnnualPlan, sheetId: string): AnnualPlan {
-  return { ...plan, sheets: plan.sheets.filter(s => s.id !== sheetId), tasks: plan.tasks.filter(t => t.sheetId !== sheetId) };
+  return { ...plan, sheets: plan.sheets.filter(s => s.id !== sheetId), tasks: plan.tasks.filter(t => t.sheetId !== sheetId), ...(plan.habits ? { habits: plan.habits.filter(h => h.sheetId !== sheetId) } : {}) };
 }
 export function moveSheet(plan: AnnualPlan, sheetId: string, delta: -1 | 1): AnnualPlan {
   const index = plan.sheets.findIndex(s => s.id === sheetId);

@@ -17,7 +17,7 @@ describe("Annual Planner route and mobile contract", () => {
     expect(workspace).not.toContain("w-screen");
   });
   it("provides P1 KPI and deadline tracking without changing the P0 year storage boundary", () => {
-    expect(workspace).toContain('data-annual-planner-phase="p1"');
+    expect(workspace).toContain('data-annual-planner-phase="p2"');
     expect(workspace).toContain('data-deadline-tracker="true"');
     expect(workspace).toContain('aria-label="Lọc deadline"');
     expect(workspace).toContain('aria-label="Lọc sheet"');
@@ -36,6 +36,18 @@ describe("Annual Planner route and mobile contract", () => {
     expect(calendar).toContain('data-calendar-holiday');
     expect(calendar).toContain('wide ? "year" : "month"');
     expect(calendar).toContain('onViewDate(selectedDay.date)');
+  });
+  it("offers P2 habits alongside the existing sheets, with scoped navigation and guarded check-ins", () => {
+    const tracker = readFileSync("src/components/annual-planner/AnnualHabitTracker.tsx", "utf8");
+    expect(workspace).toContain("active === HABITS_TAB");
+    expect(workspace).toContain("<HabitOverviewPanel");
+    expect(workspace).toContain("openHabits(sheet.id)");
+    expect(workspace).toContain("toggleHabitDate(habit, year, date, today)");
+    expect(tracker).toContain('data-annual-habit-tracker="true"');
+    expect(tracker).toContain('data-habit-date={date}');
+    expect(tracker).toContain("disabled={saving||!allowed}");
+    expect(tracker).toContain("aria-pressed={hit}");
+    expect(tracker).toContain("lg:grid-cols-2 2xl:grid-cols-3");
   });
   it("uses the annual selector, not the unrelated monthly financial control", () => {
     expect(header.match(/pathname !== "\/annual-planner" && <div/g)).toHaveLength(2);
