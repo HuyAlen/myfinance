@@ -169,6 +169,7 @@ const PAGE_META: Record<string, { title: string; desc: string }> = {
   "/budgets": { title: "Ngân Sách", desc: "Kế hoạch & kiểm soát chi tiêu" },
   "/goals": { title: "Mục Tiêu", desc: "Theo dõi tiến độ mục tiêu tài chính" },
   "/annual-planner": { title: "Kế hoạch năm", desc: "Mục tiêu và công việc cá nhân" },
+  "/family-care": { title: "Chăm sóc con cái", desc: "Hồ sơ bé và thực đơn gia đình" },
   "/reports": {
     title: "Báo cáo",
     desc: "Phân tích dòng tiền & sức khoẻ tài chính",
@@ -1570,7 +1571,7 @@ export default function Header({
         <div className="flex shrink-0 items-center gap-2 sm:gap-3">
           {/* Annual Planner has its own year selector, not the financial reporting period. */}
           {/* Period timeline picker */}
-          {pathname !== "/annual-planner" && <div className="relative hidden md:block">
+          {pathname !== "/family-care" && pathname !== "/annual-planner" && <div className="relative hidden md:block">
             <div
               className={[
                 "flex h-11 items-center overflow-hidden rounded-2xl border bg-slate-50/90 shadow-sm transition",
@@ -2266,7 +2267,7 @@ export default function Header({
       </div>
 
       {/* Mobile/PWA period picker */}
-      {pathname !== "/annual-planner" && <div className="border-t border-[#E2EAF2] bg-white/95 pb-2 pt-1.5 md:hidden">
+      {pathname !== "/family-care" && pathname !== "/annual-planner" && <div className="border-t border-[#E2EAF2] bg-white/95 pb-2 pt-1.5 md:hidden">
         <div className="flex items-center gap-2">
           <button
             type="button"

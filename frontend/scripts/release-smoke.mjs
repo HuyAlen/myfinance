@@ -40,7 +40,7 @@ try {
     if(!ready)await delay(250);
   }
   assert.ok(ready&&!exited,"Compiled application did not become ready");
-  const pages=["/","/login","/signup","/forgot-password","/transactions","/wallets","/savings","/investments","/debts","/goals","/annual-planner","/budgets","/reports","/recurring","/ai-insights","/settings","/categories","/activity","/help"];
+  const pages=["/","/login","/signup","/forgot-password","/transactions","/wallets","/savings","/investments","/debts","/goals","/annual-planner","/family-care","/budgets","/reports","/recurring","/ai-insights","/settings","/categories","/activity","/help"];
   for(const path of pages){
     const res=await request(path);
     assert.equal(res.status,200,path+" HTTP status");
