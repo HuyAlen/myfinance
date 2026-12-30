@@ -106,11 +106,12 @@ export function deadlineCounts(tasks: readonly PlannerTask[], today: string) {
   return counts;
 }
 const fold = (value: string) => value.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("vi").replaceAll("đ", "d");
-export function filteredDeadlineTasks(plan: AnnualPlan, today: string, filters: { filter: DeadlineFilter; sheetId?: string; month?: number | null; query?: string }) {
+export function filteredDeadlineTasks(plan: AnnualPlan, today: string, filters: { filter: DeadlineFilter; sheetId?: string; month?: number | null; date?: string | null; query?: string }) {
   const query = fold(filters.query?.trim() ?? "");
   const sheetNames = new Map(plan.sheets.map(sheet => [sheet.id, sheet.name]));
   return sortTasks(plan.tasks.filter(task => {
     if (filters.sheetId && task.sheetId !== filters.sheetId) return false;
+    if (filters.date && task.due !== filters.date) return false;
     if (filters.month && (!task.due || Number(task.due.slice(5, 7)) !== filters.month)) return false;
     if (!matchesDeadline(task, today, filters.filter)) return false;
     return !query || fold(`${task.title} ${task.note} ${sheetNames.get(task.sheetId) ?? ""}`).includes(query);
