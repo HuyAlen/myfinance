@@ -27,6 +27,14 @@ describe("Annual Planner route and mobile contract", () => {
     expect(workspace).toContain("metricRef");
     expect(workspace).toContain("saveAnnualPlan(userId, year");
     expect(workspace).toContain("matchingTasks.slice(0, limit)");
+    expect(workspace).toContain('useState<"group" | "deadline">("group")');
+    expect(workspace).toContain('aria-label="Cách hiển thị công việc"');
+    expect(workspace).toContain('tasks={matchingTasks} {...taskListProps}');
+    const grouped = readFileSync("src/components/annual-planner/AnnualPlannerTaskList.tsx", "utf8");
+    expect(grouped).toContain('data-task-group={sheet?.id ?? "unknown"}');
+    expect(grouped).toContain('aria-expanded={expanded}');
+    expect(grouped).toContain('tasks.slice(0, limit)');
+    expect(grouped).toContain('GROUP_PAGE_SIZE');
   });
   it("renders the year calendar in the overview and connects a selected day to the deadline filter", () => {
     const calendar = readFileSync("src/components/annual-planner/AnnualPlannerCalendar.tsx", "utf8");
