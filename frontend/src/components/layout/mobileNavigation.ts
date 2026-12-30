@@ -3,6 +3,7 @@ import {
   BookOpen,
   BriefcaseBusiness,
   ChartPie,
+  CalendarRange,
   Folder,
   History,
   Home,
@@ -42,6 +43,12 @@ export const MOBILE_MORE_GROUPS = [
         icon: Target,
         href: "/goals",
         iconClass: "bg-violet-50 text-violet-700",
+      },
+      {
+        label: "Kế hoạch năm",
+        icon: CalendarRange,
+        href: "/annual-planner",
+        iconClass: "bg-blue-50 text-blue-700",
       },
       {
         label: "Định kỳ",

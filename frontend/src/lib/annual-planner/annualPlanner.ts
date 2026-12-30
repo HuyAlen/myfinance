@@ -1,0 +1,144 @@
+import { isValidISODate } from "@/src/lib/date/calendarDate";
+
+export const SHEET_COLORS = ["pink", "emerald", "blue", "violet", "amber", "cyan", "slate"] as const;
+export type SheetColor = typeof SHEET_COLORS[number];
+export type TaskStatus = "todo" | "doing" | "done";
+export type Priority = "normal" | "high";
+export type PlannerSheet = {
+  id: string; name: string; color: SheetColor; goal: string;
+  plannedTasks: number | null; metricLabel: string; metricCurrent: string; metricTarget: string;
+};
+export type PlannerTask = {
+  id: string; sheetId: string; title: string; due: string; status: TaskStatus; priority: Priority; note: string;
+};
+export type AnnualPlan = { version: 1; sheets: PlannerSheet[]; tasks: PlannerTask[] };
+export const MAX_SHEETS = 30;
+export const MAX_TASKS = 1000;
+export const DEFAULT_SHEETS = [
+  ["family", "Gia đình", "pink"], ["health", "Sức khỏe", "emerald"],
+  ["reserve", "Quỹ dự phòng", "blue"], ["english", "Tiếng Anh", "violet"],
+  ["trading", "Trading", "amber"], ["review", "Tổng kết", "cyan"],
+] as const;
+
+export function makeSheet(id: string, name: string, color: SheetColor = "slate"): PlannerSheet {
+  return { id, name, color, goal: "", plannedTasks: null, metricLabel: "", metricCurrent: "", metricTarget: "" };
+}
+export function defaultAnnualPlan(): AnnualPlan {
+  return { version: 1, sheets: DEFAULT_SHEETS.map(([id, name, color]) => makeSheet(id, name, color)), tasks: [] };
+}
+const object = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+const str = (value: unknown, max: number, required = false): value is string =>
+  typeof value === "string" && value.length <= max && (!required || Boolean(value.trim()));
+const id = (value: unknown): value is string => typeof value === "string" && /^[a-zA-Z0-9_-]{1,80}$/.test(value);
+
+export function validYear(year: number) { return Number.isInteger(year) && year >= 2000 && year <= 2100; }
+export function validateAnnualPlan(raw: unknown, year: number): AnnualPlan {
+  if (!validYear(year) || !object(raw) || raw.version !== 1 || !Array.isArray(raw.sheets) || !Array.isArray(raw.tasks) ||
+      raw.sheets.length > MAX_SHEETS || raw.tasks.length > MAX_TASKS) throw new Error("Kế hoạch không hợp lệ.");
+  const ids = new Set<string>();
+  const names = new Set<string>();
+  for (const s of raw.sheets) {
+    if (!object(s) || !id(s.id) || ids.has(s.id) || !str(s.name, 60, true) || names.has(s.name.trim().toLocaleLowerCase("vi")) ||
+        s.name.trim().toLocaleLowerCase("vi") === "tổng quan" || !SHEET_COLORS.includes(s.color as SheetColor) ||
+        !str(s.goal, 1000) || !str(s.metricLabel, 140) || !str(s.metricCurrent, 60) || !str(s.metricTarget, 60) ||
+        !(s.plannedTasks === null || (typeof s.plannedTasks === "number" && Number.isInteger(s.plannedTasks) && s.plannedTasks >= 0 && s.plannedTasks <= MAX_TASKS))) {
+      throw new Error("Sheet không hợp lệ hoặc trùng tên.");
+    }
+    ids.add(s.id); names.add(s.name.trim().toLocaleLowerCase("vi"));
+  }
+  const taskIds = new Set<string>();
+  for (const t of raw.tasks) {
+    if (!object(t) || !id(t.id) || taskIds.has(t.id) || typeof t.sheetId !== "string" || !ids.has(t.sheetId) ||
+        !str(t.title, 240, true) || !str(t.note, 2000) || !str(t.due, 10) ||
+        (t.due !== "" && (!isValidISODate(t.due) || !t.due.startsWith(String(year) + "-"))) ||
+        !["todo", "doing", "done"].includes(t.status as string) || !["normal", "high"].includes(t.priority as string)) {
+      throw new Error("Công việc không hợp lệ. Hạn phải thuộc năm đang chọn.");
+    }
+    taskIds.add(t.id);
+  }
+  const encoded = JSON.stringify(raw);
+  if (new TextEncoder().encode(encoded).length > 500_000) throw new Error("Kế hoạch vượt giới hạn lưu trữ.");
+  return raw as AnnualPlan;
+}
+
+/** Import can replace an empty workbook, never goals, metrics or existing tasks. */
+export function canImportOverview(plan: AnnualPlan) {
+  return plan.tasks.length === 0 && plan.sheets.every(s => !s.goal && s.plannedTasks === null && !s.metricLabel && !s.metricCurrent && !s.metricTarget);
+}
+export function summarizeTasks(tasks: PlannerTask[]) {
+  const done = tasks.filter(t => t.status === "done").length;
+  return { total: tasks.length, done, percent: tasks.length ? Math.round(done / tasks.length * 100) : 0 };
+}
+export function plannedCount(plan: AnnualPlan) {
+  return plan.sheets.reduce((sum, s) => sum + Math.max(s.plannedTasks ?? 0, plan.tasks.filter(t => t.sheetId === s.id).length), 0);
+}
+export function sortTasks(tasks: PlannerTask[]) {
+  return [...tasks].sort((a, b) => Number(a.status === "done") - Number(b.status === "done") ||
+    (a.due || "9999").localeCompare(b.due || "9999") || Number(b.priority === "high") - Number(a.priority === "high"));
+}
+export function deleteSheet(plan: AnnualPlan, sheetId: string): AnnualPlan {
+  return { ...plan, sheets: plan.sheets.filter(s => s.id !== sheetId), tasks: plan.tasks.filter(t => t.sheetId !== sheetId) };
+}
+export function moveSheet(plan: AnnualPlan, sheetId: string, delta: -1 | 1): AnnualPlan {
+  const index = plan.sheets.findIndex(s => s.id === sheetId);
+  if (index < 0 || index + delta < 0 || index + delta >= plan.sheets.length) return plan;
+  const sheets = [...plan.sheets];
+  [sheets[index], sheets[index + delta]] = [sheets[index + delta], sheets[index]];
+  return { ...plan, sheets };
+}
+
+/** Parse the exported overview worksheet locally. No missing tasks are fabricated. */
+export function parseCsvRows(input: string): string[][] {
+  if (input.length > 500_000) throw new Error("Tệp CSV quá lớn.");
+  const rows: string[][] = []; let row: string[] = []; let cell = ""; let quoted = false;
+  const text = input.replace(/^\uFEFF/, "");
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === '"') {
+      if (quoted && text[i + 1] === '"') { cell += '"'; i++; }
+      else if (quoted || !cell) quoted = !quoted;
+      else throw new Error("CSV sai định dạng.");
+    } else if (!quoted && c === ",") { row.push(cell.trim()); cell = ""; }
+    else if (!quoted && (c === "\n" || c === "\r")) {
+      row.push(cell.trim()); rows.push(row); row = []; cell = "";
+      if (c === "\r" && text[i + 1] === "\n") i++;
+    } else cell += c;
+  }
+  if (quoted) throw new Error("CSV sai định dạng.");
+  row.push(cell.trim()); rows.push(row);
+  return rows.map(r => { while (r[0] === "") r.shift(); return r; }).filter(r => r.some(Boolean));
+}
+export function importOverviewCsv(input: string, year: number, newId: () => string): AnnualPlan {
+  const rows = parseCsvRows(input);
+  const heading = rows.find(r => /^Kế hoạch \d{4}$/i.test(r[0]));
+  if (!heading || Number(heading[0].slice(-4)) !== year) throw new Error("Năm trong CSV không khớp năm đang chọn.");
+  const goalsAt = rows.findIndex(r => r[0] === "Mục tiêu" && r[1] === `Đích cuối ${year}` && r[2] === "Việc xong" && r[3] === "Tổng việc");
+  if (goalsAt < 0) throw new Error("Không tìm thấy bảng tiến độ theo mục tiêu.");
+  const plan: AnnualPlan = { version: 1, sheets: [], tasks: [] };
+  for (const r of rows.slice(goalsAt + 1)) {
+    if (!/^\d+$/.test(r[2] ?? "") || !/^\d+$/.test(r[3] ?? "")) break;
+    if (Number(r[2]) !== 0) throw new Error("CSV có việc đã xong nhưng không có chi tiết; cần nhập thủ công để tránh sai tiến độ.");
+    const preset = DEFAULT_SHEETS.find(s => s[1] === r[0]);
+    plan.sheets.push({ ...makeSheet(newId(), r[0], preset?.[2]), goal: r[1], plannedTasks: Number(r[3]) });
+  }
+  if (!plan.sheets.length) throw new Error("CSV không có mục tiêu.");
+  const metricsAt = rows.findIndex(r => r[0] === "Mục tiêu" && r[1] === "Chỉ số" && r[2] === "Hiện tại" && r[3] === "Đích");
+  if (metricsAt >= 0) {
+    for (const r of rows.slice(metricsAt + 1)) {
+      const s = plan.sheets.find(sheet => sheet.name === r[0]);
+      if (!s || !r[1] || !r[2] || !r[3]) break;
+      s.metricLabel = r[1]; s.metricCurrent = r[2]; s.metricTarget = r[3];
+    }
+  }
+  const tasksAt = rows.findIndex(r => r[0] === "Mục tiêu" && r[1] === "Việc" && r[2] === "Hạn");
+  if (tasksAt >= 0) {
+    for (const r of rows.slice(tasksAt + 1)) {
+      const s = plan.sheets.find(sheet => sheet.name === r[0]);
+      if (!s || !r[1]) throw new Error("CSV chứa công việc không thuộc mục tiêu.");
+      const parts = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(r[2] ?? "");
+      if (!parts) throw new Error("Hạn trong CSV phải có dạng DD/MM/YYYY.");
+      plan.tasks.push({ id: newId(), sheetId: s.id, title: r[1], due: `${parts[3]}-${parts[2]}-${parts[1]}`, status: "todo", priority: "normal", note: "" });
+    }
+  }
+  return validateAnnualPlan(plan, year);
+}
