@@ -3,11 +3,14 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ChangeEvent } from "react";
 import {
   AlarmClock, ArrowLeft, ArrowRight, CalendarDays, CalendarRange, Check, ChevronRight, CircleCheck,
-  ClipboardList, FileUp, HeartPulse, Languages, LayoutDashboard, ListChecks, ListTodo,
+  ClipboardList, FileUp, HeartPulse, Languages, LayoutDashboard, Link2, ListChecks, ListTodo,
   Pencil, Plus, RefreshCw, Target, Trash2, TrendingUp, Users, Wallet,
 } from "lucide-react";
 import { useAuth } from "@/src/components/auth/AuthProvider";
 import AnnualPlannerCalendar from "./AnnualPlannerCalendar";
+import { evaluateSheet, FinancialGoalsPanel, FinancialKpiCard, FinancialLinkFields, toLinkDraft, toMetricLink, type LinkDraft } from "./AnnualFinance";
+import { SOURCE_META } from "@/src/lib/annual-planner/annualFinance";
+import { useAnnualFinance, type AnnualFinance } from "@/src/lib/annual-planner/useAnnualFinance";
 import AnnualHabitTracker, { HABITS_TAB, HabitEditor, HabitOverviewPanel } from "./AnnualHabitTracker";
 import { toggleHabitDate } from "@/src/lib/annual-planner/annualHabit";
 import AppModal from "@/src/components/ui/AppModal";
@@ -84,7 +87,7 @@ function SheetEditor({ sheet, saving, error, onClose, onSave }: {
       <Field label="Màu nhận diện"><select className={FIELD} value={draft.color} onChange={e => update("color", e.target.value as SheetColor)}>{SHEET_COLORS.map(color => <option key={color} value={color}>{TONES[color].label}</option>)}</select></Field>
       <Field label="Mục tiêu cuối năm"><textarea className={FIELD} rows={3} value={draft.goal} maxLength={1000} onChange={e => update("goal", e.target.value)} placeholder="Điều muốn đạt được" /></Field>
       <Field label="Số việc dự kiến (không bắt buộc)"><input className={FIELD} type="number" min={0} max={MAX_TASKS} step={1} value={draft.plannedTasks ?? ""} onChange={e => update("plannedTasks", e.target.value === "" ? null : Number(e.target.value))} /></Field>
-      <MetricFields sheet={draft} onChange={patch => setDraft(prev => ({ ...prev, ...patch }))} />
+      {draft.metricLink ? <p className="rounded-xl bg-slate-50 p-3 text-xs text-slate-600">KPI của sheet đang tự động đồng bộ. Dùng &quot;Cấu hình liên kết&quot; trong sheet để thay đổi.</p> : <MetricFields sheet={draft} onChange={patch => setDraft(prev => ({ ...prev, ...patch }))} />}
       <Footer saving={saving} onClose={onClose} />
     </form>
   </AppModal>;
@@ -166,15 +169,35 @@ function MetricFields({ sheet, onChange }: { sheet: PlannerSheet; onChange: (pat
     <p className="text-xs text-slate-500">Nhập hai số cùng định dạng (ví dụ 0,5 và 6 hoặc 0% và 90%). Nếu nhập nội dung văn bản, chỉ hiển thị giá trị, không tự tính mức đạt.</p>
   </>;
 }
-function MetricEditor({ sheet, saving, error, onClose, onSave }: {
-  sheet: PlannerSheet; saving: boolean; error: string | null; onClose: () => void; onSave: (sheet: PlannerSheet) => void;
+type MetricEditing = { sheet: PlannerSheet; auto: boolean; draft: LinkDraft };
+function MetricEditor({ editing, finance, saving, error, onChange, onClose, onSave }: {
+  editing: MetricEditing; finance: AnnualFinance; saving: boolean; error: string | null;
+  onChange: (next: MetricEditing) => void; onClose: () => void; onSave: (sheet: PlannerSheet) => void;
 }) {
-  const [draft, setDraft] = useState(sheet);
-  return <AppModal open title={sheet.metricLabel ? "Cập nhật KPI" : "Thiết lập KPI"} description={sheet.name} onClose={onClose} icon={<Target size={20} />}>
-    <form onSubmit={e => { e.preventDefault(); onSave({ ...draft, metricLabel: draft.metricLabel.trim(), metricCurrent: draft.metricCurrent.trim(), metricTarget: draft.metricTarget.trim() }); }} className="grid gap-4 p-4 sm:p-6">
+  const { sheet: draft, auto } = editing;
+  const link = auto ? toMetricLink(editing.draft, finance.scope) : null;
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    if (auto) {
+      if (link) onSave({ ...draft, metricLabel: draft.metricLabel.trim() || SOURCE_META[link.source].label, metricLink: link });
+      return;
+    }
+    // Manual mode removes the link and restores the untouched manual values.
+    const manual = { ...draft };
+    delete manual.metricLink;
+    onSave({ ...manual, metricLabel: manual.metricLabel.trim(), metricCurrent: manual.metricCurrent.trim(), metricTarget: manual.metricTarget.trim() });
+  }
+  return <AppModal open title={draft.metricLabel ? "Cập nhật KPI" : "Thiết lập KPI"} description={draft.name} onClose={onClose} icon={<Target size={20} />}>
+    <form onSubmit={submit} className="grid gap-4 p-4 sm:p-6">
       <SaveError message={error} />
-      <MetricFields sheet={draft} onChange={patch => setDraft(prev => ({ ...prev, ...patch }))} />
-      <Footer saving={saving} onClose={onClose} />
+      <div className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1" role="group" aria-label="Chế độ KPI">
+        {([[false, "Nhập thủ công"], [true, "Tự động đồng bộ"]] as const).map(([value, label]) => <button key={label} type="button" aria-pressed={auto === value} className={`min-h-11 rounded-lg px-2 text-sm font-semibold ${auto === value ? "bg-blue-600 text-white" : "text-slate-600"}`} onClick={() => onChange({ ...editing, auto: value })}>{label}</button>)}
+      </div>
+      {auto ? <>
+        <Field label="Tên KPI"><input className={FIELD} value={draft.metricLabel} maxLength={140} onChange={e => onChange({ ...editing, sheet: { ...draft, metricLabel: e.target.value } })} placeholder={SOURCE_META[editing.draft.source].label} /></Field>
+        <FinancialLinkFields draft={editing.draft} finance={finance} fieldClass={FIELD} onChange={next => onChange({ ...editing, draft: next })} />
+      </> : <MetricFields sheet={draft} onChange={patch => onChange({ ...editing, sheet: { ...draft, ...patch } })} />}
+      <Footer saving={saving} invalid={auto && !link} onClose={onClose} />
     </form>
   </AppModal>;
 }
@@ -205,18 +228,20 @@ function MetricCard({ sheet, saving, onEdit }: { sheet: PlannerSheet; saving: bo
   </article>;
 }
 
-function OverviewDashboard({ plan, year, today, saving, onSelectSheet, onAddSheet, onEditMetric, onAddTask, onOpenHabits, taskListProps }: {
-  plan: AnnualPlan; year: number; today: string; saving: boolean;
+function OverviewDashboard({ plan, year, today, finance, saving, onSelectSheet, onAddSheet, onEditMetric, onAddTask, onOpenHabits, taskListProps }: {
+  plan: AnnualPlan; year: number; today: string; finance: AnnualFinance; saving: boolean;
   onSelectSheet: (id: string) => void; onAddSheet: () => void; onEditMetric: (sheet: PlannerSheet) => void;
   onAddTask: (sheetId: string) => void; onOpenHabits: () => void;
   taskListProps: Omit<React.ComponentProps<typeof TaskList>, "tasks">;
 }) {
   const progress = taskProgress(plan);
   const deadline = deadlineCounts(plan.tasks, today);
-  const metrics = plan.sheets.map(sheet => ({ sheet, result: metricProgress(sheet) }));
+  const metrics = plan.sheets.filter(sheet => !sheet.metricLink).map(sheet => ({ sheet, result: metricProgress(sheet) }));
   const configured = metrics.filter(m => m.result.state !== "unset");
-  const achieved = configured.filter(m => m.result.state === "achieved").length;
-  const measured = configured.filter(m => m.result.state === "achieved" || m.result.state === "not-achieved").length;
+  const linkedStates = plan.sheets.flatMap(sheet => evaluateSheet(sheet, finance, year, today)?.state ?? []);
+  const states = [...configured.map(m => m.result.state), ...linkedStates];
+  const achieved = states.filter(state => state === "achieved").length;
+  const measured = states.filter(state => state === "achieved" || state === "not-achieved" || state === "exceeded").length;
   const [deadlineFilter, setDeadlineFilter] = useState<DeadlineFilter>("open");
   const [sheetFilter, setSheetFilter] = useState("");
   const [month, setMonth] = useState<number | null>(null);
@@ -262,7 +287,7 @@ function OverviewDashboard({ plan, year, today, saving, onSelectSheet, onAddShee
       <button type="button" className={statClass + " hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-blue-500"} aria-label="Xem KPI" onClick={() => metricRef.current?.scrollIntoView({ block: "start" })}>
         <div className="flex min-w-0 items-center gap-1.5"><TrendingUp size={17} className="shrink-0 text-violet-600" /><p className="break-words text-xs font-semibold text-slate-600 sm:text-sm">KPI đạt</p></div>
         <p className="text-2xl font-extrabold tabular-nums text-violet-700 sm:text-3xl" data-planner-kpi-achieved>{measured ? `${achieved}/${measured}` : "—"}</p>
-        <p className="break-words text-xs text-slate-500">{configured.length} đã đặt · {configured.length - measured} chưa định lượng</p>
+        <p className="break-words text-xs text-slate-500">{states.length} đã đặt · {states.length - measured} chưa định lượng</p>
       </button>
       <button type="button" className={statClass + " hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-blue-500"} aria-label="Xem công việc quá hạn" onClick={() => focusDeadline("overdue")}>
         <div className="flex min-w-0 items-center gap-1.5"><AlarmClock size={17} className="shrink-0 text-rose-600" /><p className="break-words text-xs font-semibold text-slate-600 sm:text-sm">Quá hạn</p></div>
@@ -273,6 +298,7 @@ function OverviewDashboard({ plan, year, today, saving, onSelectSheet, onAddShee
     {progress.missing > 0 && <p className="rounded-xl border border-blue-100 bg-blue-50 px-3 py-2.5 text-xs font-medium text-blue-800" role="status">
       Đã nhập {progress.entered}/{progress.planned} việc dự kiến. Tiến độ năm tính số việc đã hoàn thành ghi nhận trên tổng dự kiến; còn {progress.missing} việc chưa nhập chi tiết.
     </p>}
+    <FinancialGoalsPanel sheets={plan.sheets} finance={finance} year={year} today={today} onOpen={onSelectSheet} />
     <HabitOverviewPanel plan={plan} year={year} today={today} onOpen={onOpenHabits} />
     <AnnualPlannerCalendar plan={plan} year={year} today={today} onViewDate={focusDate} />
     <section className={PANEL}>
@@ -294,12 +320,12 @@ function OverviewDashboard({ plan, year, today, saving, onSelectSheet, onAddShee
     </section>
     <section ref={metricRef} className={PANEL + " scroll-mt-3"} data-planner-kpi="true">
       <div className="mb-3 flex min-w-0 flex-wrap items-center justify-between gap-2">
-        <div className="min-w-0"><h2 className="text-base font-bold text-slate-900">Chỉ số chính (KPI)</h2><p className="mt-0.5 text-xs text-slate-500">Cập nhật thủ công · {measured} KPI đo được</p></div>
+        <div className="min-w-0"><h2 className="text-base font-bold text-slate-900">Chỉ số chính (KPI)</h2><p className="mt-0.5 text-xs text-slate-500">Cập nhật thủ công · {configured.length} KPI</p></div>
         {metrics.some(m => m.result.state === "unset") && <select aria-label="Thiết lập KPI cho mục tiêu" className={FIELD.replace("w-full", "w-auto") + " max-w-full text-sm"} value="" disabled={saving} onChange={e => { const selected = plan.sheets.find(s => s.id === e.target.value); if (selected) onEditMetric(selected); }}>
           <option value="">+ Thiết lập KPI</option>{metrics.filter(m => m.result.state === "unset").map(m => <option key={m.sheet.id} value={m.sheet.id}>{m.sheet.name}</option>)}
         </select>}
       </div>
-      {configured.length ? <div className="grid min-w-0 gap-2 sm:grid-cols-2 xl:grid-cols-3">{configured.map(m => <MetricCard key={m.sheet.id} sheet={m.sheet} saving={saving} onEdit={() => onEditMetric(m.sheet)} />)}</div> : <div className="rounded-xl border border-dashed border-slate-200 p-4 text-center"><Target size={22} className="mx-auto mb-2 text-slate-400" /><p className="text-sm text-slate-500">Chưa có KPI. Chọn một mục tiêu để thiết lập chỉ số.</p></div>}
+      {configured.length ? <div className="grid min-w-0 gap-2 sm:grid-cols-2 xl:grid-cols-3">{configured.map(m => <MetricCard key={m.sheet.id} sheet={m.sheet} saving={saving} onEdit={() => onEditMetric(m.sheet)} />)}</div> : <div className="rounded-xl border border-dashed border-slate-200 p-4 text-center"><Target size={22} className="mx-auto mb-2 text-slate-400" /><p className="text-sm text-slate-500">Chưa có KPI nhập thủ công. Chọn một mục tiêu để thiết lập chỉ số.</p></div>}
     </section>
     <section ref={trackerRef} className={PANEL + " scroll-mt-3"} data-deadline-tracker="true">
       <div className="mb-3 flex min-w-0 flex-wrap items-center justify-between gap-2">
@@ -345,7 +371,7 @@ function PlannerYear({ userId, year }: { userId: string; year: number }) {
   const [active, setActive] = useState("overview");
   const [filter, setFilter] = useState<"all" | TaskStatus>("all");
   const [sheetEditor, setSheetEditor] = useState<PlannerSheet | null>(null);
-  const [metricEditor, setMetricEditor] = useState<PlannerSheet | null>(null);
+  const [metricEditor, setMetricEditor] = useState<MetricEditing | null>(null);
   const [habitEditor, setHabitEditor] = useState<PlannerHabit | null>(null);
   const [habitSheetFilter, setHabitSheetFilter] = useState("");
   const [today, setToday] = useState(() => formatLocalISODate());
@@ -356,6 +382,12 @@ function PlannerYear({ userId, year }: { userId: string; year: number }) {
   const mounted = useRef(false);
   const importInput = useRef<HTMLInputElement>(null);
   const tabsRef = useRef<HTMLDivElement>(null);
+
+  // One shared load for every linked KPI plus the source open in the editor.
+  const finance = useAnnualFinance([
+    ...(record?.document.sheets ?? []).flatMap(s => s.metricLink ? [...SOURCE_META[s.metricLink.source].domains] : []),
+    ...(metricEditor?.auto ? SOURCE_META[metricEditor.draft.source].domains : []),
+  ], year);
 
   useEffect(() => {
     const refresh = () => setToday(formatLocalISODate());
@@ -396,7 +428,7 @@ function PlannerYear({ userId, year }: { userId: string; year: number }) {
     }
   }
   function openSheet(sheet?: PlannerSheet) { setError(null); setSheetEditor(sheet ?? makeSheet(newId(), "", "slate")); }
-  function openMetric(sheet: PlannerSheet) { setError(null); setMetricEditor(sheet); }
+  function openMetric(sheet: PlannerSheet, auto = Boolean(sheet.metricLink)) { setError(null); setMetricEditor({ sheet, auto, draft: toLinkDraft(sheet.metricLink) }); }
   function openTask(sheetId: string, task?: PlannerTask) {
     setError(null); setTaskEditor(task ?? { id: newId(), sheetId, title: "", due: "", status: "todo", priority: "normal", note: "" });
   }
@@ -448,7 +480,7 @@ function PlannerYear({ userId, year }: { userId: string; year: number }) {
   const removeHabit = (habit: PlannerHabit) => setConfirm({ title: "Xóa thói quen?", description: `"${habit.title}" và ${habit.doneDates.length} ngày đã check-in sẽ bị xóa. Không thể hoàn tác.`, confirmText: "Xóa", variant: "danger", onConfirm: async () => { await persist({ ...plan, habits: habits.filter(h => h.id !== habit.id) }); } });
   const taskListProps = { sheets: plan.sheets, today, saving, onToggle: toggleTask, onEdit: (task: PlannerTask) => openTask(task.sheetId, task), onDelete: removeTask };
 
-  return <div className="grid min-w-0 gap-3 sm:gap-4" data-annual-planner="p0" data-annual-planner-phase="p2">
+  return <div className="grid min-w-0 gap-3 sm:gap-4" data-annual-planner="p0" data-annual-planner-phase="p3">
     <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-2 sm:p-3">
       <div className="flex min-w-0 items-center gap-1">
         <div ref={tabsRef} className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto overscroll-x-contain pr-1" aria-label="Các sheet kế hoạch">
@@ -474,7 +506,7 @@ function PlannerYear({ userId, year }: { userId: string; year: number }) {
 
     {active === HABITS_TAB ? <AnnualHabitTracker key={habitSheetFilter} plan={plan} year={year} today={today} saving={saving} initialSheet={habitSheetFilter}
       onCreate={(sheetId, anchor) => openHabit(sheetId, anchor)} onToggle={toggleHabit}
-      onEdit={habit => openHabit(habit.sheetId, habit.startDate, habit)} onDelete={removeHabit} /> : !sheet ? <OverviewDashboard plan={plan} year={year} today={today} saving={saving}
+      onEdit={habit => openHabit(habit.sheetId, habit.startDate, habit)} onDelete={removeHabit} /> : !sheet ? <OverviewDashboard plan={plan} year={year} today={today} finance={finance} saving={saving}
       onSelectSheet={selectSheet} onAddSheet={() => openSheet()} onEditMetric={openMetric}
       onAddTask={sheetId => openTask(sheetId)} onOpenHabits={() => openHabits()} taskListProps={taskListProps} /> : <>
 
@@ -493,7 +525,10 @@ function PlannerYear({ userId, year }: { userId: string; year: number }) {
           <div className="min-w-0 self-center">{sheetStats && <><div className="mb-2 flex items-center justify-between gap-2 text-sm"><span className="text-slate-600">{sheetStats.done}/{sheetStats.planned} việc</span><strong className="tabular-nums text-slate-900">{sheetStats.percent === null ? "—" : `${sheetStats.percent}%`}</strong></div><Progress percent={sheetStats.percent ?? 0} color={sheet.color} />{sheetStats.missing > 0 && <p className="mt-2 text-xs text-slate-500">Đã nhập {sheetStats.entered}/{sheetStats.planned} việc dự kiến</p>}</>}</div>
         </div>
       </section>
-      <MetricCard sheet={sheet} saving={saving} onEdit={() => openMetric(sheet)} />
+      {sheet.metricLink ? <FinancialKpiCard sheet={{ ...sheet, metricLink: sheet.metricLink }} finance={finance} year={year} today={today} saving={saving} onEdit={() => openMetric(sheet)} /> : <>
+        <MetricCard sheet={sheet} saving={saving} onEdit={() => openMetric(sheet)} />
+        <button type="button" className={SECONDARY + " justify-self-start"} disabled={saving} onClick={() => openMetric(sheet, true)}><Link2 size={16} />Liên kết dữ liệu tài chính</button>
+      </>}
       <div className={PANEL + " flex min-w-0 flex-wrap items-center justify-between gap-2"}>
         <div className="flex min-w-0 items-center gap-2"><ListChecks size={19} className="shrink-0 text-emerald-600"/><span className="text-sm font-bold text-slate-900">{sheetHabits.length} thói quen</span></div>
         <button className={SECONDARY} type="button" onClick={() => openHabits(sheet.id)}>Theo dõi thói quen<ChevronRight size={16}/></button>
@@ -507,7 +542,7 @@ function PlannerYear({ userId, year }: { userId: string; year: number }) {
       </section>
     </>}
     {sheetEditor && <SheetEditor key={sheetEditor.id} sheet={sheetEditor} saving={saving} error={error} onClose={() => { if (!busy.current) { setSheetEditor(null); setError(null); } }} onSave={next => { void persist({ ...plan, sheets: plan.sheets.some(s => s.id === next.id) ? plan.sheets.map(s => s.id === next.id ? next : s) : [...plan.sheets, next] }, () => { setSheetEditor(null); selectSheet(next.id); }); }} />}
-    {metricEditor && <MetricEditor key={metricEditor.id} sheet={metricEditor} saving={saving} error={error}
+    {metricEditor && <MetricEditor key={metricEditor.sheet.id} editing={metricEditor} finance={finance} saving={saving} error={error} onChange={setMetricEditor}
       onClose={() => { if (!busy.current) { setMetricEditor(null); setError(null); } }}
       onSave={next => { void persist({ ...plan, sheets: plan.sheets.map(s => s.id === next.id ? next : s) }, () => setMetricEditor(null)); }} />}
     {taskEditor && <TaskEditor key={taskEditor.id} task={taskEditor} sheets={plan.sheets} year={year} saving={saving} error={error} onClose={() => { if (!busy.current) { setTaskEditor(null); setError(null); } }} onSave={next => { void saveTask(next); }} />}
