@@ -53,7 +53,10 @@ separate from render and contract tests.
 Select any actual date (including past, future, holidays and dates without
 tasks) in either calendar view to create or edit a personal note. One note
 per date, up to 500 characters; deletion requires confirmation. Notes have
-a separate violet square marker; the focused month also lists note previews.
+a violet border, tinted cell on ordinary days and a separate note icon.
+Holiday colors stay visible, today retains its blue ring, and both task and
+note indicators have their own space below the lunar date. The focused
+month also lists note previews.
 Holiday/lunar/task indicators and navigation to due tasks are unchanged.
 The editor retains the draft on write errors and asks before discarding edits.
 
