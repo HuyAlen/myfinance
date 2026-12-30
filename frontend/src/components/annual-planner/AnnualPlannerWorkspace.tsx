@@ -26,7 +26,7 @@ import { formatLocalISODate } from "@/src/lib/date/calendarDate";
 import { DEFAULT_DATE_DISPLAY_FORMAT } from "@/src/lib/date/dateDisplay";
 import {
   canImportOverview, deleteSheet, importOverviewCsv, makeSheet, MAX_HABITS, MAX_SHEETS, MAX_TASKS,
-  moveSheet, reorderSheets, SHEET_COLORS, sortTasks,
+  moveSheet, reorderSheets, setCalendarNote, SHEET_COLORS, sortTasks,
   type AnnualPlan, type HabitFrequency, type PlannerHabit, type PlannerSheet, type PlannerTask, type KpiSnapshot, type Priority, type SheetColor, type TaskStatus, type MetricDirection,
 } from "@/src/lib/annual-planner/annualPlanner";
 import { useSheetTabDrag } from "@/src/lib/annual-planner/useSheetTabDrag";
@@ -222,8 +222,9 @@ function MetricCard({ sheet, saving, onEdit, detail }: {
   </article>;
 }
 
-function OverviewDashboard({ plan, records, year, today, finance, saving, onSelectSheet, onAddSheet, onEditMetric, onAddTask, onOpenHabits, onOpenReview, taskListProps }: {
+function OverviewDashboard({ plan, records, year, today, finance, saving, noteError, onSaveNote, onSelectSheet, onAddSheet, onEditMetric, onAddTask, onOpenHabits, onOpenReview, taskListProps }: {
   plan: AnnualPlan; records: KpiSnapshot[]; year: number; today: string; finance: AnnualFinance; saving: boolean;
+  noteError: string | null; onSaveNote: (date: string, text: string | null) => Promise<boolean>;
   onSelectSheet: (id: string) => void; onAddSheet: () => void; onEditMetric: (sheet: PlannerSheet) => void;
   onAddTask: (sheetId: string) => void; onOpenHabits: () => void; onOpenReview: () => void;
   taskListProps: Omit<React.ComponentProps<typeof TaskList>, "tasks">;
@@ -296,7 +297,7 @@ function OverviewDashboard({ plan, records, year, today, finance, saving, onSele
     <button type="button" className={SECONDARY + " justify-self-start"} onClick={onOpenReview}><NotebookPen size={16} />Tổng kết định kỳ</button>
     <FinancialGoalsPanel sheets={plan.sheets} records={records} finance={finance} year={year} today={today} onOpen={onSelectSheet} />
     <HabitOverviewPanel plan={plan} year={year} today={today} onOpen={onOpenHabits} />
-    <AnnualPlannerCalendar plan={plan} year={year} today={today} onViewDate={focusDate} />
+    <AnnualPlannerCalendar plan={plan} year={year} today={today} onViewDate={focusDate} saving={saving} error={noteError} onSaveNote={onSaveNote} />
     <section className={PANEL}>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div><h2 className="text-base font-bold text-slate-900">Tiến độ theo mục tiêu</h2><p className="mt-0.5 text-xs text-slate-500">{plan.sheets.length} nhóm mục tiêu</p></div>
@@ -509,6 +510,16 @@ function PlannerYear({ userId, year }: { userId: string; year: number }) {
     finally { busy.current = false; if (mounted.current) setSaving(false); }
     if (next && mounted.current) { await persist(next); finance.refresh(); }
   }
+  async function saveCalendarNote(date: string, text: string | null) {
+    if (busy.current) return false;
+    try {
+      const next = setCalendarNote(plan, year, date, text);
+      return next === plan || await persist(next);
+    } catch (e) {
+      if (mounted.current) setError(errorMessage(e));
+      return false;
+    }
+  }
   const saveTask = (task: PlannerTask) => persist({ ...plan, tasks: plan.tasks.some(t => t.id === task.id) ? plan.tasks.map(t => t.id === task.id ? task : t) : [...plan.tasks, task] }, () => { setTaskEditor(null); if (active !== "overview") selectSheet(task.sheetId); });
   const toggleTask = (task: PlannerTask) => { void persist({ ...plan, tasks: plan.tasks.map(t => t.id === task.id ? { ...t, status: t.status === "done" ? "todo" : "done" } : t) }); };
   const removeTask = (task: PlannerTask) => setConfirm({ title: "Xóa công việc?", description: task.title, confirmText: "Xóa", variant: "danger", onConfirm: async () => { await persist({ ...plan, tasks: plan.tasks.filter(t => t.id !== task.id) }); } });
@@ -561,7 +572,7 @@ function PlannerYear({ userId, year }: { userId: string; year: number }) {
       selection={reviewSelection} drafts={reviewDrafts} onSelection={setReviewSelection} onDrafts={setReviewDrafts} onSave={next => persist(next)}
       onBack={() => selectSheet("overview")} onOpenSheet={selectSheet} /> : active === HABITS_TAB ? <AnnualHabitTracker key={habitSheetFilter} plan={plan} year={year} today={today} saving={saving} initialSheet={habitSheetFilter}
       onCreate={(sheetId, anchor, frequency) => openHabit(sheetId, anchor, undefined, frequency)} onToggle={toggleHabit}
-      onEdit={habit => openHabit(habit.sheetId, habit.startDate, habit)} onDelete={removeHabit} /> : !sheet ? <OverviewDashboard plan={plan} records={records} year={year} today={today} finance={finance} saving={saving}
+      onEdit={habit => openHabit(habit.sheetId, habit.startDate, habit)} onDelete={removeHabit} /> : !sheet ? <OverviewDashboard plan={plan} records={records} year={year} today={today} finance={finance} saving={saving} noteError={error} onSaveNote={saveCalendarNote}
       onSelectSheet={selectSheet} onAddSheet={() => openSheet()} onEditMetric={openMetric}
       onAddTask={sheetId => openTask(sheetId)} onOpenHabits={() => openHabits()} onOpenReview={() => { selectSheet(REVIEW_VIEW); tabsRef.current?.closest("main")?.scrollTo({ top: 0 }); }} taskListProps={taskListProps} /> : <>
 

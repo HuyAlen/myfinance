@@ -47,3 +47,18 @@ Tests cover reviewed Tết dates, Vietnam/China's distinct 2007 Tết date,
 Giỗ Tổ 2027, leap months in 2025 and 2033, and date continuity across the
 entire supported interval. Browser and real iPhone visual acceptance is
 separate from render and contract tests.
+
+### Daily calendar notes
+
+Select any actual date (including past, future, holidays and dates without
+tasks) in either calendar view to create or edit a personal note. One note
+per date, up to 500 characters; deletion requires confirmation. Notes have
+a separate violet square marker; the focused month also lists note previews.
+Holiday/lunar/task indicators and navigation to due tasks are unchanged.
+The editor retains the draft on write errors and asks before discarding edits.
+
+Notes are an optional `calendarNotes` array in the current version-1 annual
+plan JSON, keyed by Gregorian ISO date, validated against the plan year and
+the existing document size cap. They use the existing per-account/year
+RLS and revision-checked saves. CSV replacement is disabled once a note
+exists. No database migration or dependency is required.

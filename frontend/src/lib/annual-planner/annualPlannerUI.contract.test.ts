@@ -48,9 +48,13 @@ describe("Annual Planner route and mobile contract", () => {
     expect(calendar).toContain('lunarDayLabel(day.lunar)');
     expect(calendar).toContain('lunarDateLabel(selectedDay.lunar)');
     expect(calendar).toContain('flex-col items-center justify-center');
-    expect(calendar).toContain('absolute bottom-0.5 size-1');
+    expect(calendar).toContain('absolute bottom-0.5 flex items-center gap-1');
     expect(calendar).toContain('wide ? "year" : "month"');
     expect(calendar).toContain('onViewDate(selectedDay.date)');
+    expect(calendar).toContain('data-calendar-note-indicator');
+    expect(calendar).toContain('onSaveNote(selectedDay.date, value)');
+    expect(workspace).toContain('setCalendarNote(plan, year, date, text)');
+    expect(workspace).toContain('onSaveNote={saveCalendarNote}');
   });
   it("offers P2 habits alongside the existing sheets, with scoped navigation and guarded check-ins", () => {
     const tracker = readFileSync("src/components/annual-planner/AnnualHabitTracker.tsx", "utf8");
