@@ -4,11 +4,12 @@ import { ChevronRight, Link2, Pencil, RefreshCw } from "lucide-react";
 import { CurrencyInput } from "@/src/components/ui/CurrencyInput";
 import { WalletBrandLogo } from "@/src/components/wallets/WalletBrandLogo";
 import { formatVND } from "@/src/services/finance/financeCalculations";
-import { FINANCIAL_SOURCES, type FinancialSource, type MetricDirection, type MetricLink, type PlannerSheet } from "@/src/lib/annual-planner/annualPlanner";
+import { FINANCIAL_SOURCES, type FinancialSource, type KpiSnapshot, type MetricDirection, type MetricLink, type PlannerSheet } from "@/src/lib/annual-planner/annualPlanner";
+import { latestSnapshot, monthlySummary } from "@/src/lib/annual-planner/annualSnapshot";
 import { evaluateFinancialKpi, SOURCE_META, sourceOptions, type FinancialResult, type FinancialState } from "@/src/lib/annual-planner/annualFinance";
 import type { AnnualFinance } from "@/src/lib/annual-planner/useAnnualFinance";
 
-const STATES: Record<FinancialState, { label: string; badge: string; bar: string }> = {
+export const STATES: Record<FinancialState, { label: string; badge: string; bar: string }> = {
   achieved: { label: "Đã đạt", badge: "bg-emerald-50 text-emerald-700", bar: "bg-emerald-500" },
   "not-achieved": { label: "Chưa đạt", badge: "bg-amber-50 text-amber-700", bar: "bg-blue-500" },
   exceeded: { label: "Vượt giới hạn", badge: "bg-rose-50 text-rose-700", bar: "bg-rose-500" },
@@ -16,14 +17,14 @@ const STATES: Record<FinancialState, { label: string; badge: string; bar: string
   loading: { label: "Đang đồng bộ…", badge: "bg-blue-50 text-blue-700", bar: "bg-slate-500" },
   error: { label: "Lỗi đồng bộ", badge: "bg-rose-50 text-rose-700", bar: "bg-slate-500" },
 };
-const stateLabel = (link: MetricLink, state: FinancialState) =>
+export const stateLabel = (link: MetricLink, state: FinancialState) =>
   state === "achieved" && link.source === "expense" ? "Trong giới hạn" : STATES[state].label;
 
 export function evaluateSheet(sheet: PlannerSheet, finance: AnnualFinance, year: number, today: string): FinancialResult | null {
   return sheet.metricLink ? evaluateFinancialKpi(sheet.metricLink, { year, today, scope: finance.scope, data: finance.data, errors: finance.errors }) : null;
 }
 
-function sourceName(link: MetricLink, finance: AnnualFinance) {
+export function sourceName(link: MetricLink, finance: AnnualFinance) {
   const meta = SOURCE_META[link.source];
   if (!link.refId) return meta.allLabel ?? meta.label;
   if (link.scope !== finance.scope) return meta.label;
@@ -65,9 +66,17 @@ function SyncStatus({ finance }: { finance: AnnualFinance }) {
   </div>;
 }
 
+/** Shown when live data cannot be evaluated but the KPI was recorded before. */
+function LastRecorded({ record, result }: { record: KpiSnapshot | undefined; result: FinancialResult }) {
+  if (!record || result.state !== "no-data") return null;
+  return <p className="break-words rounded-lg bg-slate-50 px-2 py-1.5 text-xs text-slate-600" data-financial-last-record>
+    {record.kind === "closing" ? "Chốt kỳ" : "Ghi nhận"} gần nhất {record.asOf.split("-").reverse().join("/")}: <strong className="tabular-nums">{formatVND(record.value)}</strong> · {stateLabel(record, record.state)}
+  </p>;
+}
+
 /** Sheet view of one linked KPI. */
-export function FinancialKpiCard({ sheet, finance, year, today, saving, onEdit }: {
-  sheet: PlannerSheet & { metricLink: MetricLink }; finance: AnnualFinance; year: number; today: string; saving: boolean; onEdit: () => void;
+export function FinancialKpiCard({ sheet, records, finance, year, today, saving, onEdit }: {
+  sheet: PlannerSheet & { metricLink: MetricLink }; records: KpiSnapshot[]; finance: AnnualFinance; year: number; today: string; saving: boolean; onEdit: () => void;
 }) {
   const result = evaluateSheet(sheet, finance, year, today)!;
   return <article className="grid min-w-0 gap-2 rounded-2xl border border-slate-200 bg-white p-3 sm:p-4" data-financial-kpi={result.state}>
@@ -76,13 +85,14 @@ export function FinancialKpiCard({ sheet, finance, year, today, saving, onEdit }
       <button type="button" className="inline-flex size-11 shrink-0 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 disabled:opacity-40" onClick={onEdit} disabled={saving} aria-label={`Cấu hình liên kết ${sheet.name}`} title="Cấu hình liên kết"><Pencil size={17} /></button>
     </div>
     <Values link={sheet.metricLink} result={result} />
+    <LastRecorded record={latestSnapshot(records, sheet.id, sheet.metricLink)} result={result} />
     <SyncStatus finance={finance} />
   </article>;
 }
 
 /** Overview section. Each KPI keeps its own amounts; they are never added up. */
-export function FinancialGoalsPanel({ sheets, finance, year, today, onOpen }: {
-  sheets: PlannerSheet[]; finance: AnnualFinance; year: number; today: string; onOpen: (sheetId: string) => void;
+export function FinancialGoalsPanel({ sheets, records, finance, year, today, onOpen }: {
+  sheets: PlannerSheet[]; records: KpiSnapshot[]; finance: AnnualFinance; year: number; today: string; onOpen: (sheetId: string) => void;
 }) {
   const linked = sheets.flatMap(sheet => sheet.metricLink ? [{ sheet, link: sheet.metricLink, result: evaluateSheet(sheet, finance, year, today)! }] : []);
   const achieved = linked.filter(item => item.result.state === "achieved").length;
@@ -96,8 +106,19 @@ export function FinancialGoalsPanel({ sheets, finance, year, today, onOpen }: {
         <span className="flex min-w-0 items-start gap-1"><span className="min-w-0 flex-1"><span className="block break-words text-xs font-semibold text-slate-500">{sheet.name}</span><span className="block break-words text-sm font-bold text-slate-900">{sheet.metricLabel}</span></span><ChevronRight size={15} className="shrink-0 text-slate-400" aria-hidden="true" /></span>
         <SourceLine link={link} finance={finance} />
         <Values link={link} result={result} />
+        <LastRecorded record={latestSnapshot(records, sheet.id, link)} result={result} />
       </button>)}
     </div> : <p className="rounded-xl border border-dashed border-slate-200 p-4 text-center text-sm text-slate-500">Chưa liên kết KPI nào. Mở một sheet và chọn &quot;Liên kết dữ liệu tài chính&quot;.</p>}
+    {records.length > 0 && <div className="mt-3" data-financial-monthly="true">
+      <h3 className="mb-1.5 text-xs font-semibold text-slate-600">KPI đã ghi nhận theo tháng · đạt/ghi nhận</h3>
+      <ol className="grid min-w-0 grid-cols-4 gap-1 min-[360px]:grid-cols-6 lg:grid-cols-12">
+        {monthlySummary(records, year).map(month => <li key={month.month} className="grid min-w-0 gap-0.5 rounded-lg border border-slate-200 px-1 py-1.5 text-center" aria-label={month.recorded ? `Tháng ${month.month}: ${month.achieved} đạt trên ${month.recorded} KPI đã ghi nhận` : `Tháng ${month.month}: chưa ghi nhận`}>
+          <span className="text-xs font-semibold text-slate-600">T{month.month}</span>
+          <span className="text-xs font-bold tabular-nums text-slate-900">{month.recorded ? `${month.achieved}/${month.recorded}` : "—"}</span>
+          <span className="mx-auto h-1.5 w-full overflow-hidden rounded-full bg-slate-100"><span className="block h-full rounded-full bg-blue-500" style={{ width: `${month.recorded ? month.achieved / month.recorded * 100 : 0}%` }} /></span>
+        </li>)}
+      </ol>
+    </div>}
   </section>;
 }
 

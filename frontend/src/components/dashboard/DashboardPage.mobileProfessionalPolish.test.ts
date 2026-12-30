@@ -6,7 +6,7 @@ describe("DASH-MOBILE-POLISH-2.1 true soft-blue hierarchy and density", () => {
   const source = readFileSync(
     path.resolve(__dirname, "DashboardPage.tsx"),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
 
   it("keeps Net Worth as the mobile focal value before supporting description", () => {
     const heroStart = source.indexOf("DASH-MOBILE-POLISH-2.1");
@@ -48,7 +48,7 @@ describe("DASH-MOBILE-POLISH-2.1 true soft-blue hierarchy and density", () => {
 
 
 describe("DASH-COLOR-POLISH-1.1 refined light financial palette", () => {
-  const source = readFileSync(path.resolve(__dirname, "DashboardPage.tsx"), "utf8");
+  const source = readFileSync(path.resolve(__dirname, "DashboardPage.tsx"), "utf8").replace(/\r\n/g, "\n");
 
   it("keeps the Dashboard free of pure/near-black text tokens", () => {
     expect(source).not.toContain("text-black");

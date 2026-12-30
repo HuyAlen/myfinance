@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import AppModal from "./AppModal";
 import ConfirmDialog from "./ConfirmDialog";
 import { CurrencyInput, formatCurrencyInput, parseCurrencyInput } from "./CurrencyInput";
@@ -10,6 +10,9 @@ import { SaveError } from "./SaveError";
 import FormattedDateInput from "./FormattedDateInput";
 import { ToastFeedbackCard } from "./ToastProvider";
 import { normalizeToast } from "@/src/lib/ui/toastQueue";
+
+// Server-rendered markup only: the client must not require project credentials.
+vi.mock("@/src/lib/supabase", () => ({ supabase: {} }));
 
 const noop = () => undefined;
 const read = (file: string) => readFileSync(path.resolve(__dirname, "../..", file), "utf8");

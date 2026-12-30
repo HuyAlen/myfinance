@@ -19,6 +19,23 @@ export type MetricLink = {
   /** Finance workspace owner at link time; another workspace never substitutes. */
   scope: string;
 };
+export type SnapshotState = "achieved" | "not-achieved" | "exceeded";
+/** P3.1: append-only record of one linked KPI. The link fields are copied so
+ * later changes to the sheet never rewrite history. */
+export type KpiSnapshot = MetricLink & {
+  id: string; sheetId: string; label: string; refName: string; owner: string;
+  /** "closing" is a finished period recomputed from dated ledger rows. */
+  kind: "observed" | "closing";
+  /** Local calendar date the value represents. */
+  asOf: string;
+  recordedAt: string;
+  value: number; percent: number | null; state: SnapshotState;
+};
+export const MAX_SNAPSHOTS = 600;
+/** One record per sheet, date and configuration. */
+export function snapshotKey(s: KpiSnapshot) {
+  return [s.sheetId, s.kind, s.asOf, s.source, s.refId, s.target, s.direction, s.scope].join("|");
+}
 export type PlannerSheet = {
   id: string; name: string; color: SheetColor; goal: string;
   plannedTasks: number | null; metricLabel: string; metricCurrent: string; metricTarget: string;
@@ -36,7 +53,7 @@ export type PlannerHabit = {
   startDate: string; endDate: string; doneDates: string[];
 };
 /** Optional P2 field — existing P0/P1 documents and storage remain valid. */
-export type AnnualPlan = { version: 1; sheets: PlannerSheet[]; tasks: PlannerTask[]; habits?: PlannerHabit[] };
+export type AnnualPlan = { version: 1; sheets: PlannerSheet[]; tasks: PlannerTask[]; habits?: PlannerHabit[]; snapshots?: KpiSnapshot[] };
 export const MAX_HABITS = 30;
 export const HABIT_TARGET_MAX: Record<HabitFrequency, number> = { daily: 1, weekly: 7, monthly: 31 };
 export const MAX_SHEETS = 30;
@@ -112,6 +129,25 @@ export function validateAnnualPlan(raw: unknown, year: number): AnnualPlan {
       habitIds.add(h.id);
     }
   }
+  if (raw.snapshots !== undefined) {
+    if (!Array.isArray(raw.snapshots) || raw.snapshots.length > MAX_SNAPSHOTS) throw new Error("Lịch sử KPI không hợp lệ.");
+    const snapshotIds = new Set<string>();
+    const keys = new Set<string>();
+    for (const r of raw.snapshots) {
+      // An older open client can delete a sheet and leave its history behind; that
+      // must not make the whole plan unreadable, so only the id format is checked.
+      if (!object(r) || !id(r.id) || snapshotIds.has(r.id) || !id(r.sheetId) || !validMetricLink(r) ||
+        !str(r.label, 140) || !str(r.refName, 240) || !str(r.owner, 80, true) || (r.kind !== "observed" && r.kind !== "closing") ||
+        typeof r.asOf !== "string" || !isValidISODate(r.asOf) || !r.asOf.startsWith(year + "-") ||
+        typeof r.recordedAt !== "string" || !Number.isFinite(Date.parse(r.recordedAt)) ||
+        typeof r.value !== "number" || !Number.isFinite(r.value) ||
+        !(r.percent === null || (typeof r.percent === "number" && r.percent >= 0 && r.percent <= 100)) ||
+        !["achieved", "not-achieved", "exceeded"].includes(r.state as string) || keys.has(snapshotKey(r as KpiSnapshot))) {
+        throw new Error("Bản ghi KPI không hợp lệ hoặc bị trùng.");
+      }
+      snapshotIds.add(r.id); keys.add(snapshotKey(r as KpiSnapshot));
+    }
+  }
   const encoded = JSON.stringify(raw);
   if (new TextEncoder().encode(encoded).length > 500_000) throw new Error("Kế hoạch vượt giới hạn lưu trữ.");
   return raw as AnnualPlan;
@@ -119,7 +155,7 @@ export function validateAnnualPlan(raw: unknown, year: number): AnnualPlan {
 
 /** Import can replace an empty workbook, never goals, metrics or existing tasks. */
 export function canImportOverview(plan: AnnualPlan) {
-  return plan.tasks.length === 0 && !(plan.habits?.length) && plan.sheets.every(s => !s.goal && s.plannedTasks === null && !s.metricLabel && !s.metricCurrent && !s.metricTarget && !s.metricLink);
+  return plan.tasks.length === 0 && !(plan.habits?.length) && !(plan.snapshots?.length) && plan.sheets.every(s => !s.goal && s.plannedTasks === null && !s.metricLabel && !s.metricCurrent && !s.metricTarget && !s.metricLink);
 }
 export function summarizeTasks(tasks: PlannerTask[]) {
   const done = tasks.filter(t => t.status === "done").length;
@@ -133,7 +169,7 @@ export function sortTasks(tasks: PlannerTask[]) {
     (a.due || "9999").localeCompare(b.due || "9999") || Number(b.priority === "high") - Number(a.priority === "high"));
 }
 export function deleteSheet(plan: AnnualPlan, sheetId: string): AnnualPlan {
-  return { ...plan, sheets: plan.sheets.filter(s => s.id !== sheetId), tasks: plan.tasks.filter(t => t.sheetId !== sheetId), ...(plan.habits ? { habits: plan.habits.filter(h => h.sheetId !== sheetId) } : {}) };
+  return { ...plan, sheets: plan.sheets.filter(s => s.id !== sheetId), tasks: plan.tasks.filter(t => t.sheetId !== sheetId), ...(plan.habits ? { habits: plan.habits.filter(h => h.sheetId !== sheetId) } : {}), ...(plan.snapshots ? { snapshots: plan.snapshots.filter(r => r.sheetId !== sheetId) } : {}) };
 }
 export function moveSheet(plan: AnnualPlan, sheetId: string, delta: -1 | 1): AnnualPlan {
   const index = plan.sheets.findIndex(s => s.id === sheetId);
