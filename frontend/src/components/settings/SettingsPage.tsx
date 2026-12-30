@@ -17,6 +17,14 @@ import {
   saveAccountNotificationPreferences,
   notifyNotificationPreferencesSaved,
 } from "@/src/lib/notifications/notificationPreferences";
+import {
+  DEFAULT_PLANNER_REMINDERS,
+  PLANNER_LEAD_DAYS,
+  PLANNER_REMINDER_GROUPS,
+  readPlannerReminderSettings,
+  savePlannerReminderSettings,
+  type PlannerReminderSettings,
+} from "@/src/lib/notifications/plannerReminderSettings";
 import { readAccountNotificationAlertThresholds } from "@/src/lib/notifications/notificationAlertThresholds";
 import {
   pullNotificationCloudSettings,
@@ -297,6 +305,7 @@ function SettingsWorkspacePage() {
   const [notifBudget, setNotifBudget] = useState(true);
   const [notifGoal, setNotifGoal] = useState(true);
   const [notifDebt, setNotifDebt] = useState(true);
+  const [plannerReminders, setPlannerReminders] = useState<PlannerReminderSettings>(() => ({ ...DEFAULT_PLANNER_REMINDERS }));
   // Invest/weekly/monthly notifications remain unsupported; their historical
   // snapshot fields are preserved by per-section writes, not edited here.
 
@@ -559,6 +568,7 @@ function SettingsWorkspacePage() {
         setNotifBudget(saved.notifBudget);
         setNotifGoal(saved.notifGoal);
         setNotifDebt(saved.notifDebt);
+        setPlannerReminders(readPlannerReminderSettings(accountId));
       }
       const thresholds = readAccountNotificationAlertThresholds(accountId);
       if (financialDraftAccountRef.current !== accountId) {
@@ -929,6 +939,11 @@ function SettingsWorkspacePage() {
   // ── Save prefs feedback ────────────────────────────────────────────────────
   // Notification Save never validates/updates the profile. Only this
   // account's versioned notification metadata is sent to Supabase Auth.
+  function changePlannerReminders(patch: Partial<PlannerReminderSettings>) {
+    markDirty("notifications");
+    notificationDraftAccountRef.current = user?.id ?? null;
+    setPlannerReminders((previous) => ({ ...previous, ...patch }));
+  }
   async function handleSaveNotifications() {
     if (cloudMetadataSaveRef.current) {
       toast({ variant: "warning", message: "Một thao tác lưu tài khoản khác đang chạy. Vui lòng thử lại sau." });
@@ -939,13 +954,14 @@ function SettingsWorkspacePage() {
     try {
       const chosen = { notifBudget, notifGoal, notifDebt };
       const cloud = toNotificationCloudSettings(
-        chosen, readAccountNotificationAlertThresholds(user?.id),
+        chosen, readAccountNotificationAlertThresholds(user?.id), plannerReminders,
       );
       if (user?.id && user.id !== "local-ui-user") {
         await pushNotificationCloudSettings(user.id, cloud, supabase.auth);
       }
       // Commit the on-device SSOT only after the cloud save succeeds.
       saveAccountNotificationPreferences(user?.id, chosen);
+      savePlannerReminderSettings(user?.id, plannerReminders);
       if ((revisionRef.current.notifications ?? 0) === revision) notificationDraftAccountRef.current = null;
       if (markSaveSettled("notifications", revision, true) === "saved") toast({ variant: "success", message: user?.id === "local-ui-user" ? "Đã lưu thông báo trên trình duyệt này." : "Đã lưu thông báo trên tài khoản." });
     } catch (error) {
@@ -1142,7 +1158,7 @@ function SettingsWorkspacePage() {
           user.id,
           toNotificationCloudSettings(preservedNotificationFlags, {
             budgetAlert: Number(budgetAlert), debtAlert: Number(debtAlert),
-          }),
+          }, cloudSaved?.plannerReminders ?? readPlannerReminderSettings(user.id)),
           supabase.auth,
         );
       }
@@ -2374,6 +2390,25 @@ function SettingsWorkspacePage() {
                   checked={notifDebt}
                   onChange={() => { markDirty("notifications"); notificationDraftAccountRef.current = user?.id ?? null; setNotifDebt((v) => !v); }}
                 />
+                <p className="pt-3 text-sm font-bold text-slate-900">Nhắc nhở kế hoạch năm</p>
+                <p className="text-xs text-slate-500">Chỉ hiển thị trong ứng dụng khi đang mở; không gửi thông báo đẩy.</p>
+                {PLANNER_REMINDER_GROUPS.map((group) => (
+                  <ToggleRow
+                    key={group.key}
+                    icon={<Bell size={14} />}
+                    iconBg="bg-blue-100 text-blue-600"
+                    label={group.label}
+                    desc={group.desc}
+                    checked={plannerReminders[group.key]}
+                    onChange={() => changePlannerReminders({ [group.key]: !plannerReminders[group.key] })}
+                  />
+                ))}
+                <label className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm font-semibold text-slate-700">
+                  Báo trước
+                  <select className="min-h-11 rounded-xl border border-slate-200 bg-white px-3 text-base" value={plannerReminders.leadDays} onChange={(event) => changePlannerReminders({ leadDays: event.target.value === "3" ? 3 : 7 })}>
+                    {PLANNER_LEAD_DAYS.map((days) => <option key={days} value={days}>{days} ngày</option>)}
+                  </select>
+                </label>
                 <div data-notification-unavailable="true" className="mt-3 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">
                   <p className="text-xs font-bold text-slate-600">Chưa hỗ trợ: Cảnh báo đầu tư · Tổng kết tuần · Báo cáo tháng</p>
                   <p className="mt-1 text-xs leading-5 text-slate-500">Các loại này chưa có nguồn thông báo tự động. Sẽ được bật khi chức năng thực sự sẵn sàng.</p>

@@ -12,9 +12,10 @@ import {
   type SupportedNotificationPreferences,
 } from "./notificationPreferences";
 import type { NotificationAlertThresholds } from "./notificationAlertThresholds";
+import { parsePlannerReminderSettings, type PlannerReminderSettings } from "./plannerReminderSettings";
 
 export const NOTIFICATION_CLOUD_METADATA_KEY = "myfinance_notification_preferences_v1";
-export type NotificationCloudSettings = SupportedNotificationPreferences & NotificationAlertThresholds & { version: 1 };
+export type NotificationCloudSettings = SupportedNotificationPreferences & NotificationAlertThresholds & { version: 1; plannerReminders?: PlannerReminderSettings };
 
 export type AuthNotificationPort = {
   getUser: () => Promise<{
@@ -35,8 +36,10 @@ function validPercent(value: unknown, max: number): value is number {
 export function toNotificationCloudSettings(
   preferences: SupportedNotificationPreferences,
   thresholds: NotificationAlertThresholds,
+  plannerReminders?: PlannerReminderSettings,
 ): NotificationCloudSettings {
   const payload: NotificationCloudSettings = { version: 1, ...preferences, ...thresholds };
+  if (plannerReminders) payload.plannerReminders = parsePlannerReminderSettings(plannerReminders);
   if (typeof payload.notifBudget !== "boolean" || typeof payload.notifGoal !== "boolean" ||
       typeof payload.notifDebt !== "boolean" || !validPercent(payload.budgetAlert, 100) ||
       !validPercent(payload.debtAlert, 200)) {
@@ -57,6 +60,7 @@ export function notificationCloudSettingsFromMetadata(metadata: unknown): Notifi
     notifDebt: data.notifDebt,
     budgetAlert: data.budgetAlert,
     debtAlert: data.debtAlert,
+    ...(isRecord(data.plannerReminders) ? { plannerReminders: parsePlannerReminderSettings(data.plannerReminders) } : {}),
   };
 }
 
@@ -75,7 +79,7 @@ export async function pushNotificationCloudSettings(
   auth: AuthNotificationPort,
 ): Promise<void> {
   if (!accountId || accountId === "local-ui-user") throw new Error("Không có phiên tài khoản đám mây.");
-  const payload = toNotificationCloudSettings(values, values);
+  const payload = toNotificationCloudSettings(values, values, values.plannerReminders);
   await verifiedUser(accountId, auth);
   const { error } = await auth.updateUser({ data: { [NOTIFICATION_CLOUD_METADATA_KEY]: payload } });
   if (error) throw new Error("Lưu thông báo trên tài khoản không thành công.");
@@ -96,7 +100,7 @@ export function applyNotificationCloudSettings(
   values: NotificationCloudSettings,
 ): boolean {
   if (!accountId || typeof window === "undefined") return false;
-  const payload = toNotificationCloudSettings(values, values);
+  const payload = toNotificationCloudSettings(values, values, values.plannerReminders);
   const key = accountSettingsKey(accountId);
   const raw = window.localStorage.getItem(key);
   let previous: Record<string, unknown> = {};
@@ -115,8 +119,9 @@ export function applyNotificationCloudSettings(
     notifDebt: payload.notifDebt,
     budgetAlert: String(payload.budgetAlert),
     debtAlert: String(payload.debtAlert),
+    ...(payload.plannerReminders ? { plannerReminders: payload.plannerReminders } : {}),
   };
-  if (Object.keys(next).every((field) => previous[field] === next[field]) &&
+  if (Object.keys(next).every((field) => JSON.stringify(previous[field]) === JSON.stringify(next[field])) &&
       Object.keys(next).length === Object.keys(previous).length) return false;
   window.localStorage.setItem(key, JSON.stringify(next));
   notifyNotificationPreferencesSaved();
