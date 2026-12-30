@@ -62,7 +62,13 @@ describe("Annual Planner route and mobile contract", () => {
     expect(tracker).toContain('data-habit-date={date}');
     expect(tracker).toContain("disabled={saving||!allowed}");
     expect(tracker).toContain("aria-pressed={hit}");
-    expect(tracker).toContain("lg:grid-cols-2 2xl:grid-cols-3");
+    expect(tracker).toContain('data-habit-layout="full-width"');
+    expect(tracker).toContain('@min-[1080px]:grid-cols-2');
+    expect(tracker).toContain('@min-[620px]:grid-cols-2 @min-[1050px]:grid-cols-3');
+    expect(tracker).toContain('@min-[520px]:grid-cols-[44px_minmax(0,1fr)_minmax(112px,148px)_88px]');
+    expect(tracker).toContain('col-[2/3] row-start-2 min-w-0 pb-1 @min-[520px]:col-[3/4]');
+    expect(tracker).toContain('data-habit-progress-column');
+    expect(tracker).not.toContain('view==="day"?"lg:grid-cols-2 2xl:grid-cols-3"');
     expect(tracker).toContain('data-habit-toolbar');
     expect(tracker).toContain('data-habit-group={sheet.id}');
     expect(tracker).toContain('aria-expanded={!groupCollapsed}');
