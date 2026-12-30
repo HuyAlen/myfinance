@@ -50,6 +50,13 @@ describe("Annual Planner route and mobile contract", () => {
     expect(tracker).toContain("disabled={saving||!allowed}");
     expect(tracker).toContain("aria-pressed={hit}");
     expect(tracker).toContain("lg:grid-cols-2 2xl:grid-cols-3");
+    expect(tracker).toContain('data-habit-toolbar');
+    expect(tracker).toContain('data-habit-group={sheet.id}');
+    expect(tracker).toContain('aria-expanded={!groupCollapsed}');
+    expect(tracker).toContain('data-habit-row="day"');
+    expect(tracker).toContain('data-habit-row="calendar"');
+    expect(tracker).not.toContain("filtered.slice(0,limit)");
+    expect(workspace).toContain("target: HABIT_FREQUENCIES[frequency].defaultTarget");
   });
   it("keeps the compact sheet summary and action list ahead of financial history", () => {
     const summary = workspace.indexOf("data-annual-sheet-summary");

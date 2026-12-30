@@ -16,7 +16,7 @@ import { SOURCE_META, sourceOptions } from "@/src/lib/annual-planner/annualFinan
 import { addSnapshot, captureSnapshot, visibleSnapshots } from "@/src/lib/annual-planner/annualSnapshot";
 import { readFinance, useAnnualFinance, type AnnualFinance } from "@/src/lib/annual-planner/useAnnualFinance";
 import AnnualHabitTracker, { HABITS_TAB, HabitEditor, HabitOverviewPanel } from "./AnnualHabitTracker";
-import { habitOverview, toggleHabitDate } from "@/src/lib/annual-planner/annualHabit";
+import { HABIT_FREQUENCIES, habitOverview, toggleHabitDate } from "@/src/lib/annual-planner/annualHabit";
 import AppModal from "@/src/components/ui/AppModal";
 import FormattedDateInput from "@/src/components/ui/FormattedDateInput";
 import { useSuppressGlobalFabsWhileOpen } from "@/src/components/layout/FabVisibilityProvider";
@@ -27,7 +27,7 @@ import { DEFAULT_DATE_DISPLAY_FORMAT } from "@/src/lib/date/dateDisplay";
 import {
   canImportOverview, deleteSheet, importOverviewCsv, makeSheet, MAX_HABITS, MAX_SHEETS, MAX_TASKS,
   moveSheet, reorderSheets, SHEET_COLORS, sortTasks,
-  type AnnualPlan, type PlannerHabit, type PlannerSheet, type PlannerTask, type KpiSnapshot, type Priority, type SheetColor, type TaskStatus, type MetricDirection,
+  type AnnualPlan, type HabitFrequency, type PlannerHabit, type PlannerSheet, type PlannerTask, type KpiSnapshot, type Priority, type SheetColor, type TaskStatus, type MetricDirection,
 } from "@/src/lib/annual-planner/annualPlanner";
 import { useSheetTabDrag } from "@/src/lib/annual-planner/useSheetTabDrag";
 import { loadAnnualPlan, saveAnnualPlan, type StoredAnnualPlan } from "@/src/lib/annual-planner/annualPlannerStorage";
@@ -458,9 +458,9 @@ function PlannerYear({ userId, year }: { userId: string; year: number }) {
     selectSheet(HABITS_TAB);
     if (active !== HABITS_TAB) tabsRef.current?.closest("main")?.scrollTo({ top: 0 });
   }
-  function openHabit(sheetId: string, anchor: string, habit?: PlannerHabit) {
+  function openHabit(sheetId: string, anchor: string, habit?: PlannerHabit, frequency: HabitFrequency = "daily") {
     setError(null);
-    setHabitEditor(habit ?? { id: newId(), sheetId, title: "", frequency: "daily", target: 1, startDate: anchor, endDate: "", doneDates: [] });
+    setHabitEditor(habit ?? { id: newId(), sheetId, title: "", frequency, target: HABIT_FREQUENCIES[frequency].defaultTarget, startDate: anchor, endDate: "", doneDates: [] });
   }
   async function importFile(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0]; event.target.value = "";
@@ -550,7 +550,7 @@ function PlannerYear({ userId, year }: { userId: string; year: number }) {
     {active === REVIEW_VIEW ? <AnnualReview plan={plan} owner={userId} year={year} today={today} scope={finance.scope} saving={saving}
       selection={reviewSelection} drafts={reviewDrafts} onSelection={setReviewSelection} onDrafts={setReviewDrafts} onSave={next => persist(next)}
       onBack={() => selectSheet("overview")} onOpenSheet={selectSheet} /> : active === HABITS_TAB ? <AnnualHabitTracker key={habitSheetFilter} plan={plan} year={year} today={today} saving={saving} initialSheet={habitSheetFilter}
-      onCreate={(sheetId, anchor) => openHabit(sheetId, anchor)} onToggle={toggleHabit}
+      onCreate={(sheetId, anchor, frequency) => openHabit(sheetId, anchor, undefined, frequency)} onToggle={toggleHabit}
       onEdit={habit => openHabit(habit.sheetId, habit.startDate, habit)} onDelete={removeHabit} /> : !sheet ? <OverviewDashboard plan={plan} records={records} year={year} today={today} finance={finance} saving={saving}
       onSelectSheet={selectSheet} onAddSheet={() => openSheet()} onEditMetric={openMetric}
       onAddTask={sheetId => openTask(sheetId)} onOpenHabits={() => openHabits()} onOpenReview={() => { selectSheet(REVIEW_VIEW); tabsRef.current?.closest("main")?.scrollTo({ top: 0 }); }} taskListProps={taskListProps} /> : <>

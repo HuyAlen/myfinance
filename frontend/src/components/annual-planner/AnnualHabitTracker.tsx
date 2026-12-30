@@ -1,13 +1,13 @@
 "use client";
 
 import { useMemo, useState, type FormEvent } from "react";
-import { Check, ChevronLeft, ChevronRight, CircleCheck, Flame, ListChecks, Pencil, Plus, Trash2 } from "lucide-react";
+import { Check, ChevronDown, ChevronLeft, ChevronRight, Flame, ListChecks, LockKeyhole, Pencil, Plus, Trash2 } from "lucide-react";
 import AppModal from "@/src/components/ui/AppModal";
 import FormattedDateInput from "@/src/components/ui/FormattedDateInput";
 import { SaveError } from "@/src/components/ui/SaveError";
 import { formatISODateForDisplay, DEFAULT_DATE_DISPLAY_FORMAT } from "@/src/lib/date/dateDisplay";
 import { HABIT_TARGET_MAX, MAX_HABITS, type AnnualPlan, type HabitFrequency, type PlannerHabit, type PlannerSheet } from "@/src/lib/annual-planner/annualPlanner";
-import { canCheckHabit, clampHabitDate, HABIT_FREQUENCIES, habitCycle, habitOverview, habitStreak, habitViewRange, habitWeekday, isHabitScheduled, navigateHabitDate, type HabitView } from "@/src/lib/annual-planner/annualHabit";
+import { canCheckHabit, clampHabitDate, HABIT_FREQUENCIES, habitCycle, habitOverview, habitStreak, habitViewRange, habitWeekday, isHabitScheduled, navigateHabitDate, type HabitCycle, type HabitView } from "@/src/lib/annual-planner/annualHabit";
 import { isValidISODate } from "@/src/lib/date/calendarDate";
 
 const PANEL = "min-w-0 rounded-2xl border border-slate-200 bg-white p-3 sm:p-5";
@@ -91,117 +91,174 @@ export function HabitEditor({habit,year,sheets,saving,error,onClose,onSave}:{hab
   </AppModal>;
 }
 
-function HabitCard({habit,sheet,year,anchor,today,view,dates,saving,onToggle,onEdit,onDelete}:{habit:PlannerHabit;sheet?:PlannerSheet;year:number;anchor:string;today:string;view:HabitView;dates:string[];saving:boolean;onToggle:(habit:PlannerHabit,date:string)=>void;onEdit:()=>void;onDelete:()=>void}) {
-  const progress=habitCycle(habit,year,anchor,today);
-  const streak=useMemo(()=>habitStreak(habit,year,today),[habit,year,today]);
-  const checked=new Set(habit.doneDates);
+const GROUP_EDGE: Record<PlannerSheet["color"], string> = {
+  pink: "border-t-pink-400!", emerald: "border-t-emerald-400!", blue: "border-t-blue-400!",
+  violet: "border-t-violet-400!", amber: "border-t-amber-400!", cyan: "border-t-cyan-400!", slate: "border-t-slate-400!",
+};
+
+type HabitEntryProps = {
+  habit: PlannerHabit; year: number; anchor: string; today: string; view: HabitView; dates: string[];
+  saving: boolean; progress: HabitCycle; onToggle: (habit: PlannerHabit, date: string) => void;
+  onEdit: () => void; onDelete: () => void;
+};
+
+function HabitActions({habit,saving,onEdit,onDelete}: Pick<HabitEntryProps,"habit"|"saving"|"onEdit"|"onDelete">) {
+  return <>
+    <button type="button" className={ICON} aria-label={`Sửa thói quen ${habit.title}`} title="Sửa" onClick={onEdit} disabled={saving}><Pencil size={15}/></button>
+    <button type="button" className={ICON+" hover:text-rose-700"} aria-label={`Xóa thói quen ${habit.title}`} title="Xóa" onClick={onDelete} disabled={saving}><Trash2 size={15}/></button>
+  </>;
+}
+
+function HabitCycleDetails({habit,progress,year,anchor,today,compact}: Pick<HabitEntryProps,"habit"|"progress"|"year"|"anchor"|"today"> & {compact: boolean}) {
+  const streak = useMemo(()=>habitStreak(habit,year,today),[habit,year,today]);
   const status=STATE[progress.state];
-  const viewDone=dates.filter(date=>date<=today&&checked.has(date)).length;
+  const periodLabel=habit.frequency==="daily"?shortDate(anchor):habit.frequency==="weekly"?`Tuần ${shortDate(habitViewRange(year,anchor,"week").start)}–${shortDate(habitViewRange(year,anchor,"week").end)}`:`Tháng ${Number(anchor.slice(5,7))}`;
+  // The global future-date notice is sufficient for upcoming rows in day view.
+  const showStatus = !compact || (progress.state !== "open" && !(anchor > today && progress.state === "upcoming"));
+  return <div className="grid min-w-0 gap-1">
+    <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+      <span className="break-words text-xs text-slate-600">{periodLabel}</span>
+      <strong className="text-sm font-bold tabular-nums text-slate-900" data-habit-cycle-progress>{progress.target?`${progress.done}/${progress.target}`:"—"}</strong>
+    </div>
+    {progress.percent !== null && <div className="h-1.5 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-label={`Tiến độ ${habit.title}`} aria-valuenow={progress.percent} aria-valuemin={0} aria-valuemax={100}>
+      <div className={`h-full rounded-full ${progress.state==="achieved"?"bg-emerald-500":"bg-blue-500"}`} style={{width:`${progress.percent}%`}}/>
+    </div>}
+    {(showStatus||streak>0)&&<div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+      {showStatus&&<span className={`rounded-md px-1.5 py-0.5 text-xs font-semibold ${status.style}`}>{status.label}</span>}
+      {streak>0&&<span className="flex items-center gap-1 text-xs font-semibold text-amber-700"><Flame size={13} className="shrink-0" aria-hidden="true"/>{streak} {HABIT_FREQUENCIES[habit.frequency].unit} liên tiếp</span>}
+    </div>}
+    {progress.target>0&&progress.target<habit.target&&<p className="text-[11px] text-slate-500">Kỳ này có {progress.target} ngày theo dõi.</p>}
+    {!isHabitScheduled(habit,anchor)&&<p className="text-xs text-slate-500">Theo dõi từ {shortDate(habit.startDate)}{habit.endDate?` đến ${shortDate(habit.endDate)}`:""}</p>}
+  </div>;
+}
+
+/** A compact single-date check-in row, or a full period calendar without hiding any dates. */
+export function HabitEntry({habit,year,anchor,today,view,dates,saving,progress,onToggle,onEdit,onDelete}:HabitEntryProps) {
+  const checked=new Set(habit.doneDates);
   const canCheck=canCheckHabit(habit,year,anchor,today);
   const checkedToday=checked.has(anchor)&&anchor<=today;
-  const periodLabel=habit.frequency==="daily"?shortDate(anchor):habit.frequency==="weekly"?`Tuần ${shortDate(habitViewRange(year,anchor,"week").start)}–${shortDate(habitViewRange(year,anchor,"week").end)}`:`Tháng ${Number(anchor.slice(5,7))}`;
-  return <article className="grid min-w-0 content-start gap-3 rounded-2xl border border-slate-200 bg-white p-3 sm:p-4" data-habit-card={habit.id}>
-    <div className="flex min-w-0 items-start gap-2">
-      <span className={`mt-1.5 size-2.5 shrink-0 rounded-full ${sheet?COLORS[sheet.color]:"bg-slate-400"}`}/>
-      <div className="min-w-0 flex-1">
-        <h3 className="break-words text-sm font-bold text-slate-900 sm:text-base">{habit.title}</h3>
-        <p className="mt-0.5 break-words text-xs text-slate-500">{sheet?.name} · {habit.target} lần/{HABIT_FREQUENCIES[habit.frequency].unit}</p>
+  const cadence=`${habit.target} lần/${HABIT_FREQUENCIES[habit.frequency].unit}`;
+  if(view==="day") {
+    const checkLabel=checkedToday?"Đã check-in":!canCheck?anchor>today?"Chưa đến ngày":"Ngoài thời gian theo dõi":"Check-in";
+    return <article className="grid min-w-0 grid-cols-[44px_minmax(0,1fr)_88px] items-start gap-x-1.5 gap-y-0.5 border-b border-slate-100 px-2 py-2 last:border-b-0 sm:items-center sm:gap-x-2 sm:px-3" data-habit-card={habit.id} data-habit-row="day">
+      <button type="button" data-habit-date={anchor} aria-pressed={checkedToday} aria-label={`${checkedToday?"Bỏ check-in":"Check-in"} ${habit.title} ngày ${displayDate(anchor)}`} title={checkLabel}
+        className={`${ICON} self-start ${checkedToday?"text-emerald-700":"text-slate-500"}`} disabled={saving||!canCheck} onClick={()=>onToggle(habit,anchor)}>
+        <span className={`flex size-6 items-center justify-center rounded-md border-2 ${checkedToday?"border-emerald-500 bg-emerald-500 text-white":canCheck?"border-slate-300 bg-white":"border-slate-200 bg-slate-50 text-slate-500"}`}>
+          {checkedToday?<Check size={16} aria-hidden="true"/>:!canCheck?<LockKeyhole size={13} aria-hidden="true"/>:null}
+        </span><span className="sr-only">{checkLabel}</span>
+      </button>
+      <div className="col-span-2 min-w-0 self-center sm:col-span-1">
+        <h4 className="break-words text-sm font-semibold text-slate-900">{habit.title}</h4>
+        <p className="mt-0.5 text-xs text-slate-500">{cadence}</p>
       </div>
-      <button type="button" className={ICON} aria-label={`Sửa thói quen ${habit.title}`} title="Sửa" onClick={onEdit} disabled={saving}><Pencil size={16}/></button>
-      <button type="button" className={ICON+" hover:text-rose-700"} aria-label={`Xóa thói quen ${habit.title}`} title="Xóa" onClick={onDelete} disabled={saving}><Trash2 size={16}/></button>
+      <div className="col-start-3 row-start-2 flex justify-end sm:row-start-1"><HabitActions habit={habit} saving={saving} onEdit={onEdit} onDelete={onDelete}/></div>
+      <div className="col-start-2 row-start-2 min-w-0 sm:col-span-2"><HabitCycleDetails habit={habit} progress={progress} year={year} anchor={anchor} today={today} compact/></div>
+    </article>;
+  }
+  const viewDone=dates.filter(date=>date<=today&&checked.has(date)).length;
+  return <article className="grid min-w-0 content-start gap-2 rounded-xl border border-slate-200 bg-white p-2.5 sm:p-3" data-habit-card={habit.id} data-habit-row="calendar">
+    <div className="flex min-w-0 items-start gap-1">
+      <div className="min-w-0 flex-1 self-center"><h4 className="break-words text-sm font-semibold text-slate-900">{habit.title}</h4><p className="mt-0.5 text-xs text-slate-500">{cadence}</p></div>
+      <HabitActions habit={habit} saving={saving} onEdit={onEdit} onDelete={onDelete}/>
     </div>
-    <div className="grid gap-1.5">
-      <div className="flex flex-wrap items-center justify-between gap-1">
-        <span className="text-xs font-semibold text-slate-600">{periodLabel}</span>
-        <strong className="text-sm tabular-nums text-slate-900" data-habit-cycle-progress>{progress.target?`${progress.done}/${progress.target}`:"—"}</strong>
+    <HabitCycleDetails habit={habit} progress={progress} year={year} anchor={anchor} today={today} compact={false}/>
+    <div className="grid min-w-0 gap-1">
+      <p className="text-xs text-slate-500">{viewDone} check-in trong {view==="week"?"tuần":"tháng"} đang xem</p>
+      <div className="grid min-w-0 grid-cols-7 gap-0.5 sm:gap-1" aria-label={`Lịch check-in ${habit.title}`}>
+        {WEEKDAYS.map(d=><span key={d} className="text-center text-[11px] font-semibold text-slate-500">{d}</span>)}
+        {Array.from({length:habitWeekday(dates[0])},(_,i)=><span key={"blank"+i} aria-hidden="true"/>)}
+        {dates.map(date=>{
+          const hit=checked.has(date)&&date<=today;
+          const allowed=canCheckHabit(habit,year,date,today);
+          return <button type="button" key={date} data-habit-date={date} aria-pressed={hit} aria-current={date===today?"date":undefined}
+            aria-label={`${hit?"Bỏ check-in":"Check-in"} ${habit.title} ngày ${displayDate(date)}`} title={`${displayDate(date)}${hit?" · Đã check-in":!allowed?" · Không khả dụng":""}`}
+            disabled={saving||!allowed} onClick={()=>onToggle(habit,date)}
+            className={`flex min-h-11 min-w-0 flex-col items-center justify-center rounded-lg border text-xs font-semibold tabular-nums focus-visible:ring-2 focus-visible:ring-blue-500 ${hit?"border-emerald-300! bg-emerald-100 text-emerald-800":allowed?"border-slate-200 bg-white text-slate-700 hover:bg-blue-50":"border-transparent bg-slate-50 text-slate-400"} ${date===today?"ring-1 ring-inset ring-blue-500":""}`}>
+            <span>{Number(date.slice(8,10))}</span>{hit&&<Check size={12} aria-hidden="true"/>}
+          </button>;
+        })}
       </div>
-      <div className="h-2 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-label={`Tiến độ ${habit.title}`} aria-valuenow={progress.percent??0} aria-valuemin={0} aria-valuemax={100}>
-        <div className={`h-full rounded-full ${progress.state==="achieved"?"bg-emerald-500":"bg-blue-500"}`} style={{width:`${progress.percent??0}%`}}/>
-      </div>
-      <div className="flex flex-wrap items-center justify-between gap-1">
-        <span className={`rounded-lg px-2 py-1 text-xs font-semibold ${status.style}`}>{status.label}</span>
-        {streak>0&&<span className="flex items-center gap-1 text-xs font-semibold text-amber-700"><Flame size={14}/>{streak} {HABIT_FREQUENCIES[habit.frequency].unit} liên tiếp</span>}
-      </div>
-      {progress.target>0&&progress.target<habit.target&&<p className="text-[11px] text-slate-500">Kỳ này chỉ có {progress.target} ngày theo dõi.</p>}
     </div>
-    {view==="day"?<button type="button" data-habit-date={anchor} aria-pressed={checkedToday} aria-label={`${checkedToday?"Bỏ check-in":"Check-in"} ${habit.title} ngày ${displayDate(anchor)}`}
-      className={`flex min-h-12 items-center justify-center gap-2 rounded-xl border px-2 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 ${checkedToday?"border-emerald-300! bg-emerald-50 text-emerald-700":"border-slate-200 bg-white text-slate-700 hover:bg-blue-50"}`}
-      disabled={saving||!canCheck} onClick={()=>onToggle(habit,anchor)}>{checkedToday?<><CircleCheck size={19}/>Đã check-in</>:!canCheck?<>{anchor>today?"Chưa đến ngày":"Ngoài thời gian theo dõi"}</>:<><Check size={18}/>Check-in</>}</button>:
-      <div className="grid gap-1.5">
-        <p className="text-xs text-slate-500">{viewDone} check-in trong {view==="week"?"tuần":"tháng"} đang xem</p>
-        <div className="grid min-w-0 grid-cols-7 gap-1" aria-label={`Lịch check-in ${habit.title}`}>
-          {WEEKDAYS.map(d=><span key={d} className="text-center text-[11px] font-semibold text-slate-500">{d}</span>)}
-          {Array.from({length:habitWeekday(dates[0])},(_,i)=><span key={"blank"+i} aria-hidden="true"/>)}
-          {dates.map(date=>{
-            const hit=checked.has(date)&&date<=today;
-            const allowed=canCheckHabit(habit,year,date,today);
-            return <button type="button" key={date} data-habit-date={date} aria-pressed={hit} aria-current={date===today?"date":undefined}
-              aria-label={`${hit?"Bỏ check-in":"Check-in"} ${habit.title} ngày ${displayDate(date)}`} title={`${displayDate(date)}${hit?" · Đã check-in":!allowed?" · Không khả dụng":""}`}
-              disabled={saving||!allowed} onClick={()=>onToggle(habit,date)}
-              className={`flex min-h-11 min-w-0 flex-col items-center justify-center rounded-lg border text-xs font-semibold tabular-nums focus-visible:ring-2 focus-visible:ring-blue-500 ${hit?"border-emerald-300! bg-emerald-100 text-emerald-800":allowed?"border-slate-200 bg-white text-slate-700 hover:bg-blue-50":"border-transparent bg-slate-50 text-slate-400"} ${date===today?"ring-1 ring-inset ring-blue-500":""}`}>
-              <span>{Number(date.slice(8,10))}</span>{hit&&<Check size={12} aria-hidden="true"/>}
-            </button>;
-          })}
-        </div>
-      </div>}
-    {!isHabitScheduled(habit,anchor)&&<p className="text-xs text-slate-500">Theo dõi từ {shortDate(habit.startDate)}{habit.endDate?` đến ${shortDate(habit.endDate)}`:""}</p>}
   </article>;
 }
 
-export default function AnnualHabitTracker({plan,year,today,saving,initialSheet,onCreate,onToggle,onEdit,onDelete}:{plan:AnnualPlan;year:number;today:string;saving:boolean;initialSheet:string;onCreate:(sheetId:string,anchor:string)=>void;onToggle:(habit:PlannerHabit,date:string)=>void;onEdit:(habit:PlannerHabit)=>void;onDelete:(habit:PlannerHabit)=>void}) {
+export default function AnnualHabitTracker({plan,year,today,saving,initialSheet,onCreate,onToggle,onEdit,onDelete}:{plan:AnnualPlan;year:number;today:string;saving:boolean;initialSheet:string;onCreate:(sheetId:string,anchor:string,frequency?:HabitFrequency)=>void;onToggle:(habit:PlannerHabit,date:string)=>void;onEdit:(habit:PlannerHabit)=>void;onDelete:(habit:PlannerHabit)=>void}) {
   const [view,setView]=useState<HabitView>("day");
   const [pickedDate,setPickedDate]=useState<string|null>(null);
   const anchor=pickedDate??clampHabitDate(year,today);
   const [sheetId,setSheetId]=useState(initialSheet);
-  const [limit,setLimit]=useState(8);
+  const [frequency,setFrequency]=useState<""|HabitFrequency>("");
+  const [collapsed,setCollapsed]=useState<string[]>([]);
   const habits=plan.habits??[];
-  const filtered=habits.filter(h=>!sheetId||h.sheetId===sheetId);
+  const filtered=habits.filter(h=>(!sheetId||h.sheetId===sheetId)&&(!frequency||h.frequency===frequency));
   const range=habitViewRange(year,anchor,view);
   const dates=range.dates;
-  const cycles=filtered.map(h=>habitCycle(h,year,anchor,today));
-  const measured=cycles.filter(c=>c.state==="open"||c.state==="achieved"||c.state==="missed");
-  const achieved=measured.filter(c=>c.state==="achieved").length;
+  const entries=filtered.map(h=>({habit:h,progress:habitCycle(h,year,anchor,today)}));
+  const measured=entries.filter(({progress:c})=>c.state==="open"||c.state==="achieved"||c.state==="missed");
+  const achieved=measured.filter(({progress:c})=>c.state==="achieved").length;
   const checkIns=filtered.reduce((n,h)=>n+h.doneDates.filter(d=>d>=range.start&&d<=range.end&&d<=today).length,0);
+  const groups=plan.sheets.map(sheet=>({sheet,entries:entries.filter(e=>e.habit.sheetId===sheet.id)})).filter(g=>g.entries.length>0);
   const effectiveSheet=plan.sheets.find(s=>s.id===sheetId)?.id??plan.sheets[0]?.id??"";
-  const periodLabel=view==="day"?displayDate(anchor):view==="week"?`${shortDate(range.start)} – ${shortDate(range.end)}`:`Tháng ${Number(anchor.slice(5,7))}/${year}`;
-  return <section className="grid min-w-0 gap-3 sm:gap-4" data-annual-habit-tracker="true" data-habit-view={view}>
-    <div className={PANEL+" grid gap-3"}>
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2"><ListChecks size={21} className="shrink-0 text-emerald-600"/><h2 className="text-base font-bold text-slate-900">Theo dõi thói quen</h2></div>
-        <button type="button" className={PRIMARY} disabled={saving||!effectiveSheet||habits.length>=MAX_HABITS} onClick={()=>onCreate(effectiveSheet,anchor)}><Plus size={17}/>Thêm thói quen</button>
-      </div>
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-        <div className="flex min-w-0 rounded-xl border border-slate-200 bg-slate-50 p-1" aria-label="Chế độ theo dõi">
-          {VIEWS.map(v=><button key={v.key} type="button" aria-pressed={view===v.key} onClick={()=>{setView(v.key);setLimit(8);}} className={`min-h-10 rounded-lg px-3 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-blue-500 ${view===v.key?"bg-blue-600 text-white":"text-slate-600 hover:bg-white"}`}>{v.label}</button>)}
+  const periodLabel=view==="week"?`${shortDate(range.start)} – ${shortDate(range.end)}`:view==="month"?`Tháng ${Number(anchor.slice(5,7))}/${year}`:"";
+  const cannotCreate=saving||!effectiveSheet||habits.length>=MAX_HABITS;
+  return <section className="grid min-w-0 gap-2.5 sm:gap-3" data-annual-habit-tracker="true" data-habit-view={view}>
+    <div className="grid min-w-0 gap-2.5 rounded-2xl border border-slate-200 bg-white p-3 sm:p-4" data-habit-toolbar>
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 lg:grid-cols-[auto_minmax(0,1fr)_auto]">
+        <div className="flex min-w-0 items-center gap-2"><span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700"><ListChecks size={19}/></span><h2 className="break-words text-sm font-bold text-slate-900 sm:text-base">Theo dõi thói quen</h2></div>
+        <button type="button" className={PRIMARY+" lg:col-start-3 lg:row-start-1"} aria-label="Thêm thói quen" disabled={cannotCreate} onClick={()=>onCreate(effectiveSheet,anchor,frequency||undefined)}><Plus size={17}/><span>Thêm<span className="hidden sm:inline"> thói quen</span></span></button>
+        <div className="col-span-2 grid min-w-0 grid-cols-3 rounded-xl border border-slate-200 bg-slate-50 lg:col-start-2 lg:row-start-1 lg:col-span-1 lg:justify-self-end lg:min-w-72" data-habit-kpis>
+          {[
+            {label:"Check-in",value:checkIns,tone:"text-emerald-700"},
+            {label:"Đạt chu kỳ",value:measured.length?`${achieved}/${measured.length}`:"—",tone:"text-blue-700"},
+            {label:"Thói quen",value:filtered.length,tone:"text-violet-700"},
+          ].map((s,i)=><div key={s.label} className={`min-w-0 px-2 py-1.5 sm:px-3 ${i?"border-l border-slate-200":""}`}><p className="break-words text-[11px] font-semibold text-slate-600">{s.label}</p><p className={`text-lg font-bold leading-tight tabular-nums ${s.tone}`}>{s.value}</p></div>)}
         </div>
-        <select className={FIELD+" sm:w-auto"} aria-label="Lọc mục tiêu thói quen" value={sheetId} onChange={e=>{setSheetId(e.target.value);setLimit(8);}}>
-          <option value="">Tất cả mục tiêu</option>{plan.sheets.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}
-        </select>
       </div>
-      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-        <button type="button" className={SECONDARY+" w-11 shrink-0"} aria-label="Kỳ trước" disabled={range.start===`${year}-01-01`} onClick={()=>setPickedDate(navigateHabitDate(year,anchor,view,-1))}><ChevronLeft size={18}/></button>
-        <input type="date" aria-label="Ngày theo dõi" className="min-h-11 min-w-0 max-w-full rounded-xl border border-slate-200 bg-white px-2 text-base text-slate-900" min={`${year}-01-01`} max={`${year}-12-31`} value={anchor} onChange={e=>{if(isValidISODate(e.target.value)&&e.target.value.startsWith(year+"-"))setPickedDate(e.target.value);}}/>
-        <button type="button" className={SECONDARY+" w-11 shrink-0"} aria-label="Kỳ sau" disabled={range.end===`${year}-12-31`} onClick={()=>setPickedDate(navigateHabitDate(year,anchor,view,1))}><ChevronRight size={18}/></button>
-        {today.startsWith(year+"-")&&<button type="button" className={SECONDARY} onClick={()=>setPickedDate(null)}>Hôm nay</button>}
-        <strong className="min-w-0 text-xs text-slate-500 sm:ml-2">{periodLabel}</strong>
+      <div className="flex min-w-0 flex-wrap items-center gap-2 border-t border-slate-100 pt-2.5">
+        <div className="grid min-w-0 flex-1 grid-cols-3 rounded-xl border border-slate-200 bg-slate-50 p-0.5 sm:flex-none" aria-label="Chế độ theo dõi">
+          {VIEWS.map(v=><button key={v.key} type="button" aria-pressed={view===v.key} onClick={()=>{setView(v.key);setCollapsed([]);}} className={`min-h-11 rounded-lg px-3 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-blue-500 ${view===v.key?"bg-blue-600 text-white":"text-slate-600 hover:bg-white"}`}>{v.label}</button>)}
+        </div>
+        <div className="flex w-full min-w-0 flex-wrap items-center gap-1.5 sm:w-auto">
+          <div className="grid min-w-[216px] max-w-full flex-1 grid-cols-[44px_minmax(0,1fr)_44px] gap-1 sm:flex-none sm:grid-cols-[44px_150px_44px]">
+            <button type="button" className={SECONDARY+" w-11 shrink-0"} aria-label="Kỳ trước" disabled={range.start===`${year}-01-01`} onClick={()=>setPickedDate(navigateHabitDate(year,anchor,view,-1))}><ChevronLeft size={18}/></button>
+            <input type="date" aria-label="Ngày theo dõi" className="min-h-11 w-full min-w-0 max-w-full rounded-xl border border-slate-200 bg-white px-2 text-base text-slate-900" min={`${year}-01-01`} max={`${year}-12-31`} value={anchor} onChange={e=>{if(isValidISODate(e.target.value)&&e.target.value.startsWith(year+"-"))setPickedDate(e.target.value);}}/>
+            <button type="button" className={SECONDARY+" w-11 shrink-0"} aria-label="Kỳ sau" disabled={range.end===`${year}-12-31`} onClick={()=>setPickedDate(navigateHabitDate(year,anchor,view,1))}><ChevronRight size={18}/></button>
+          </div>
+          {today.startsWith(year+"-")&&<button type="button" className={SECONDARY} onClick={()=>setPickedDate(null)}>Hôm nay</button>}
+          {periodLabel&&<strong className="min-w-0 text-xs text-slate-500">{periodLabel}</strong>}
+        </div>
+        <div className="grid w-full min-w-0 grid-cols-2 gap-1.5 lg:ml-auto lg:w-auto lg:flex">
+          <select className={FIELD+" lg:max-w-48 lg:w-auto sm:text-sm"} aria-label="Lọc mục tiêu thói quen" value={sheetId} onChange={e=>{setSheetId(e.target.value);setCollapsed([]);}}>
+            <option value="">Tất cả mục tiêu</option>{plan.sheets.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}
+          </select>
+          <select className={FIELD+" lg:w-auto sm:text-sm"} aria-label="Lọc tần suất thói quen" value={frequency} onChange={e=>{setFrequency(e.target.value as ""|HabitFrequency);setCollapsed([]);}}>
+            <option value="">Mọi tần suất</option>{Object.entries(HABIT_FREQUENCIES).map(([value,item])=><option key={value} value={value}>{item.label}</option>)}
+          </select>
+        </div>
       </div>
-      <div className="grid min-w-0 grid-cols-3 gap-2">
-        {[
-          {label:"Check-in",value:checkIns,tone:"text-emerald-700"},
-          {label:"Đạt chu kỳ",value:measured.length?`${achieved}/${measured.length}`:"—",tone:"text-blue-700"},
-          {label:"Thói quen",value:filtered.length,tone:"text-violet-700"},
-        ].map(s=><div key={s.label} className="min-w-0 rounded-xl border border-slate-200 bg-slate-50 p-2.5 sm:p-3"><p className="break-words text-xs font-semibold text-slate-600">{s.label}</p><p className={`mt-0.5 text-xl font-bold tabular-nums sm:text-2xl ${s.tone}`}>{s.value}</p></div>)}
-      </div>
-      <p className="text-xs text-slate-500">Check-in theo ngày thực tế. Tiến độ mỗi thói quen tính theo tần suất của nó tại ngày đang chọn.</p>
-      {anchor>today&&<p role="status" className="rounded-lg bg-blue-50 p-2 text-xs font-medium text-blue-700">Ngày đang xem ở tương lai. Bạn có thể lập thói quen, nhưng chỉ check-in từ ngày thực tế.</p>}
+      {anchor>today ? <p role="status" className="rounded-lg bg-blue-50 px-2 py-1.5 text-xs font-medium text-blue-700">Ngày đang xem ở tương lai. Bạn có thể lập thói quen, nhưng chỉ check-in từ ngày thực tế.</p>:
+        <p className="text-xs text-slate-500">Tiến độ tính theo tần suất từng thói quen tại ngày đang chọn.</p>}
     </div>
-    {!filtered.length?<div className={PANEL+" grid min-h-40 place-content-center gap-2 text-center"}>
-      <ListChecks size={28} className="mx-auto text-slate-400"/><p className="text-sm font-semibold text-slate-700">{habits.length?"Mục tiêu này chưa có thói quen":"Chưa có thói quen"}</p>
-      <button type="button" className={SECONDARY} disabled={saving||!effectiveSheet||habits.length>=MAX_HABITS} onClick={()=>onCreate(effectiveSheet,anchor)}><Plus size={16}/>Tạo thói quen</button>
-    </div>:<div className="grid min-w-0 gap-3 lg:grid-cols-2 2xl:grid-cols-3">
-      {filtered.slice(0,limit).map(h=><HabitCard key={h.id} habit={h} sheet={plan.sheets.find(s=>s.id===h.sheetId)} year={year} anchor={anchor} today={today} view={view} dates={dates} saving={saving} onToggle={onToggle} onEdit={()=>onEdit(h)} onDelete={()=>onDelete(h)}/>)}
+    {!filtered.length?<div className={PANEL+" grid min-h-36 place-content-center gap-2 text-center"}>
+      <ListChecks size={26} className="mx-auto text-slate-400"/><p className="text-sm font-semibold text-slate-700">{frequency?"Không có thói quen phù hợp":habits.length?"Mục tiêu này chưa có thói quen":"Chưa có thói quen"}</p>
+      {frequency?<button type="button" className={SECONDARY} onClick={()=>setFrequency("")}>Xóa lọc tần suất</button>:
+        <button type="button" className={SECONDARY} disabled={cannotCreate} onClick={()=>onCreate(effectiveSheet,anchor,frequency||undefined)}><Plus size={16}/>Tạo thói quen</button>}
+    </div>:<div className={`grid min-w-0 items-start gap-2.5 ${view==="day"?"lg:grid-cols-2 2xl:grid-cols-3":""}`} data-habit-groups>
+      {groups.map(({sheet,entries:group})=>{
+        const groupCollapsed=collapsed.includes(sheet.id);
+        const eligible=view==="day"?group.filter(({habit})=>canCheckHabit(habit,year,anchor,today)):[];
+        const groupHits=eligible.filter(({habit})=>habit.doneDates.includes(anchor)).length;
+        return <section key={sheet.id} className={`min-w-0 rounded-2xl border border-t-2 border-slate-200 bg-white ${GROUP_EDGE[sheet.color]}`} data-habit-group={sheet.id}>
+          <h3><button type="button" aria-expanded={!groupCollapsed} aria-controls={`habit-group-${sheet.id}`} aria-label={`${groupCollapsed?"Mở":"Thu gọn"} nhóm ${sheet.name}`} onClick={()=>setCollapsed(old=>old.includes(sheet.id)?old.filter(id=>id!==sheet.id):[...old,sheet.id])} className="flex min-h-11 w-full min-w-0 flex-wrap items-center justify-between gap-1.5 rounded-t-xl px-3 py-2 text-left focus-visible:ring-2 focus-visible:ring-blue-500">
+            <span className="flex min-w-0 flex-1 items-center gap-2"><span className={`size-2.5 shrink-0 rounded-full ${COLORS[sheet.color]}`}/><span className="min-w-0 break-words text-sm font-bold text-slate-900">{sheet.name}</span><span className="shrink-0 rounded-md bg-slate-100 px-1.5 py-0.5 text-xs font-semibold tabular-nums text-slate-600">{group.length}</span></span>
+            <span className="flex shrink-0 items-center gap-1.5 text-xs font-semibold text-slate-500">{eligible.length>0&&<span className="tabular-nums text-emerald-700">{groupHits}/{eligible.length} check-in</span>}{groupCollapsed?<ChevronRight size={16} aria-hidden="true"/>:<ChevronDown size={16} aria-hidden="true"/>}</span>
+          </button></h3>
+          <div id={`habit-group-${sheet.id}`} hidden={groupCollapsed} className={groupCollapsed?"hidden":view==="day"?"min-w-0 border-t border-slate-100":"grid min-w-0 gap-2 border-t border-slate-100 p-2 lg:grid-cols-2 2xl:grid-cols-3"}>
+            {!groupCollapsed&&group.map(({habit,progress})=><HabitEntry key={habit.id} habit={habit} progress={progress} year={year} anchor={anchor} today={today} view={view} dates={dates} saving={saving} onToggle={onToggle} onEdit={()=>onEdit(habit)} onDelete={()=>onDelete(habit)}/>)}
+          </div>
+        </section>;
+      })}
     </div>}
-    {filtered.length>limit&&<button type="button" className={SECONDARY} onClick={()=>setLimit(n=>n+8)}>Xem thêm ({filtered.length-limit})</button>}
     {habits.length>=MAX_HABITS&&<p className="text-xs text-slate-500">Đã đạt giới hạn {MAX_HABITS} thói quen trong năm.</p>}
   </section>;
 }
