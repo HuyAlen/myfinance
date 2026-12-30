@@ -27,6 +27,38 @@ describe("Annual Planner lunar date rendering", () => {
     expect(html).toContain("Ghi chú tháng 2");
     expect(html).toContain("Lì xì");
   });
+  it("highlights noted days without overriding holiday, compensatory, today or task states", () => {
+    const plan = defaultAnnualPlan();
+    const tasks: PlannerTask[] = [
+      { id: "pending", sheetId: "family", title: "Task", due: "2027-02-06", status: "todo", priority: "normal", note: "" },
+      { id: "complete", sheetId: "family", title: "Done", due: "2027-02-11", status: "done", priority: "normal", note: "" },
+    ];
+    const calendarNotes = ["06", "10", "11", "13"].map(day => ({ date: `2027-02-${day}`, text: "Note" }));
+    const html = renderToStaticMarkup(createElement(AnnualPlannerCalendar, {
+      plan: { ...plan, tasks, calendarNotes }, year: 2027, today: "2027-02-06", onViewDate: vi.fn(), saving: false, error: null, onSaveNote: vi.fn(async () => true),
+    }));
+    const cell = (day: string) => html.match(new RegExp(`<button[^>]*data-calendar-date="2027-02-${day}"[^>]*>[\\s\\S]*?</button>`))?.[0] ?? "";
+    const open = (day: string) => cell(day).split(">")[0];
+    for (const day of ["06", "10", "11", "13"]) {
+      expect(open(day)).toContain("border-violet-500");
+      expect(open(day)).toContain("Có ghi chú");
+      expect(cell(day)).toContain('data-calendar-note-indicator="true"');
+      expect(cell(day)).toContain('data-calendar-indicators="true"');
+      expect(cell(day)).toContain('data-calendar-lunar=');
+    }
+    expect(open("06")).toContain("bg-rose-100");
+    expect(open("06")).toContain("ring-blue-600");
+    expect(open("06")).not.toContain("bg-violet-100");
+    expect(open("10")).toContain("bg-amber-100");
+    expect(open("10")).not.toContain("bg-violet-100");
+    expect(open("11")).toContain("bg-violet-100");
+    expect(open("13")).toContain("text-violet-800");
+    expect(open("12")).toContain("border-transparent");
+    expect(open("12")).not.toContain("bg-violet-100");
+    expect(cell("12")).not.toContain("data-calendar-note-indicator");
+    expect(cell("06")).toContain('data-calendar-task-indicator="true" class="size-1.5 rounded-full bg-blue-600"');
+    expect(cell("11")).toContain('data-calendar-task-indicator="true" class="size-1.5 rounded-full bg-emerald-600"');
+  });
   it("renders the existing note editor, date details and task actions together", () => {
     const plan = defaultAnnualPlan();
     const task: PlannerTask = { id: "t1", sheetId: "family", title: "Đi chơi", due: "2027-02-06", status: "todo", priority: "normal", note: "" };
