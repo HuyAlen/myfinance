@@ -2,12 +2,13 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ChangeEvent } from "react";
 import {
-  AlarmClock, ArrowLeft, ArrowRight, NotebookPen, CalendarDays, CalendarRange, Check, ChevronRight, CircleCheck,
+  AlarmClock, ArrowLeft, ArrowRight, NotebookPen, CalendarDays, CalendarRange, ChevronRight, CircleCheck,
   ClipboardList, FileUp, HeartPulse, Languages, LayoutDashboard, Link2, ListChecks, ListTodo,
   Pencil, Plus, RefreshCw, Target, Trash2, TrendingUp, Users, Wallet,
 } from "lucide-react";
 import { useAuth } from "@/src/components/auth/AuthProvider";
 import AnnualPlannerCalendar from "./AnnualPlannerCalendar";
+import TaskList, { formatDue, STATUSES } from "./AnnualPlannerTaskList";
 import { evaluateSheet, FinancialGoalsPanel, FinancialKpiCard, FinancialLinkFields, toLinkDraft, toMetricLink, type LinkDraft } from "./AnnualFinance";
 import AnnualReview, { type ReviewDrafts, type ReviewSelection } from "./AnnualReview";
 import FinancialHistory from "./AnnualFinanceHistory";
@@ -15,14 +16,14 @@ import { SOURCE_META, sourceOptions } from "@/src/lib/annual-planner/annualFinan
 import { addSnapshot, captureSnapshot, visibleSnapshots } from "@/src/lib/annual-planner/annualSnapshot";
 import { readFinance, useAnnualFinance, type AnnualFinance } from "@/src/lib/annual-planner/useAnnualFinance";
 import AnnualHabitTracker, { HABITS_TAB, HabitEditor, HabitOverviewPanel } from "./AnnualHabitTracker";
-import { toggleHabitDate } from "@/src/lib/annual-planner/annualHabit";
+import { habitOverview, toggleHabitDate } from "@/src/lib/annual-planner/annualHabit";
 import AppModal from "@/src/components/ui/AppModal";
 import FormattedDateInput from "@/src/components/ui/FormattedDateInput";
 import { useSuppressGlobalFabsWhileOpen } from "@/src/components/layout/FabVisibilityProvider";
 import ConfirmDialog, { type PendingConfirm } from "@/src/components/ui/ConfirmDialog";
 import { SaveError } from "@/src/components/ui/SaveError";
 import { formatLocalISODate } from "@/src/lib/date/calendarDate";
-import { formatISODateForDisplay, DEFAULT_DATE_DISPLAY_FORMAT } from "@/src/lib/date/dateDisplay";
+import { DEFAULT_DATE_DISPLAY_FORMAT } from "@/src/lib/date/dateDisplay";
 import {
   canImportOverview, deleteSheet, importOverviewCsv, makeSheet, MAX_HABITS, MAX_SHEETS, MAX_TASKS,
   moveSheet, reorderSheets, SHEET_COLORS, sortTasks,
@@ -30,7 +31,7 @@ import {
 } from "@/src/lib/annual-planner/annualPlanner";
 import { useSheetTabDrag } from "@/src/lib/annual-planner/useSheetTabDrag";
 import { loadAnnualPlan, saveAnnualPlan, type StoredAnnualPlan } from "@/src/lib/annual-planner/annualPlannerStorage";
-import { DEADLINE_FILTERS, deadlineBucket, deadlineCounts, deadlineText, filteredDeadlineTasks, goalProgress, metricProgress, monthlyDeadlines, taskProgress, type DeadlineFilter } from "@/src/lib/annual-planner/annualPlannerDashboard";
+import { DEADLINE_FILTERS, deadlineCounts, filteredDeadlineTasks, goalProgress, metricProgress, monthlyDeadlines, taskProgress, type DeadlineFilter } from "@/src/lib/annual-planner/annualPlannerDashboard";
 
 const PANEL = "min-w-0 rounded-2xl border border-slate-200 bg-white p-3 sm:p-5";
 const PRIMARY = "inline-flex min-h-11 min-w-0 items-center justify-center gap-2 rounded-xl bg-blue-600 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-700 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:opacity-50 sm:px-4";
@@ -46,14 +47,8 @@ const TONES = {
   cyan: { icon: "bg-cyan-50 text-cyan-700", edge: "border-t-cyan-400!", fill: "bg-cyan-500", symbol: ClipboardList, label: "Xanh ngọc" },
   slate: { icon: "bg-slate-100 text-slate-700", edge: "border-t-slate-400!", fill: "bg-slate-500", symbol: Target, label: "Xám" },
 } as const;
-const STATUSES: Record<TaskStatus, { label: string; tone: string }> = {
-  todo: { label: "Chưa làm", tone: "bg-slate-100 text-slate-700" },
-  doing: { label: "Đang làm", tone: "bg-blue-50 text-blue-700" },
-  done: { label: "Hoàn thành", tone: "bg-emerald-50 text-emerald-700" },
-};
 const REVIEW_VIEW = "planner:review"; // invalid sheet ID, like the habit view
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : "Đã xảy ra lỗi. Vui lòng thử lại.";
-const formatDue = (date: string) => date ? formatISODateForDisplay(date, DEFAULT_DATE_DISPLAY_FORMAT) : "Chưa đặt hạn";
 const newId = () => crypto.randomUUID();
 
 function Progress({ percent, color = "blue", label = "Tiến độ công việc ghi nhận" }: { percent: number; color?: SheetColor; label?: string }) {
@@ -124,40 +119,25 @@ function TaskEditor({ task, sheets, year, saving, error, onClose, onSave }: {
   </AppModal>;
 }
 
-function TaskList({ tasks, sheets, today, saving, onToggle, onEdit, onDelete }: {
-  tasks: PlannerTask[]; sheets: PlannerSheet[]; today: string; saving: boolean;
-  onToggle: (task: PlannerTask) => void; onEdit: (task: PlannerTask) => void; onDelete: (task: PlannerTask) => void;
+/** Only changes the deadline; reuse the existing date bounds and revision-guarded save. */
+function TaskDueEditor({ task, year, saving, error, onClose, onSave }: {
+  task: PlannerTask; year: number; saving: boolean; error: string | null;
+  onClose: () => void; onSave: (due: string) => void;
 }) {
-  if (!tasks.length) return <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-slate-200 px-4 py-8 text-center text-slate-500">
-    <ListTodo size={26} aria-hidden="true" /><p className="text-sm">Chưa có công việc trong danh sách.</p>
-  </div>;
-  return <div className="grid gap-2 lg:gap-0" aria-label="Danh sách công việc">
-    <div className="hidden grid-cols-[44px_minmax(0,1fr)_115px_115px_98px] items-center gap-2 border-b border-slate-200 px-2 py-2 text-xs font-semibold text-slate-500 lg:grid" aria-hidden="true">
-      <span /><span>Công việc</span><span>Hạn</span><span>Trạng thái</span><span>Thao tác</span>
-    </div>
-    {tasks.map(task => {
-      const sheet = sheets.find(s => s.id === task.sheetId);
-      const bucket = deadlineBucket(task, today);
-      const relative = deadlineText(task, today);
-      const dueClass = bucket === "overdue" ? "font-semibold text-rose-700" : bucket === "today" || bucket === "upcoming" ? "font-semibold text-amber-700" : "text-slate-500";
-      return <article key={task.id} className="grid min-w-0 grid-cols-[44px_minmax(0,1fr)_88px] items-start gap-x-2 gap-y-1 rounded-xl border border-slate-200 px-2 py-2 lg:grid-cols-[44px_minmax(0,1fr)_115px_115px_98px] lg:items-center lg:rounded-none lg:border-0 lg:border-b lg:border-slate-100">
-        <button type="button" aria-pressed={task.status === "done"} aria-label={`${task.status === "done" ? "Bỏ đánh dấu" : "Hoàn thành"}: ${task.title}`} className={ICON_BUTTON} disabled={saving} onClick={() => onToggle(task)}>
-          <span className={`flex size-6 items-center justify-center rounded-md border-2 ${task.status === "done" ? "border-emerald-500 bg-emerald-500 text-white" : "border-slate-300"}`}>{task.status === "done" && <Check size={16} />}</span>
-        </button>
-        <div className="min-w-0 self-center">
-          <p className={`break-words text-sm font-semibold ${task.status === "done" ? "text-slate-500 line-through" : "text-slate-900"}`}>{task.title}</p>
-          <p className="mt-1 break-words text-xs text-slate-500">{sheet?.name}{task.priority === "high" && <span className="ml-1 font-semibold text-amber-700">· Ưu tiên cao</span>}</p>
-          {task.note && <p className="mt-1 whitespace-pre-wrap break-words text-xs text-slate-600">{task.note}</p>}
-        </div>
-        <span className={`col-start-2 row-start-2 self-center text-xs tabular-nums lg:col-start-3 lg:row-start-1 lg:text-sm ${dueClass}`}><CalendarDays size={13} className="mr-1 inline lg:hidden" />{formatDue(task.due)}{relative && <span className="block text-xs">{relative}</span>}</span>
-        <span className={`col-start-2 row-start-3 w-fit rounded-lg px-2 py-1 text-xs font-semibold lg:col-start-4 lg:row-start-1 ${STATUSES[task.status].tone}`}>{STATUSES[task.status].label}</span>
-        <div className="col-start-3 row-start-1 flex shrink-0 lg:col-start-5">
-          <button className={ICON_BUTTON} type="button" aria-label={`Sửa ${task.title}`} disabled={saving} onClick={() => onEdit(task)}><Pencil size={16} /></button>
-          <button className={ICON_BUTTON + " hover:text-rose-700"} type="button" aria-label={`Xóa ${task.title}`} disabled={saving} onClick={() => onDelete(task)}><Trash2 size={16} /></button>
-        </div>
-      </article>;
-    })}
-  </div>;
+  const [due, setDue] = useState(task.due);
+  const [dateValid, setDateValid] = useState(true);
+  const [dateReset, setDateReset] = useState(0);
+  return <AppModal open size="sm" title="Hạn hoàn thành" description={task.title} icon={<CalendarDays size={20} />} onClose={onClose}>
+    <form className="grid gap-3 p-4 sm:p-5" onSubmit={e => { e.preventDefault(); if (dateValid && !saving) onSave(due); }}>
+      <SaveError message={error} />
+      <div className="grid min-w-0 gap-1.5">
+        <label htmlFor="annual-quick-due" className="text-sm font-semibold text-slate-700">Chọn ngày</label>
+        <FormattedDateInput key={dateReset} id="annual-quick-due" format={DEFAULT_DATE_DISPLAY_FORMAT} min={`${year}-01-01`} max={`${year}-12-31`} value={due} onChange={setDue} onValidityChange={setDateValid} disabled={saving} />
+      </div>
+      {(due || !dateValid) && <button type="button" className={SECONDARY + " justify-self-start"} disabled={saving} onClick={() => { setDue(""); setDateValid(true); setDateReset(n => n + 1); }}>Bỏ hạn</button>}
+      <Footer saving={saving} invalid={!dateValid} onClose={onClose} submitLabel="Lưu hạn" />
+    </form>
+  </AppModal>;
 }
 
 type MetricPatch = Pick<PlannerSheet, "metricLabel" | "metricCurrent" | "metricTarget" | "metricDirection">;
@@ -212,24 +192,33 @@ const METRIC_STATUS = {
   achieved: { label: "Đạt", style: "bg-emerald-50 text-emerald-700" },
   "not-achieved": { label: "Chưa đạt", style: "bg-amber-50 text-amber-700" },
 } as const;
-function MetricCard({ sheet, saving, onEdit }: { sheet: PlannerSheet; saving: boolean; onEdit: () => void }) {
+function MetricCard({ sheet, saving, onEdit, detail }: {
+  sheet: PlannerSheet; saving: boolean; onEdit: () => void;
+  detail?: { year: number; today: string; onLink: () => void; onHistory?: () => void };
+}) {
   const result = metricProgress(sheet);
   const status = METRIC_STATUS[result.state];
-  return <article className="grid min-w-0 gap-2 rounded-2xl border border-slate-200 bg-white p-3 sm:p-4" data-planner-metric={result.state}>
+  // Manual inputs are preserved; avoid suggesting a failed KPI before the plan year begins.
+  const future = Boolean(detail && detail.today < `${detail.year}-01-01` && (result.state === "achieved" || result.state === "not-achieved"));
+  return <article className={`grid min-w-0 gap-2 rounded-2xl border border-slate-200 bg-white p-3 sm:p-4 ${detail ? "content-start" : ""}`} data-planner-metric={result.state} data-sheet-kpi={detail ? "manual" : undefined}>
     <div className="flex min-w-0 items-start gap-2">
       <SheetIcon color={sheet.color} />
       <div className="min-w-0 flex-1">
-        <p className="break-words text-xs font-semibold text-slate-500">{sheet.name}</p>
+        <p className="break-words text-xs font-semibold text-slate-500">{detail ? "KPI năm · Thủ công" : sheet.name}</p>
         <p className="mt-0.5 break-words text-sm font-bold text-slate-900">{sheet.metricLabel || "Chưa đặt chỉ số"}</p>
       </div>
       <button type="button" className={ICON_BUTTON} onClick={onEdit} disabled={saving} aria-label={`Cập nhật KPI ${sheet.name}`} title="Cập nhật KPI"><Pencil size={17} /></button>
     </div>
     {result.state !== "unset" && <div className="grid min-w-0 grid-cols-2 gap-2">
-      <div className="min-w-0"><p className="text-xs text-slate-500">Hiện tại</p><p className="break-words text-base font-bold tabular-nums text-slate-900">{sheet.metricCurrent || "—"}</p></div>
-      <div className="min-w-0"><p className="text-xs text-slate-500">Đích ({sheet.metricDirection === "atMost" ? "≤" : "≥"})</p><p className="break-words text-base font-semibold tabular-nums text-slate-700">{sheet.metricTarget || "—"}</p></div>
+      <div className="min-w-0"><p className="text-xs text-slate-500">Hiện tại</p><p className={`break-words font-bold tabular-nums text-slate-900 ${detail ? "text-xl" : "text-base"}`}>{sheet.metricCurrent.trim() || "—"}</p></div>
+      <div className="min-w-0"><p className="text-xs text-slate-500">Đích ({sheet.metricDirection === "atMost" ? "≤" : "≥"})</p><p className={`break-words font-semibold tabular-nums text-slate-700 ${detail ? "text-lg" : "text-base"}`}>{sheet.metricTarget.trim() || "—"}</p></div>
     </div>}
-    <div className="flex min-w-0 flex-wrap items-center justify-between gap-1"><span className={`rounded-lg px-2 py-1 text-xs font-semibold ${status.style}`}>{status.label}</span>{result.percent !== null && <strong className="text-xs tabular-nums text-slate-700">{result.percent}%</strong>}</div>
+    <div className="flex min-w-0 flex-wrap items-center justify-between gap-1"><span className={`rounded-lg px-2 py-1 text-xs font-semibold ${future ? METRIC_STATUS.unset.style : status.style}`}>{future ? "Năm chưa bắt đầu" : status.label}</span>{result.percent !== null && <strong className="text-xs tabular-nums text-slate-700">{result.percent}%</strong>}</div>
     {result.percent !== null && <Progress percent={result.percent} color={result.state === "achieved" ? "emerald" : sheet.color} label="Mức đạt KPI" />}
+    {detail && <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+      <button type="button" className="inline-flex min-h-11 min-w-0 items-center gap-1.5 rounded-lg px-1.5 text-left text-xs font-semibold text-blue-700 hover:bg-blue-50 focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-40" disabled={saving} onClick={detail.onLink}><Link2 size={15} className="shrink-0" />Liên kết dữ liệu tài chính</button>
+      {detail.onHistory && <button type="button" className="min-h-11 rounded-lg px-2 text-xs font-semibold text-blue-700 hover:bg-blue-50 focus-visible:ring-2 focus-visible:ring-blue-500" onClick={detail.onHistory}>Lịch sử KPI</button>}
+    </div>}
   </article>;
 }
 
@@ -382,6 +371,8 @@ function PlannerYear({ userId, year }: { userId: string; year: number }) {
   const [habitSheetFilter, setHabitSheetFilter] = useState("");
   const [today, setToday] = useState(() => formatLocalISODate());
   const [taskEditor, setTaskEditor] = useState<PlannerTask | null>(null);
+  const [dueEditor, setDueEditor] = useState<PlannerTask | null>(null);
+  const historyRef = useRef<HTMLDivElement>(null);
   const [confirm, setConfirm] = useState<PendingConfirm | null>(null);
   const [saving, setSaving] = useState(false);
   const busy = useRef(false);
@@ -513,6 +504,10 @@ function PlannerYear({ userId, year }: { userId: string; year: number }) {
   const removeTask = (task: PlannerTask) => setConfirm({ title: "Xóa công việc?", description: task.title, confirmText: "Xóa", variant: "danger", onConfirm: async () => { await persist({ ...plan, tasks: plan.tasks.filter(t => t.id !== task.id) }); } });
   const habits = plan.habits ?? [];
   const sheetHabits = habits.filter(h => h.sheetId === sheet?.id);
+  const sheetHabitStats = habitOverview({ ...plan, habits: sheetHabits }, year, today);
+  const historyCount = (plan.snapshots ?? []).filter(r => r.sheetId === sheet?.id).length;
+  const hasHistory = Boolean(sheet?.metricLink || historyCount);
+  const showHistory = () => historyRef.current?.scrollIntoView({ block: "start" });
   const saveHabit = (habit: PlannerHabit) => {
     if (!habits.some(h => h.id === habit.id) && habits.length >= MAX_HABITS) return;
     void persist({ ...plan, habits: habits.some(h => h.id === habit.id) ? habits.map(h => h.id === habit.id ? habit : h) : [...habits, habit] }, () => setHabitEditor(null));
@@ -542,7 +537,7 @@ function PlannerYear({ userId, year }: { userId: string; year: number }) {
         <button type="button" className={ICON_BUTTON + " border border-slate-200"} aria-label="Thêm sheet" title="Thêm sheet" disabled={saving || plan.sheets.length >= MAX_SHEETS} onClick={() => openSheet()}><Plus size={20} /></button>
       </div>
     </div>
-    {!sheetEditor && !taskEditor && !metricEditor && !habitEditor && <SaveError message={error} onDismiss={() => setError(null)} />}
+    {!sheetEditor && !taskEditor && !dueEditor && !metricEditor && !habitEditor && <SaveError message={error} onDismiss={() => setError(null)} />}
     {error && record.revision === null && <button className={SECONDARY + " justify-self-start"} disabled={saving} type="button" onClick={reload}><RefreshCw size={15} />Tải lại kế hoạch</button>}
     {active === "overview" && canImportOverview(plan) && <div className={PANEL + " flex flex-wrap items-center justify-between gap-2"}>
       <div className="min-w-0"><p className="text-sm font-semibold text-slate-800">Bắt đầu từ mẫu kế hoạch hoặc nhập CSV</p><p className="text-xs text-slate-500">Nhập tệp Tổng quan đúng năm; chỉ lưu vào tài khoản của bạn.</p></div>
@@ -560,45 +555,65 @@ function PlannerYear({ userId, year }: { userId: string; year: number }) {
       onSelectSheet={selectSheet} onAddSheet={() => openSheet()} onEditMetric={openMetric}
       onAddTask={sheetId => openTask(sheetId)} onOpenHabits={() => openHabits()} onOpenReview={() => { selectSheet(REVIEW_VIEW); tabsRef.current?.closest("main")?.scrollTo({ top: 0 }); }} taskListProps={taskListProps} /> : <>
 
-      <section className={PANEL + " grid gap-3"}>
-        <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
+      <section className="grid min-w-0 gap-2 rounded-2xl border border-slate-200 bg-white p-3 sm:p-4" data-annual-sheet-header>
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
           <div className="flex min-w-0 flex-1 items-center gap-2"><SheetIcon color={sheet.color} /><h2 className="min-w-0 break-words text-lg font-bold text-slate-900 sm:text-xl">{sheet.name}</h2></div>
           <div className="flex shrink-0 items-center">
-            <button type="button" className={ICON_BUTTON} aria-label="Chuyển sheet sang trái" disabled={saving || plan.sheets[0]?.id === sheet.id} onClick={() => { void persist(moveSheet(plan, sheet.id, -1)); }}><ArrowLeft size={17} /></button>
-            <button type="button" className={ICON_BUTTON} aria-label="Chuyển sheet sang phải" disabled={saving || plan.sheets.at(-1)?.id === sheet.id} onClick={() => { void persist(moveSheet(plan, sheet.id, 1)); }}><ArrowRight size={17} /></button>
-            <button type="button" className={ICON_BUTTON} aria-label="Sửa sheet" disabled={saving} onClick={() => openSheet(sheet)}><Pencil size={17} /></button>
-            <button type="button" className={ICON_BUTTON + " hover:text-rose-700"} aria-label="Xóa sheet" disabled={saving} onClick={() => setConfirm({ title: "Xóa sheet?", description: `Xóa "${sheet.name}" cùng ${sheetTasks.length} công việc, ${sheetHabits.length} thói quen, lịch sử check-in và ${(plan.snapshots ?? []).filter(r => r.sheetId === sheet.id).length} bản ghi KPI. Không thể hoàn tác.`, confirmText: "Xóa sheet", variant: "danger", onConfirm: async () => { await persist(deleteSheet(plan, sheet.id), () => selectSheet("overview")); } })}><Trash2 size={17} /></button>
+            <button type="button" className={ICON_BUTTON} aria-label="Chuyển sheet sang trái" title="Chuyển sang trái" disabled={saving || plan.sheets[0]?.id === sheet.id} onClick={() => { void persist(moveSheet(plan, sheet.id, -1)); }}><ArrowLeft size={17} /></button>
+            <button type="button" className={ICON_BUTTON} aria-label="Chuyển sheet sang phải" title="Chuyển sang phải" disabled={saving || plan.sheets.at(-1)?.id === sheet.id} onClick={() => { void persist(moveSheet(plan, sheet.id, 1)); }}><ArrowRight size={17} /></button>
+            <button type="button" className={ICON_BUTTON} aria-label="Sửa sheet" title="Sửa sheet" disabled={saving} onClick={() => openSheet(sheet)}><Pencil size={17} /></button>
+            <button type="button" className={ICON_BUTTON + " hover:text-rose-700"} aria-label="Xóa sheet" title="Xóa sheet" disabled={saving} onClick={() => setConfirm({ title: "Xóa sheet?", description: `Xóa "${sheet.name}" cùng ${sheetTasks.length} công việc, ${sheetHabits.length} thói quen, lịch sử check-in và ${historyCount} bản ghi KPI. Không thể hoàn tác.`, confirmText: "Xóa sheet", variant: "danger", onConfirm: async () => { await persist(deleteSheet(plan, sheet.id), () => selectSheet("overview")); } })}><Trash2 size={17} /></button>
           </div>
         </div>
-        <div className="grid min-w-0 gap-3 rounded-xl bg-slate-50 p-3 sm:grid-cols-[minmax(0,1fr)_minmax(160px,0.55fr)]">
-          <div className="min-w-0"><p className="text-xs font-semibold text-slate-500">Mục tiêu cuối năm</p><p className="mt-1 whitespace-pre-wrap break-words text-sm font-medium text-slate-800">{sheet.goal || "Chưa đặt mục tiêu"}</p></div>
-          <div className="min-w-0 self-center">{sheetStats && <><div className="mb-2 flex items-center justify-between gap-2 text-sm"><span className="text-slate-600">{sheetStats.done}/{sheetStats.planned} việc</span><strong className="tabular-nums text-slate-900">{sheetStats.percent === null ? "—" : `${sheetStats.percent}%`}</strong></div><Progress percent={sheetStats.percent ?? 0} color={sheet.color} />{sheetStats.missing > 0 && <p className="mt-2 text-xs text-slate-500">Đã nhập {sheetStats.entered}/{sheetStats.planned} việc dự kiến</p>}</>}</div>
-        </div>
+        <div className="min-w-0 rounded-xl bg-slate-50 px-3 py-2"><p className="text-xs font-semibold text-slate-500">Mục tiêu cuối năm</p><p className="mt-0.5 whitespace-pre-wrap break-words text-sm font-medium text-slate-800">{sheet.goal || "Chưa đặt mục tiêu"}</p></div>
       </section>
-      {sheet.metricLink ? <FinancialKpiCard sheet={{ ...sheet, metricLink: sheet.metricLink }} records={records} finance={finance} year={year} today={today} saving={saving} onEdit={() => openMetric(sheet)} /> : <>
-        <MetricCard sheet={sheet} saving={saving} onEdit={() => openMetric(sheet)} />
-        <button type="button" className={SECONDARY + " justify-self-start"} disabled={saving} onClick={() => openMetric(sheet, true)}><Link2 size={16} />Liên kết dữ liệu tài chính</button>
-      </>}
-      {(sheet.metricLink || plan.snapshots?.some(r => r.sheetId === sheet.id)) && <FinancialHistory key={sheet.id} sheet={sheet} records={records.filter(r => r.sheetId === sheet.id)}
-        hidden={(plan.snapshots ?? []).filter(r => r.sheetId === sheet.id).length - records.filter(r => r.sheetId === sheet.id).length}
-        finance={finance} year={year} today={today} saving={saving} onRecord={closingDate => { void recordKpi(sheet, closingDate); }} />}
-      <div className={PANEL + " flex min-w-0 flex-wrap items-center justify-between gap-2"}>
-        <div className="flex min-w-0 items-center gap-2"><ListChecks size={19} className="shrink-0 text-emerald-600"/><span className="text-sm font-bold text-slate-900">{sheetHabits.length} thói quen</span></div>
-        <button className={SECONDARY} type="button" onClick={() => openHabits(sheet.id)}>Theo dõi thói quen<ChevronRight size={16}/></button>
-      </div>
-      <section className={PANEL}>
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h2 className="text-base font-bold text-slate-900">Kế hoạch hành động</h2><button type="button" className={PRIMARY} disabled={saving || plan.tasks.length >= MAX_TASKS} onClick={() => openTask(sheet.id)}><Plus size={16} />Thêm việc</button></div>
-        <div className="mb-3 flex flex-wrap gap-1.5" aria-label="Lọc công việc">
-          {(["all", "todo", "doing", "done"] as const).map(status => <button type="button" key={status} aria-pressed={filter === status} className={`min-h-11 rounded-xl px-3 py-2 text-xs font-semibold ${filter === status ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-600"}`} onClick={() => setFilter(status)}>{status === "all" ? "Tất cả" : STATUSES[status].label}</button>)}
+      <section className="grid min-w-0 gap-2.5 min-[375px]:grid-cols-2 lg:grid-cols-3" data-annual-sheet-summary aria-label="Tóm tắt mục tiêu">
+        <article className="grid min-w-0 content-start gap-2 rounded-2xl border border-slate-200 bg-white p-3 sm:p-4" data-sheet-work-summary>
+          <div className="flex items-center gap-2"><span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-700"><ListTodo size={18}/></span><h3 className="text-sm font-bold text-slate-900">Công việc</h3></div>
+          <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-1">
+            <p className="text-2xl font-bold tabular-nums text-slate-900">{sheetStats?.done ?? 0}<span className="text-base font-semibold text-slate-500">/{sheetStats?.planned ?? 0}</span></p><span className="text-sm font-bold tabular-nums text-slate-900">{sheetStats?.percent === null || sheetStats?.percent === undefined ? "—" : `${sheetStats.percent}%`}</span>
+          </div>
+          <Progress percent={sheetStats?.percent ?? 0} color={sheet.color} />
+          <p className="break-words text-xs text-slate-500">{sheetStats?.doing ?? 0} đang làm · {sheetStats?.todo ?? 0} chưa làm</p>
+          {!!sheetStats?.missing && <p className="break-words text-xs text-amber-700">Đã nhập {sheetStats.entered}/{sheetStats.planned} việc dự kiến</p>}
+        </article>
+        <div className="grid min-w-0 min-[375px]:order-first min-[375px]:col-span-2 lg:order-none lg:col-span-1">
+        {sheet.metricLink ? <FinancialKpiCard sheet={{ ...sheet, metricLink: sheet.metricLink }} records={records} finance={finance} year={year} today={today} saving={saving} onEdit={() => openMetric(sheet)} onHistory={showHistory} /> :
+          <MetricCard sheet={sheet} saving={saving} onEdit={() => openMetric(sheet)} detail={{ year, today, onLink: () => openMetric(sheet, true), onHistory: hasHistory ? showHistory : undefined }} />}
         </div>
-        <TaskList tasks={filtered} {...taskListProps} />
+        <article className="grid min-w-0 content-start gap-2 rounded-2xl border border-slate-200 bg-white p-3 sm:p-4" data-sheet-habit-summary>
+          <div className="flex items-center gap-2"><span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700"><ListChecks size={18}/></span><h3 className="text-sm font-bold text-slate-900">Thói quen</h3></div>
+          <p className="text-2xl font-bold tabular-nums text-slate-900">{sheetHabitStats.total}<span className="ml-1 text-sm font-medium text-slate-500">thói quen</span></p>
+          {sheetHabitStats.current ? <p className="break-words text-xs text-slate-500">{sheetHabitStats.checkIns} check-in hôm nay{sheetHabitStats.active > 0 ? ` · ${sheetHabitStats.achieved}/${sheetHabitStats.active} đạt chu kỳ` : " · Không có thói quen đang theo dõi"}</p>
+            : <p className="text-xs text-slate-500">{today < `${year}-01-01` ? "Năm chưa bắt đầu" : `${sheetHabits.reduce((n, h) => n + h.doneDates.filter(d => d <= today).length, 0)} check-in trong năm`}</p>}
+          {sheetHabitStats.active > 0 && <Progress percent={Math.floor(sheetHabitStats.achieved * 100 / sheetHabitStats.active)} color="emerald" label="Tỷ lệ thói quen đạt chu kỳ hiện tại" />}
+          <button className="inline-flex min-h-11 min-w-0 items-center justify-between gap-2 rounded-lg px-2 text-left text-sm font-semibold text-emerald-700 hover:bg-emerald-50 focus-visible:ring-2 focus-visible:ring-blue-500" type="button" onClick={() => openHabits(sheet.id)}>Theo dõi thói quen<ChevronRight size={16} className="shrink-0"/></button>
+        </article>
       </section>
+      <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-3 sm:p-4" data-annual-sheet-tasks>
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><div className="flex min-w-0 flex-wrap items-center gap-2"><h2 className="text-base font-bold text-slate-900">Kế hoạch hành động</h2><span className="rounded-lg bg-slate-100 px-2 py-1 text-xs font-semibold tabular-nums text-slate-600">{sheetTasks.length} việc</span></div><button type="button" className={PRIMARY} disabled={saving || plan.tasks.length >= MAX_TASKS} onClick={() => openTask(sheet.id)}><Plus size={16} />Thêm việc</button></div>
+        <div className="mb-2 flex min-w-0 flex-wrap gap-1.5" aria-label="Lọc công việc">
+          {(["all", "todo", "doing", "done"] as const).map(status => {
+            const count = status === "all" ? sheetTasks.length : sheetStats?.[status] ?? 0;
+            return <button type="button" key={status} aria-pressed={filter === status} className={`inline-flex min-h-11 items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-semibold focus-visible:ring-2 focus-visible:ring-blue-500 ${filter === status ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-600"}`} onClick={() => setFilter(status)}>{status === "all" ? "Tất cả" : STATUSES[status].label}<span className="tabular-nums opacity-90">{count}</span></button>;
+          })}
+        </div>
+        <TaskList tasks={filtered} {...taskListProps} compact onEditDue={task => { setError(null); setDueEditor(task); }} />
+      </section>
+      {hasHistory && <div ref={historyRef} className="min-w-0 scroll-mt-2">
+        <FinancialHistory key={sheet.id} sheet={sheet} records={records.filter(r => r.sheetId === sheet.id)}
+          hidden={historyCount - records.filter(r => r.sheetId === sheet.id).length}
+          finance={finance} year={year} today={today} saving={saving} onRecord={closingDate => { void recordKpi(sheet, closingDate); }} />
+      </div>}
     </>}
     {sheetEditor && <SheetEditor key={sheetEditor.id} sheet={sheetEditor} saving={saving} error={error} onClose={() => { if (!busy.current) { setSheetEditor(null); setError(null); } }} onSave={next => { void persist({ ...plan, sheets: plan.sheets.some(s => s.id === next.id) ? plan.sheets.map(s => s.id === next.id ? next : s) : [...plan.sheets, next] }, () => { setSheetEditor(null); selectSheet(next.id); }); }} />}
     {metricEditor && <MetricEditor key={metricEditor.sheet.id} editing={metricEditor} finance={finance} saving={saving} error={error} onChange={setMetricEditor}
       onClose={() => { if (!busy.current) { setMetricEditor(null); setError(null); } }}
       onSave={next => { void persist({ ...plan, sheets: plan.sheets.map(s => s.id === next.id ? next : s) }, () => setMetricEditor(null)); }} />}
     {taskEditor && <TaskEditor key={taskEditor.id} task={taskEditor} sheets={plan.sheets} year={year} saving={saving} error={error} onClose={() => { if (!busy.current) { setTaskEditor(null); setError(null); } }} onSave={next => { void saveTask(next); }} />}
+    {dueEditor && <TaskDueEditor key={dueEditor.id} task={dueEditor} year={year} saving={saving} error={error}
+      onClose={() => { if (!busy.current) { setDueEditor(null); setError(null); } }}
+      onSave={due => { void persist({ ...plan, tasks: plan.tasks.map(t => t.id === dueEditor.id ? { ...t, due } : t) }, () => setDueEditor(null)); }} />}
     {habitEditor && <HabitEditor key={habitEditor.id} habit={habitEditor} year={year} sheets={plan.sheets} saving={saving} error={error}
       onClose={() => { if (!busy.current) { setHabitEditor(null); setError(null); } }} onSave={saveHabit} />}
     <ConfirmDialog action={confirm} onCancel={() => setConfirm(null)} />
