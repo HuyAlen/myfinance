@@ -32,12 +32,12 @@ import { formatLocalISODate } from "@/src/lib/date/calendarDate";
 import { DEFAULT_DATE_DISPLAY_FORMAT } from "@/src/lib/date/dateDisplay";
 import {
   canImportOverview, deleteSheet, importOverviewCsv, makeSheet, MAX_HABITS, MAX_SHEETS, MAX_TASKS,
-  moveSheet, reorderSheets, setCalendarNote, SHEET_COLORS, sortTasks,
-  type AnnualPlan, type HabitFrequency, type PlannerHabit, type PlannerSheet, type PlannerTask, type KpiSnapshot, type Priority, type SheetColor, type TaskStatus, type MetricDirection,
+  METRIC_UNITS, moveSheet, reorderSheets, setCalendarNote, SHEET_COLORS, sortTasks,
+  type AnnualPlan, type HabitFrequency, type PlannerHabit, type PlannerSheet, type PlannerTask, type KpiSnapshot, type Priority, type SheetColor, type TaskStatus, type MetricDirection, type MetricUnit,
 } from "@/src/lib/annual-planner/annualPlanner";
 import { useSheetTabDrag } from "@/src/lib/annual-planner/useSheetTabDrag";
 import { loadAnnualPlan, saveAnnualPlan, type StoredAnnualPlan } from "@/src/lib/annual-planner/annualPlannerStorage";
-import { DEADLINE_FILTERS, deadlineCounts, filteredDeadlineTasks, goalProgress, metricProgress, monthlyDeadlines, taskProgress, type DeadlineFilter } from "@/src/lib/annual-planner/annualPlannerDashboard";
+import { DEADLINE_FILTERS, deadlineCounts, filteredDeadlineTasks, formatMetricValue, goalProgress, METRIC_UNIT_LABELS, metricProgress, monthlyDeadlines, suggestMetricUnit, taskProgress, type DeadlineFilter, type MetricState } from "@/src/lib/annual-planner/annualPlannerDashboard";
 
 const PANEL = "min-w-0 rounded-2xl border border-slate-200 bg-white p-3 sm:p-5";
 const PRIMARY = "inline-flex min-h-11 min-w-0 items-center justify-center gap-2 rounded-xl bg-blue-600 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-700 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:opacity-50 sm:px-4";
@@ -146,18 +146,31 @@ function TaskDueEditor({ task, year, saving, error, onClose, onSave }: {
   </AppModal>;
 }
 
-type MetricPatch = Pick<PlannerSheet, "metricLabel" | "metricCurrent" | "metricTarget" | "metricDirection">;
+type MetricPatch = Pick<PlannerSheet, "metricLabel" | "metricCurrent" | "metricTarget" | "metricDirection" | "metricUnit">;
+const METRIC_PLACEHOLDERS: Record<MetricUnit, [string, string]> = {
+  number: ["0", "40"], times: ["0", "12"], days: ["0", "150"], hours: ["0", "200"],
+  percent: ["0%", "90%"], vnd: ["0", "90.000.000"], text: ["Đang học", "Hoàn thành"],
+};
 function MetricFields({ sheet, onChange }: { sheet: PlannerSheet; onChange: (patch: Partial<MetricPatch>) => void }) {
+  const unit = sheet.metricUnit;
+  const suggestion = unit ? null : suggestMetricUnit(sheet);
+  const [current, target] = unit ? METRIC_PLACEHOLDERS[unit] : ["0 hoặc 0%", "40 hoặc 90%"];
+  const { state } = metricProgress(sheet);
   return <>
     <Field label="Chỉ số theo dõi"><input className={FIELD} value={sheet.metricLabel} maxLength={140} onChange={e => onChange({ metricLabel: e.target.value })} placeholder="Ví dụ: số tuần hoàn thành" /></Field>
-    <div className="grid min-w-0 grid-cols-2 gap-3">
-      <Field label="Hiện tại"><input className={FIELD} value={sheet.metricCurrent} maxLength={60} onChange={e => onChange({ metricCurrent: e.target.value })} placeholder="0 hoặc 0%" /></Field>
-      <Field label="Đích"><input className={FIELD} value={sheet.metricTarget} maxLength={60} onChange={e => onChange({ metricTarget: e.target.value })} placeholder="40 hoặc 90%" /></Field>
-    </div>
-    <Field label="Điều kiện đạt"><select className={FIELD} value={sheet.metricDirection ?? "atLeast"} onChange={e => onChange({ metricDirection: e.target.value as MetricDirection })}>
-      <option value="atLeast">Đạt hoặc vượt đích (≥)</option><option value="atMost">Không vượt giới hạn (≤)</option>
+    <Field label="Đơn vị"><select className={FIELD} value={unit ?? ""} onChange={e => onChange({ metricUnit: (e.target.value || undefined) as MetricUnit | undefined })}>
+      <option value="">Chưa chọn đơn vị</option>{METRIC_UNITS.map(value => <option key={value} value={value}>{METRIC_UNIT_LABELS[value]}</option>)}
     </select></Field>
-    <p className="text-xs text-slate-500">Nhập hai số cùng định dạng (ví dụ 0,5 và 6 hoặc 0% và 90%). Nếu nhập nội dung văn bản, chỉ hiển thị giá trị, không tự tính mức đạt.</p>
+    {suggestion && <button type="button" className={SECONDARY + " justify-self-start"} data-metric-suggestion={suggestion} onClick={() => onChange({ metricUnit: suggestion })}>Dùng đơn vị gợi ý: {METRIC_UNIT_LABELS[suggestion]}</button>}
+    <div className="grid min-w-0 grid-cols-2 gap-3">
+      <Field label="Hiện tại"><input className={FIELD} value={sheet.metricCurrent} maxLength={60} onChange={e => onChange({ metricCurrent: e.target.value })} placeholder={current} /></Field>
+      <Field label="Đích"><input className={FIELD} value={sheet.metricTarget} maxLength={60} onChange={e => onChange({ metricTarget: e.target.value })} placeholder={target} /></Field>
+    </div>
+    {(state === "invalid" || state === "mismatch") && <p role="status" className="text-xs font-medium text-rose-700">{METRIC_HINTS[state]}</p>}
+    {unit !== "text" && <Field label="Điều kiện đạt"><select className={FIELD} value={sheet.metricDirection ?? "atLeast"} onChange={e => onChange({ metricDirection: e.target.value as MetricDirection })}>
+      <option value="atLeast">Đạt hoặc vượt đích (≥)</option><option value="atMost">Không vượt giới hạn (≤)</option>
+    </select></Field>}
+    <p className="text-xs text-slate-500">{unit === "text" ? "KPI văn bản chỉ hiển thị nội dung, không tính mức đạt." : unit === "vnd" ? "Có thể nhập 90000000 hoặc 90.000.000. Để trống nếu chưa có số liệu." : "Nhập số, ví dụ 0,5 hoặc 90. Để trống nếu chưa có số liệu."}</p>
   </>;
 }
 type MetricEditing = { sheet: PlannerSheet; auto: boolean; draft: LinkDraft };
@@ -192,35 +205,46 @@ function MetricEditor({ editing, finance, saving, error, onChange, onClose, onSa
     </form>
   </AppModal>;
 }
-const METRIC_STATUS = {
-  unset: { label: "Chưa đặt KPI", style: "bg-slate-100 text-slate-600" },
-  manual: { label: "Chưa định lượng", style: "bg-slate-100 text-slate-600" },
+const NEUTRAL = "bg-slate-100 text-slate-600";
+const WARNING = "bg-amber-50 text-amber-700";
+const METRIC_STATUS: Record<MetricState, { label: string; style: string }> = {
+  unset: { label: "Chưa đặt KPI", style: NEUTRAL },
+  text: { label: "Theo dõi văn bản", style: NEUTRAL },
+  "no-current": { label: "Chưa cập nhật", style: NEUTRAL },
+  "no-target": { label: "Chưa có mục tiêu", style: NEUTRAL },
+  invalid: { label: "Sai định dạng", style: "bg-rose-50 text-rose-700" },
+  mismatch: { label: "Khác đơn vị", style: "bg-rose-50 text-rose-700" },
+  future: { label: "Năm chưa bắt đầu", style: "bg-blue-50 text-blue-700" },
   achieved: { label: "Đạt", style: "bg-emerald-50 text-emerald-700" },
-  "not-achieved": { label: "Chưa đạt", style: "bg-amber-50 text-amber-700" },
-} as const;
-function MetricCard({ sheet, saving, onEdit, detail }: {
-  sheet: PlannerSheet; saving: boolean; onEdit: () => void;
-  detail?: { year: number; today: string; onLink: () => void; onHistory?: () => void };
+  "not-achieved": { label: "Chưa đạt", style: WARNING },
+};
+const METRIC_HINTS = {
+  invalid: "Giá trị chưa đúng định dạng nên chưa tính được mức đạt. Kiểm tra đơn vị KPI.",
+  mismatch: "Hiện tại và đích đang khác đơn vị.",
+};
+function MetricCard({ sheet, year, today, saving, onEdit, detail }: {
+  sheet: PlannerSheet; year: number; today: string; saving: boolean; onEdit: () => void;
+  detail?: { onLink: () => void; onHistory?: () => void };
 }) {
-  const result = metricProgress(sheet);
-  const status = METRIC_STATUS[result.state];
-  // Manual inputs are preserved; avoid suggesting a failed KPI before the plan year begins.
-  const future = Boolean(detail && detail.today < `${detail.year}-01-01` && (result.state === "achieved" || result.state === "not-achieved"));
-  return <article className={`grid min-w-0 gap-2 rounded-2xl border border-slate-200 bg-white p-3 sm:p-4 ${detail ? "content-start" : ""}`} data-planner-metric={result.state} data-sheet-kpi={detail ? "manual" : undefined}>
-    <div className="flex min-w-0 items-start gap-2">
+  const result = metricProgress(sheet, { year, today });
+  const atMost = sheet.metricDirection === "atMost";
+  const label = result.over ? (atMost ? "Vượt giới hạn" : "Vượt mục tiêu") : METRIC_STATUS[result.state].label;
+  return <article className={`@container flex h-full min-w-0 flex-col gap-2 rounded-2xl border border-t-4 border-slate-200 bg-white p-2.5 sm:p-3 ${TONES[sheet.color].edge}`} data-planner-metric={result.state} data-sheet-kpi={detail ? "manual" : undefined}>
+    <div className="flex min-w-0 items-center gap-1.5">
       <SheetIcon color={sheet.color} />
-      <div className="min-w-0 flex-1">
-        <p className="break-words text-xs font-semibold text-slate-500">{detail ? "KPI năm · Thủ công" : sheet.name}</p>
-        <p className="mt-0.5 break-words text-sm font-bold text-slate-900">{sheet.metricLabel || "Chưa đặt chỉ số"}</p>
-      </div>
-      <button type="button" className={ICON_BUTTON} onClick={onEdit} disabled={saving} aria-label={`Cập nhật KPI ${sheet.name}`} title="Cập nhật KPI"><Pencil size={17} /></button>
+      <p className="min-w-0 flex-1 break-words text-xs font-semibold text-slate-500">{detail ? "KPI năm · Thủ công" : sheet.name}</p>
+      <button type="button" className={ICON_BUTTON + " -mr-2"} onClick={onEdit} disabled={saving} aria-label={`Cập nhật KPI ${sheet.name}`} title="Cập nhật KPI"><Pencil size={15} /></button>
     </div>
-    {result.state !== "unset" && <div className="grid min-w-0 grid-cols-2 gap-2">
-      <div className="min-w-0"><p className="text-xs text-slate-500">Hiện tại</p><p className={`break-words font-bold tabular-nums text-slate-900 ${detail ? "text-xl" : "text-base"}`}>{sheet.metricCurrent.trim() || "—"}</p></div>
-      <div className="min-w-0"><p className="text-xs text-slate-500">Đích ({sheet.metricDirection === "atMost" ? "≤" : "≥"})</p><p className={`break-words font-semibold tabular-nums text-slate-700 ${detail ? "text-lg" : "text-base"}`}>{sheet.metricTarget.trim() || "—"}</p></div>
+    <p className="break-words text-sm font-bold leading-5 text-slate-900">{sheet.metricLabel || "Chưa đặt chỉ số"}</p>
+    {/* Values sit at the bottom so they line up across a row whatever the name length. */}
+    {result.state !== "unset" && <div className="mt-auto min-w-0">
+      <p className={`break-words font-extrabold leading-tight tabular-nums text-slate-900 ${sheet.metricUnit === "text" ? "text-base" : "text-[clamp(1.05rem,13cqi,1.5rem)]"}`} data-metric-current><span className="sr-only">Hiện tại: </span>{formatMetricValue(sheet.metricCurrent, sheet.metricUnit)}</p>
+      <p className="mt-0.5 break-words text-xs text-slate-500" data-metric-target>Đích{sheet.metricUnit === "text" ? ":" : atMost ? " ≤" : " ≥"} <span className="font-semibold tabular-nums text-slate-700">{formatMetricValue(sheet.metricTarget, sheet.metricUnit, true)}</span></p>
     </div>}
-    <div className="flex min-w-0 flex-wrap items-center justify-between gap-1"><span className={`rounded-lg px-2 py-1 text-xs font-semibold ${future ? METRIC_STATUS.unset.style : status.style}`}>{future ? "Năm chưa bắt đầu" : status.label}</span>{result.percent !== null && <strong className="text-xs tabular-nums text-slate-700">{result.percent}%</strong>}</div>
-    {result.percent !== null && <Progress percent={result.percent} color={result.state === "achieved" ? "emerald" : sheet.color} label="Mức đạt KPI" />}
+    <div className={`grid min-w-0 gap-1.5 ${result.state === "unset" ? "mt-auto" : ""}`}>
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-1"><span className={`rounded-lg px-2 py-1 text-xs font-semibold ${result.over && atMost ? WARNING : METRIC_STATUS[result.state].style}`}>{label}</span>{result.percent !== null && <strong className="text-xs tabular-nums text-slate-700">{result.percent}%</strong>}</div>
+      {result.percent !== null ? <Progress percent={result.percent} color={result.state === "achieved" ? "emerald" : sheet.color} label="Mức đạt KPI" /> : <div className="h-2" aria-hidden="true" />}
+    </div>
     {detail && <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
       <button type="button" className="inline-flex min-h-11 min-w-0 items-center gap-1.5 rounded-lg px-1.5 text-left text-xs font-semibold text-blue-700 hover:bg-blue-50 focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-40" disabled={saving} onClick={detail.onLink}><Link2 size={15} className="shrink-0" />Liên kết dữ liệu tài chính</button>
       {detail.onHistory && <button type="button" className="min-h-11 rounded-lg px-2 text-xs font-semibold text-blue-700 hover:bg-blue-50 focus-visible:ring-2 focus-visible:ring-blue-500" onClick={detail.onHistory}>Lịch sử KPI</button>}
@@ -238,7 +262,7 @@ function OverviewDashboard({ plan, records, year, today, finance, saving, noteEr
 }) {
   const progress = taskProgress(plan);
   const deadline = deadlineCounts(plan.tasks, today);
-  const metrics = plan.sheets.filter(sheet => !sheet.metricLink).map(sheet => ({ sheet, result: metricProgress(sheet) }));
+  const metrics = plan.sheets.filter(sheet => !sheet.metricLink).map(sheet => ({ sheet, result: metricProgress(sheet, { year, today }) }));
   const configured = metrics.filter(m => m.result.state !== "unset");
   const linkedStates = plan.sheets.flatMap(sheet => evaluateSheet(sheet, finance, year, today)?.state ?? []);
   const states = [...configured.map(m => m.result.state), ...linkedStates];
@@ -291,7 +315,7 @@ function OverviewDashboard({ plan, records, year, today, finance, saving, noteEr
       <button type="button" className={statClass + " hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-blue-500"} aria-label="Xem KPI" onClick={() => metricRef.current?.scrollIntoView({ block: "start" })}>
         <div className="flex min-w-0 items-center gap-1.5"><TrendingUp size={17} className="shrink-0 text-violet-600" /><p className="break-words text-xs font-semibold text-slate-600 sm:text-sm">KPI đạt</p></div>
         <p className="text-2xl font-extrabold tabular-nums text-violet-700 sm:text-3xl" data-planner-kpi-achieved>{measured ? `${achieved}/${measured}` : "—"}</p>
-        <p className="break-words text-xs text-slate-500">{states.length} đã đặt · {states.length - measured} chưa định lượng</p>
+        <p className="break-words text-xs text-slate-500">{states.length} đã đặt · {states.length - measured} chưa đánh giá</p>
       </button>
       <button type="button" className={statClass + " hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-blue-500"} aria-label="Xem công việc quá hạn" onClick={() => focusDeadline("overdue")}>
         <div className="flex min-w-0 items-center gap-1.5"><AlarmClock size={17} className="shrink-0 text-rose-600" /><p className="break-words text-xs font-semibold text-slate-600 sm:text-sm">Quá hạn</p></div>
@@ -330,7 +354,7 @@ function OverviewDashboard({ plan, records, year, today, finance, saving, noteEr
           <option value="">+ Thiết lập KPI</option>{metrics.filter(m => m.result.state === "unset").map(m => <option key={m.sheet.id} value={m.sheet.id}>{m.sheet.name}</option>)}
         </select>}
       </div>
-      {configured.length ? <div className="grid min-w-0 gap-2 sm:grid-cols-2 xl:grid-cols-3">{configured.map(m => <MetricCard key={m.sheet.id} sheet={m.sheet} saving={saving} onEdit={() => onEditMetric(m.sheet)} />)}</div> : <div className="rounded-xl border border-dashed border-slate-200 p-4 text-center"><Target size={22} className="mx-auto mb-2 text-slate-400" /><p className="text-sm text-slate-500">Chưa có KPI nhập thủ công. Chọn một mục tiêu để thiết lập chỉ số.</p></div>}
+      {configured.length ? <div className="@container"><div className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,var(--kpi-min)),1fr))] gap-2 [--kpi-min:9.5rem] @min-[40rem]:[--kpi-min:12rem]" data-planner-kpi-grid>{configured.map(m => <MetricCard key={m.sheet.id} sheet={m.sheet} year={year} today={today} saving={saving} onEdit={() => onEditMetric(m.sheet)} />)}</div></div> : <div className="rounded-xl border border-dashed border-slate-200 p-4 text-center"><Target size={22} className="mx-auto mb-2 text-slate-400" /><p className="text-sm text-slate-500">Chưa có KPI nhập thủ công. Chọn một mục tiêu để thiết lập chỉ số.</p></div>}
     </section>
     <section ref={trackerRef} className={PANEL + " scroll-mt-3"} data-deadline-tracker="true">
       <div className="mb-3 flex min-w-0 flex-wrap items-center justify-between gap-2">
@@ -658,7 +682,7 @@ function PlannerYear({ userId, year, focus, onFocusOpened }: { userId: string; y
         </article>
         <div className="grid min-w-0 min-[375px]:order-first min-[375px]:col-span-2 lg:order-none lg:col-span-1">
         {sheet.metricLink ? <FinancialKpiCard sheet={{ ...sheet, metricLink: sheet.metricLink }} records={records} finance={finance} year={year} today={today} saving={saving} onEdit={() => openMetric(sheet)} onHistory={showHistory} /> :
-          <MetricCard sheet={sheet} saving={saving} onEdit={() => openMetric(sheet)} detail={{ year, today, onLink: () => openMetric(sheet, true), onHistory: hasHistory ? showHistory : undefined }} />}
+          <MetricCard sheet={sheet} year={year} today={today} saving={saving} onEdit={() => openMetric(sheet)} detail={{ onLink: () => openMetric(sheet, true), onHistory: hasHistory ? showHistory : undefined }} />}
         </div>
         <article className="grid min-w-0 content-start gap-2 rounded-2xl border border-slate-200 bg-white p-3 sm:p-4" data-sheet-habit-summary>
           <div className="flex items-center gap-2"><span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700"><ListChecks size={18}/></span><h3 className="text-sm font-bold text-slate-900">Thói quen</h3></div>

@@ -401,6 +401,9 @@ body.finance-app-shell-active {
 :root[data-theme="dark"] body .text-cyan-700,
 :root[data-theme="dark"] body .text-cyan-800 { color: #67e8f9; }
 
+:root[data-theme="dark"] body .bg-pink-50 { background-color: rgba(219, 39, 119, 0.16); }
+:root[data-theme="dark"] body .text-pink-700 { color: #f9a8d4; }
+
 :root[data-theme="dark"] body .bg-emerald-50 { background-color: rgba(5, 150, 105, 0.15); }
 :root[data-theme="dark"] body .bg-emerald-100 { background-color: rgba(5, 150, 105, 0.22); }
 :root[data-theme="dark"] body .border-emerald-100,

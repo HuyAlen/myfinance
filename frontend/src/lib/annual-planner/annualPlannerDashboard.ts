@@ -1,5 +1,6 @@
 import { isValidISODate } from "@/src/lib/date/calendarDate";
-import { sortTasks, type AnnualPlan, type PlannerSheet, type PlannerTask } from "./annualPlanner";
+import { formatVND } from "@/src/services/finance/financeCalculations";
+import { sortTasks, type AnnualPlan, type MetricUnit, type PlannerSheet, type PlannerTask } from "./annualPlanner";
 
 /** A missing detail row cannot be counted as done. The planned total is never
  * smaller than the number of known rows, even when the import was incomplete. */
@@ -31,23 +32,87 @@ export function taskProgress(plan: AnnualPlan) {
 }
 
 type NumericMetric = { value: number; unit: "number" | "percent" };
-/** Accept plain numeric and percent values, with comma or dot decimal separator.
- * Ambiguous grouping (e.g. 1.000), scientific notation and text stay manual.
- * Never guess a unit, convert percentages, or coerce an empty cell into zero. */
-export function parseMetricValue(raw: string): NumericMetric | null {
-  const m = /^(-?\d+(?:[.,]\d{1,2})?)\s*(%)?$/.exec(raw.trim());
-  if (!m) return null;
-  const value = Number(m[1].replace(",", "."));
-  return Number.isFinite(value) && Math.abs(value) <= Number.MAX_SAFE_INTEGER
-    ? { value, unit: m[2] ? "percent" : "number" } : null;
+type Reading = { kind: "value"; value: number; unit: MetricUnit } | { kind: "empty" | "invalid" | "mismatch" };
+export const METRIC_UNIT_LABELS: Record<MetricUnit, string> = {
+  number: "Số", times: "Lần", days: "Ngày", hours: "Giờ", percent: "Phần trăm (%)", vnd: "VND", text: "Văn bản",
+};
+const SUFFIXES: readonly [RegExp, MetricUnit][] = [
+  [/\s*%$/, "percent"], [/\s*(₫|đ|vnd)$/i, "vnd"], [/\s*lần$/i, "times"], [/\s*ngày$/i, "days"], [/\s*giờ$/i, "hours"],
+];
+const safe = (value: number) => Number.isFinite(value) && Math.abs(value) <= Number.MAX_SAFE_INTEGER;
+
+/** Without a confirmed unit only plain numbers and percent are read, so an
+ * ambiguous "1.000" is never guessed. Thousands separators are accepted only
+ * for a confirmed VND KPI. An empty cell is never zero. */
+function readMetric(raw: string, unit?: MetricUnit): Reading {
+  let body = raw.normalize("NFC").trim();
+  if (!body) return { kind: "empty" };
+  if (unit === "text") return { kind: "invalid" };
+  const suffix = SUFFIXES.find(([pattern]) => pattern.test(body));
+  if (suffix) {
+    body = body.replace(suffix[0], "");
+    if (unit ? suffix[1] !== unit : suffix[1] !== "percent") {
+      return { kind: unit && /^-?[\d.,]+$/.test(body) ? "mismatch" : "invalid" };
+    }
+  }
+  let digits: string;
+  if (unit === "vnd") {
+    if (!/^-?(\d+|\d{1,3}(?:\.\d{3})+|\d{1,3}(?:,\d{3})+)$/.test(body)) return { kind: "invalid" };
+    digits = body.replace(/[.,]/g, "");
+  } else {
+    if (!/^-?\d+(?:[.,]\d{1,2})?$/.test(body)) return { kind: "invalid" };
+    digits = body.replace(",", ".");
+  }
+  const value = Number(digits);
+  return safe(value) ? { kind: "value", value, unit: unit ?? (suffix ? "percent" : "number") } : { kind: "invalid" };
 }
 
-export type MetricResult = { state: "unset" | "manual" | "achieved" | "not-achieved"; percent: number | null };
-export function metricProgress(sheet: PlannerSheet): MetricResult {
-  if (!sheet.metricLabel.trim()) return { state: "unset", percent: null };
-  const current = parseMetricValue(sheet.metricCurrent);
-  const target = parseMetricValue(sheet.metricTarget);
-  if (!current || !target || current.unit !== target.unit) return { state: "manual", percent: null };
+export function parseMetricValue(raw: string): NumericMetric | null {
+  const read = readMetric(raw);
+  return read.kind === "value" ? { value: read.value, unit: read.unit as NumericMetric["unit"] } : null;
+}
+
+/** Display only; the stored text is never rewritten. Unreadable input is shown as typed. */
+export function formatMetricValue(raw: string, unit?: MetricUnit, withUnit = false): string {
+  const text = raw.trim();
+  if (!text) return "—";
+  if (!unit) return text;
+  const read = readMetric(text, unit);
+  if (read.kind !== "value") return text;
+  if (unit === "vnd") return formatVND(read.value);
+  const number = read.value.toLocaleString("vi-VN", { maximumFractionDigits: 2 });
+  if (unit === "percent") return number + "%";
+  return withUnit && unit !== "number" ? `${number} ${METRIC_UNIT_LABELS[unit].toLocaleLowerCase("vi")}` : number;
+}
+
+/** A hint for the editor only. It is applied when the user confirms it. */
+export function suggestMetricUnit(sheet: PlannerSheet): MetricUnit | null {
+  const label = sheet.metricLabel.normalize("NFC").toLocaleLowerCase("vi");
+  const values = `${sheet.metricCurrent} ${sheet.metricTarget}`;
+  const word = (words: string) => new RegExp(`(^|[^\\p{L}])(${words})($|[^\\p{L}])`, "u").test(label);
+  if (values.includes("%") || label.includes("%") || word("tỷ lệ|tỉ lệ|phần trăm|win ?rate")) return "percent";
+  if (word("giờ")) return "hours";
+  if (word("ngày")) return "days";
+  if (word("lần|buổi|chuyến")) return "times";
+  if (word("vnd|tiền|quỹ|thu nhập|tiết kiệm|số dư")) return "vnd";
+  return null;
+}
+
+export type MetricState = "unset" | "text" | "no-current" | "no-target" | "invalid" | "mismatch" | "future" | "achieved" | "not-achieved";
+export type MetricResult = { state: MetricState; percent: number | null; over?: boolean };
+/** `period` marks a plan year that has not started, which can neither pass nor fail. */
+export function metricProgress(sheet: PlannerSheet, period?: { year: number; today: string }): MetricResult {
+  const none = (state: MetricState): MetricResult => ({ state, percent: null });
+  if (!sheet.metricLabel.trim()) return none("unset");
+  if (sheet.metricUnit === "text") return none(sheet.metricCurrent.trim() ? "text" : "no-current");
+  const current = readMetric(sheet.metricCurrent, sheet.metricUnit);
+  const target = readMetric(sheet.metricTarget, sheet.metricUnit);
+  if (current.kind === "invalid" || target.kind === "invalid") return none("invalid");
+  if (current.kind === "mismatch" || target.kind === "mismatch") return none("mismatch");
+  if (target.kind !== "value") return none("no-target");
+  if (current.kind !== "value") return none("no-current");
+  if (current.unit !== target.unit) return none("mismatch");
+  if (period && period.today < `${period.year}-01-01`) return none("future");
   const atMost = sheet.metricDirection === "atMost";
   const achieved = atMost ? current.value <= target.value : current.value >= target.value;
   // A cap, zero or negative target has no meaningful completion ratio.
@@ -55,7 +120,7 @@ export function metricProgress(sheet: PlannerSheet): MetricResult {
   const percent = !atMost && target.value > 0
     ? Math.min(100, Math.max(0, Math.floor(current.value / target.value * 100)))
     : null;
-  return { state: achieved ? "achieved" : "not-achieved", percent };
+  return { state: achieved ? "achieved" : "not-achieved", percent, over: atMost ? !achieved : current.value > target.value };
 }
 
 export type DeadlineBucket = "overdue" | "today" | "upcoming" | "later" | "undated" | "done";

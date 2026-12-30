@@ -51,11 +51,15 @@ export type PeriodReview = Record<ReviewTextField, string> & {
   key: string; rating: number | null; sheetNotes: Record<string, string>;
   status: "draft" | "done"; updatedAt: string; completedAt: string | null; stats: ReviewStats;
 };
+/** Unit of a manual KPI, chosen by the user; absent on older plans. */
+export const METRIC_UNITS = ["number", "times", "days", "hours", "percent", "vnd", "text"] as const;
+export type MetricUnit = typeof METRIC_UNITS[number];
 export type PlannerSheet = {
   id: string; name: string; color: SheetColor; goal: string;
   plannedTasks: number | null; metricLabel: string; metricCurrent: string; metricTarget: string;
   /** Optional for backward compatibility with P0 saved JSON. */
   metricDirection?: MetricDirection;
+  metricUnit?: MetricUnit;
   /** Optional P3 field. */
   metricLink?: MetricLink;
 };
@@ -134,6 +138,7 @@ export function validateAnnualPlan(raw: unknown, year: number): AnnualPlan {
         s.name.trim().toLocaleLowerCase("vi") === "tổng quan" || !SHEET_COLORS.includes(s.color as SheetColor) ||
         !str(s.goal, 1000) || !str(s.metricLabel, 140) || !str(s.metricCurrent, 60) || !str(s.metricTarget, 60) ||
         (s.metricDirection !== undefined && s.metricDirection !== "atLeast" && s.metricDirection !== "atMost") ||
+        (s.metricUnit !== undefined && !METRIC_UNITS.includes(s.metricUnit as MetricUnit)) ||
         !(s.plannedTasks === null || (typeof s.plannedTasks === "number" && Number.isInteger(s.plannedTasks) && s.plannedTasks >= 0 && s.plannedTasks <= MAX_TASKS))) {
       throw new Error("Sheet không hợp lệ hoặc trùng tên.");
     }
