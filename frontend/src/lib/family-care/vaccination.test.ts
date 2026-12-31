@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { healthKey, healthProblem, validateHealth, type HealthEntry, type MedicalVisit, type VaccineRecord } from "./healthLog";
-import { careEvents, counts, familyReminders, groupEvents, groupShots, isConsult, pendingEvents, vaccinesOf, vaccineStatus } from "./vaccination";
+import { careEvents, completedOn, counts, dueText, orderGroups, familyReminders, groupEvents, groupShots, isConsult, pendingEvents, vaccinesOf, vaccineStatus } from "./vaccination";
 import { loadFamily, familySnapshot, publishFamily } from "./reminderStore";
 
 const today = "2027-01-06";
@@ -102,6 +102,43 @@ describe("duplicate doses", () => {
     const old = [shot("a"), shot("b", { dueDate: "2027-03-01" })];
     expect(healthProblem(old, [shot("a", { doneDate: today })], now)).toBeNull();
     expect(healthProblem(old, [shot("b", { dueDate: "2027-04-01" })], now)).toBeNull();
+  });
+});
+
+describe("timeline order", () => {
+  const ids = ["mochi", "matcha"];
+  const at = (id: string, dueDate: string, extra: Partial<VaccineRecord> = {}) => shot(id, { name: id, dueDate, ...extra });
+  const names = (list: ReturnType<typeof orderGroups>["open"]) => list.map(g => g.records[0].name);
+  const order = (records: VaccineRecord[], kids = ids) => orderGroups(groupShots(vaccinesOf(records, kids)));
+
+  it("lists overdue, today, then ahead across years, and finished cards latest first", () => {
+    const records = [
+      at("next-year", "2028-02-01"), at("ahead", "2027-02-01"), at("today", today), at("late", "2026-11-01"), at("later-late", "2027-01-01"),
+      at("old", "2026-03-01", { doneDate: "2026-03-05" }), at("recent", "2026-01-01", { doneDate: "2027-01-02" }),
+    ];
+    const { open, done } = order(records, ["matcha"]);
+    expect(names(open)).toEqual(["late", "later-late", "today", "ahead", "next-year"]);
+    expect(names(done)).toEqual(["recent", "old"]);
+  });
+  it("keeps a partly finished card waiting until everyone is done", () => {
+    const pair = [at("a", "2027-02-01", { name: "A", doneDate: "2027-01-02" }), at("b", "2027-02-01", { name: "A", childId: "mochi" })];
+    expect(order(pair).done).toEqual([]);
+    const finished = order([pair[0], { ...pair[1], doneDate: "2027-01-04" }]);
+    expect(finished.open).toEqual([]);
+    expect(completedOn(finished.done[0])).toBe("2027-01-04");
+  });
+  it("lists the children in the same order on every card, and splits a moved child off", () => {
+    const records = [at("z1", "2027-03-01", { name: "A" }), at("a1", "2027-03-01", { name: "A", childId: "mochi" }),
+      at("a2", "2027-04-01", { name: "B" }), at("z2", "2027-04-01", { name: "B", childId: "mochi" })];
+    expect(order(records).open.map(g => g.records.map(r => r.childId))).toEqual([ids, ids]);
+    expect(groupEvents(careEvents(records, ids)).map(e => e.childIds)).toEqual([ids, ids]);
+    const moved = order([{ ...records[0], dueDate: "2027-02-01" }, ...records.slice(1)]).open;
+    expect(moved.map(g => [g.date, g.records.map(r => r.childId)])).toEqual([["2027-02-01", ["matcha"]], ["2027-03-01", ["mochi"]], ["2027-04-01", ids]]);
+    expect(order(records, ["mochi"]).open.map(g => g.records.length)).toEqual([1, 1]);
+  });
+  it("orders one day by hour then name, and words the distance", () => {
+    expect(names(order([at("b", "2027-02-01", { time: "08:00" }), at("c", "2027-02-01", { time: "14:00" }), at("a", "2027-02-01", { time: "14:00" })], ["matcha"]).open)).toEqual(["b", "a", "c"]);
+    expect([dueText("2027-01-01", today).text, dueText(today, today).text, dueText("2027-01-10", today).text]).toEqual(["quá hẹn 5 ngày", "hôm nay", "còn 4 ngày"]);
   });
 });
 

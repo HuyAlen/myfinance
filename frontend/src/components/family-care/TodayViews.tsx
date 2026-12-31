@@ -4,7 +4,7 @@ import { CalendarClock, ChevronRight, Pill, Plus, Ruler, Syringe, Thermometer } 
 import { fullDate, shortDate, type Child } from "@/src/lib/family-care/familyCare";
 import { ageText, byNewest, formatDelta, formatNumber, latestMetric, logTitle, METRICS, ofKind, type HealthEntry } from "@/src/lib/family-care/healthLog";
 import { dateOf } from "@/src/lib/family-care/stamp";
-import { groupEvents, groupShots, pendingEvents, vaccinesOf } from "@/src/lib/family-care/vaccination";
+import { dueText, groupEvents, groupShots, pendingEvents, vaccinesOf } from "@/src/lib/family-care/vaccination";
 import { ChildBadge, edit, type Open } from "./HealthViews";
 import { Avatar, CardTitle, CHILD_TONES, LINK, PANEL } from "./shared";
 
@@ -70,7 +70,7 @@ export function Appointments({ entries, kids, today, open, limit = 6, onMore }: 
     </CardTitle>
     {!events.length ? <p className="text-xs text-slate-500">Chưa có lịch hẹn. Thêm ngày hẹn tiêm hoặc ngày tái khám để theo dõi tại đây.</p>
       : <ul className="grid min-w-0 grid-cols-1 divide-y divide-slate-100">{events.slice(0, limit).map(event => {
-        const days = Math.round((Date.parse(event.date) - Date.parse(today)) / 86_400_000);
+        const { days, text } = dueText(event.date, today);
         const Icon = event.kind === "vaccine" ? Syringe : Thermometer;
         const shot = shots.find(g => g.records.some(r => r.id === event.id));
         const many = event.members.length > 1;
@@ -78,7 +78,7 @@ export function Appointments({ entries, kids, today, open, limit = 6, onMore }: 
           <Icon size={16} className={`mt-0.5 shrink-0 ${days < 0 ? "text-rose-600" : "text-(--fc-appointment)"}`} aria-hidden="true" />
           <span className="grid min-w-0 flex-1 gap-1">
             <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">{!many && <ChildBadge id={event.childId} kids={kids} />}<span className="text-xs font-bold tabular-nums text-slate-900">{fullDate(event.date)}{event.time && " · " + event.time}</span>
-              <span className={`text-xs font-semibold ${days < 0 ? "text-rose-700" : "text-amber-700"}`}>{days < 0 ? `quá hẹn ${-days} ngày` : days ? `còn ${days} ngày` : "hôm nay"}</span></span>
+              <span className={`text-xs font-semibold ${days < 0 ? "text-rose-700" : "text-amber-700"}`}>{text}</span></span>
             <span className="break-words text-xs text-slate-600">{event.title}{shot && shot.records.length > 1 && ` · ${shot.records.filter(r => r.doneDate).length}/${shot.records.length} bé ${shot.consult ? "đã tư vấn" : "đã tiêm"}`}</span>
           </span>
         </>;
