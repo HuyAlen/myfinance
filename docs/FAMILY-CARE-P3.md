@@ -1,7 +1,8 @@
 # Family Care P3 — growth and health tracker
 
-Adds the **Sức khỏe** tab (growth, health journal, medical visits, medicines), a compact health strip
-on **Hôm nay** and optional birth details on child profiles.
+Adds the **Sức khỏe** tab (growth, health journal, medical visits, medicines) and optional birth
+details on child profiles. **Hôm nay** shows one card per child, today's menu and upcoming
+follow-up visits.
 
 It records and displays what the parent typed. No percentiles or growth standards, no diagnosis,
 severity, dose calculation, reminders or advice, and nothing is sent to AI or third parties.

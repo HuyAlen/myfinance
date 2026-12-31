@@ -7,9 +7,9 @@ import ConfirmDialog, { type PendingConfirm } from "@/src/components/ui/ConfirmD
 import FormattedDateInput from "@/src/components/ui/FormattedDateInput";
 import { useToast } from "@/src/components/ui/ToastProvider";
 import { DEFAULT_DATE_DISPLAY_FORMAT } from "@/src/lib/date/dateDisplay";
-import { currentStamp, dateOf, instant, stamp, stampOf, timeOf, upsertCare } from "@/src/lib/family-care/careLog";
+import { currentStamp, dateOf, instant, stamp, stampOf, timeOf } from "@/src/lib/family-care/stamp";
 import {
-  CONDITIONS, HEALTH_LIMITS, healthKey, healthProblem, METRICS, ofKind, SYMPTOMS,
+  CONDITIONS, HEALTH_LIMITS, healthKey, healthProblem, METRICS, ofKind, SYMPTOMS, upsertHealth,
   type HealthEntry, type HealthKind, type Metric,
 } from "@/src/lib/family-care/healthLog";
 import type { FamilyCareData } from "@/src/lib/family-care/useFamilyCare";
@@ -145,7 +145,7 @@ export default function HealthDialog({ draft, data, entries, onClose }: { draft:
     let blocked: string | null = null;
     const saved = await data.updateHealth([...incoming.map(healthKey), ...(entry ? [healthKey(entry)] : [])], current => {
       blocked = healthProblem(current, incoming, instant(currentStamp()));
-      return blocked ? current : upsertCare(current, incoming);
+      return blocked ? current : upsertHealth(current, incoming);
     });
     if (blocked) return setProblem(blocked);
     if (saved) { toast.success("Đã lưu hồ sơ sức khỏe."); onClose(); }

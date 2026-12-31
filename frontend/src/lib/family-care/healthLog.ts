@@ -2,7 +2,7 @@
  * Nothing here judges, diagnoses, ranks or suggests a dose. */
 import { isValidISODate } from "@/src/lib/date/calendarDate";
 import { addMonths, isId } from "./familyCare";
-import { dateOf, instant, isStamp } from "./careLog";
+import { dateOf, instant, isStamp } from "./stamp";
 
 export const SYMPTOMS = [
   ["fever", "Sốt"], ["cough", "Ho"], ["runny", "Sổ mũi"], ["vomit", "Nôn"],
@@ -72,6 +72,12 @@ export function validateHealth(raw: unknown, key: string): HealthDoc {
 }
 
 /* ---------- changes ---------- */
+/** Replaces by id and appends the rest, so saving the same form twice adds nothing. */
+export function upsertHealth(entries: readonly HealthEntry[], incoming: readonly HealthEntry[]): HealthEntry[] {
+  const byId = new Map(incoming.map(e => [e.id, e]));
+  const kept = entries.map(e => byId.get(e.id) ?? e);
+  return [...kept, ...incoming.filter(e => !entries.some(x => x.id === e.id))];
+}
 /** Why these entries cannot be saved over `current`, or null. */
 export function healthProblem(current: readonly HealthEntry[], incoming: readonly HealthEntry[], now: number): string | null {
   const latest = now + 5 * 60_000;
@@ -148,6 +154,6 @@ export function filterLogs(entries: readonly HealthEntry[], filter: LogFilter) {
     (!filter.from || dateOf(log.at) >= filter.from) && (!filter.to || dateOf(log.at) <= filter.to) &&
     (!query || [symptomText(log), log.note, log.other, episodes.get(log.episodeId) ?? ""].join(" ").toLocaleLowerCase("vi").includes(query)));
 }
-/** The closest follow-up date the parent typed that has not passed. */
-export const nextFollowUp = (entries: readonly HealthEntry[], childId: string, today: string) =>
-  ofKind(entries, "visit").filter(v => v.childId === childId && v.followUp >= today).map(v => v.followUp).sort()[0] ?? "";
+/** Visits whose follow-up date, typed by the parent, has not passed; soonest first. */
+export const upcomingFollowUps = (entries: readonly HealthEntry[], childIds: readonly string[], today: string) =>
+  ofKind(entries, "visit").filter(v => childIds.includes(v.childId) && v.followUp >= today).sort((a, b) => a.followUp.localeCompare(b.followUp));
