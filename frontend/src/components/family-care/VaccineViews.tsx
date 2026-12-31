@@ -7,6 +7,7 @@ import type { HealthEntry, VaccineRecord } from "@/src/lib/family-care/healthLog
 import { statusLabel, VACCINE_STATUSES, vaccineDate, vaccinesOf, vaccineStatus, vaccineTitle, type VaccineStatus } from "@/src/lib/family-care/vaccination";
 import { ChildBadge, edit, type Open } from "./HealthViews";
 import { Appointments } from "./TodayViews";
+import { CostBadge } from "./costContext";
 import { chip, Empty, PRIMARY, SECONDARY } from "./shared";
 
 export const STATUS_TONES: Record<VaccineStatus, { badge: string; dot: string; count: string }> = {
@@ -26,6 +27,7 @@ function Item({ record, status, kids, open }: { record: VaccineRecord; status: V
           <span className="text-xs font-semibold tabular-nums text-slate-500">{fullDate(vaccineDate(record))}{!record.doneDate && record.time && " · " + record.time}</span></span>
         <span className="break-words text-sm font-bold text-slate-900">{vaccineTitle(record)}</span>
         {(record.place || record.note) && <span className="whitespace-pre-wrap break-words text-xs text-slate-600">{[record.place, record.note].filter(Boolean).join(" · ")}</span>}
+        <CostBadge entry={record} />
       </button>
       {status !== "done" && <button type="button" className={SECONDARY + " justify-self-start"} onClick={() => open("vaccine", { entry: record, childIds: [record.childId], markDone: true })}><Check size={16} />Đã tiêm</button>}
     </div>

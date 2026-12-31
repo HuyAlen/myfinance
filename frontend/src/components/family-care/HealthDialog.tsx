@@ -3,6 +3,8 @@
 import { useState, type FormEvent } from "react";
 import { HeartPulse, Trash2 } from "lucide-react";
 import AppModal from "@/src/components/ui/AppModal";
+import { CurrencyInput } from "@/src/components/ui/CurrencyInput";
+import { useRecordCost } from "./costContext";
 import ConfirmDialog, { type PendingConfirm } from "@/src/components/ui/ConfirmDialog";
 import { useToast } from "@/src/components/ui/ToastProvider";
 import { currentStamp, dateOf, instant, stamp, stampOf, timeOf } from "@/src/lib/family-care/stamp";
@@ -50,6 +52,9 @@ export default function HealthDialog({ draft, data, entries, onClose }: { draft:
   const [problem, setProblem] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<PendingConfirm | null>(null);
   const toast = useToast();
+  const recordCost = useRecordCost();
+  const hasCost = kind === "vaccine" || kind === "visit" || kind === "medication";
+  const cost = hasCost && Number(fields.cost) > 0 ? { cost: Number(fields.cost) } : {};
 
   const several = (kind === "growth" || kind === "vaccine") && !entry;
   const children = library.children.filter(c => !c.archived || draft.childIds.includes(c.id));
@@ -92,7 +97,7 @@ export default function HealthDialog({ draft, data, entries, onClose }: { draft:
         const name = library.children.find(c => c.id === id)?.nickname ?? "bé";
         if (!dueDate && !doneDate) throw new Error(`Nhập ngày hẹn hoặc ngày đã tiêm cho ${name}.`);
         if (doneDate > today) throw new Error("Ngày đã tiêm không thể ở tương lai.");
-        return { id: entry?.id ?? idFor(id), childId: id, at: entry?.at ?? nowStamp, note: trimmed("note"), kind, name: trimmed("name"), dose: trimmed("dose"), place: trimmed("place"), dueDate, time: dueDate ? value("time") : "", doneDate };
+        return { id: entry?.id ?? idFor(id), childId: id, at: entry?.at ?? nowStamp, note: trimmed("note"), kind, name: trimmed("name"), dose: trimmed("dose"), place: trimmed("place"), dueDate, time: dueDate ? value("time") : "", doneDate, ...cost };
       });
     }
     if (kind === "growth") {
@@ -117,7 +122,7 @@ export default function HealthDialog({ draft, data, entries, onClose }: { draft:
     if (kind === "medication") {
       if (!trimmed("name")) throw new Error("Nhập tên thuốc.");
       if (value("startDate") && value("endDate") && value("startDate") > value("endDate")) throw new Error("Ngày kết thúc phải sau ngày bắt đầu.");
-      return [{ ...base, kind, name: trimmed("name"), instructions: trimmed("instructions"), startDate: value("startDate"), endDate: value("endDate"), prescriber: trimmed("prescriber") }];
+      return [{ ...base, kind, name: trimmed("name"), instructions: trimmed("instructions"), startDate: value("startDate"), endDate: value("endDate"), prescriber: trimmed("prescriber"), ...cost }];
     }
     if (kind === "intake") {
       const prescribed = medications.find(m => m.id === value("medicationId"));
@@ -134,7 +139,7 @@ export default function HealthDialog({ draft, data, entries, onClose }: { draft:
     }
     if (kind === "visit") {
       if (!trimmed("place") && !trimmed("reason")) throw new Error("Nhập cơ sở khám hoặc lý do khám.");
-      return [...created, { ...base, kind, place: trimmed("place"), doctor: trimmed("doctor"), reason: trimmed("reason"), conclusion: trimmed("conclusion"), advice: trimmed("advice"), followUp: value("followUp"), episodeId }];
+      return [...created, { ...base, kind, place: trimmed("place"), doctor: trimmed("doctor"), reason: trimmed("reason"), conclusion: trimmed("conclusion"), advice: trimmed("advice"), followUp: value("followUp"), episodeId, ...cost }];
     }
     const temperature = parseNumber(value("temperature"), ...HEALTH_LIMITS.temperature);
     if (!symptoms.length && temperature === null && !base.note && !value("condition")) throw new Error("Nhập triệu chứng, nhiệt độ hoặc ghi chú.");
@@ -262,6 +267,10 @@ export default function HealthDialog({ draft, data, entries, onClose }: { draft:
         </>}
         {episodePicker}
         {kind !== "growth" && text("note", kind === "log" ? "Ghi chú diễn biến" : kind === "vaccine" ? "Ghi chú, phản ứng bạn quan sát" : "Ghi chú", 2000, 2)}
+
+        {hasCost && <CurrencyInput label={kind === "vaccine" && !value("doneDate") ? "Chi phí dự kiến (không bắt buộc)" : "Chi phí ghi tay (không bắt buộc)"} value={value("cost")} onChange={v => set("cost", v.slice(0, 12))} />}
+        {hasCost && <p className="-mt-2 text-xs text-slate-500">Số ghi tay không được tính vào chi phí thực tế cho đến khi liên kết với giao dịch.</p>}
+        {hasCost && entry && recordCost?.panel(entry, onClose)}
 
         {entry && <button type="button" className={DANGER + " justify-self-start"} disabled={data.saving} onClick={remove}><Trash2 size={16} />Xóa bản ghi</button>}
         <FormFooter error={problem ?? data.error} saving={data.saving} onClose={onClose} />

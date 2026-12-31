@@ -1,6 +1,7 @@
 import { supabase } from "@/src/lib/supabase";
 import { emptyDevelopment, validateDevelopment, type DevelopmentDoc } from "./development";
 import { PHOTO_LIMIT } from "./photo";
+import { emptyExpenses, validateExpenses, type ExpenseDoc } from "./expenses";
 import { emptyHealth, isHealthKey, validateHealth, type HealthDoc } from "./healthLog";
 import { emptyLibrary, emptyMeals, isId, LIMITS, validateLibrary, validateMeals, type Library, type MealYear } from "./familyCare";
 
@@ -58,6 +59,7 @@ async function saveDoc<T>(userId: string, doc: string, document: T, revision: nu
   if (error?.code === "23514" && (doc === "development" || doc.startsWith("photo-"))) throw new SetupError("Máy chủ từ chối lưu: chưa chạy migration Family Care P5, hoặc dữ liệu vượt giới hạn.");
   if (error?.code === "23514" && doc === "health-vaccines") throw new SetupError("Máy chủ chưa nhận được sổ tiêm chủng. Cần chạy migration Family Care P4.");
   if (error?.code === "23514" && doc.startsWith("health-")) throw new SetupError("Máy chủ chưa nhận được hồ sơ sức khỏe. Cần chạy migration Family Care P3.");
+  if (error?.code === "23514" && doc === "expenses") throw new SetupError("Máy chủ chưa nhận được sổ liên kết chi phí. Cần chạy migration Family Care P6.");
   if (error?.code === "23505" || (!error && !data)) throw new ConflictError();
   if (error || !data) throw new Error("Không lưu được. Kiểm tra kết nối rồi thử lại.");
   return { document, revision: data.revision };
@@ -105,6 +107,10 @@ export async function loadReminderSources(userId: string, year: number) {
 export const loadDevelopment = (userId: string) => loadDoc<DevelopmentDoc>(userId, "development", emptyDevelopment, validateDevelopment);
 export const saveDevelopment = async (userId: string, document: DevelopmentDoc, revision: number | null) =>
   saveDoc(userId, "development", validateDevelopment(document), revision);
+
+export const loadExpenses = (userId: string) => loadDoc<ExpenseDoc>(userId, "expenses", emptyExpenses, validateExpenses);
+export const saveExpenses = async (userId: string, document: ExpenseDoc, revision: number | null) =>
+  saveDoc(userId, "expenses", validateExpenses(document), revision);
 
 /** Thumbnails are their own rows so the library stays small. Never a public URL. */
 const isPicture = (data: unknown, limit: number): data is string =>

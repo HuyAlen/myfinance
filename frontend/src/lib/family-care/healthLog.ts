@@ -16,20 +16,22 @@ export const RANGES = [[3, "3 tháng"], [6, "6 tháng"], [12, "12 tháng"], [0, 
 export const HEALTH_LIMITS = { entries: 6000, weightKg: [0.2, 200], heightCm: [20, 230], headCm: [15, 80], temperature: [30, 45] } as const;
 
 type Base = { id: string; childId: string; at: string; note: string };
+/** Cost noted by hand, in dong. It is never counted as a financial expense. */
+type Cost = { cost?: number };
 export type GrowthRecord = Base & { kind: "growth"; weightKg: number | null; heightCm: number | null; headCm: number | null };
 export type HealthEpisode = Base & { kind: "episode"; title: string; closed: boolean };
-export type MedicationRecord = Base & { kind: "medication"; name: string; instructions: string; startDate: string; endDate: string; prescriber: string };
+export type MedicationRecord = Base & Cost & { kind: "medication"; name: string; instructions: string; startDate: string; endDate: string; prescriber: string };
 export type HealthLog = Base & {
   kind: "log"; symptoms: string[]; other: string; temperature: number | null;
   condition: "" | typeof CONDITIONS[number][0]; episodeId: string;
 };
-export type MedicalVisit = Base & {
+export type MedicalVisit = Base & Cost & {
   kind: "visit"; place: string; doctor: string; reason: string; conclusion: string; advice: string; followUp: string; episodeId: string;
 };
 /** One dose actually given. `name` is kept so deleting a prescription never rewrites history. */
 export type MedicationIntake = Base & { kind: "intake"; medicationId: string; name: string; amount: string };
 /** A vaccination the parent planned (`dueDate`) and/or recorded as given (`doneDate`). */
-export type VaccineRecord = Base & { kind: "vaccine"; name: string; dose: string; place: string; dueDate: string; time: string; doneDate: string };
+export type VaccineRecord = Base & Cost & { kind: "vaccine"; name: string; dose: string; place: string; dueDate: string; time: string; doneDate: string };
 export type HealthEntry = GrowthRecord | HealthEpisode | MedicationRecord | HealthLog | MedicalVisit | MedicationIntake | VaccineRecord;
 export type HealthKind = HealthEntry["kind"];
 export type HealthDoc = { version: 1; entries: HealthEntry[] };
@@ -51,6 +53,7 @@ const oneOf = (v: unknown, options: readonly (readonly [string, string])[]) => o
 
 function validEntry(e: unknown): boolean {
   if (!object(e) || !isId(e.id) || !isId(e.childId) || !isStamp(e.at) || !str(e.note, 2000)) return false;
+  if (e.cost !== undefined && !(Number.isInteger(e.cost) && (e.cost as number) > 0 && (e.cost as number) <= 1e12)) return false;
   switch (e.kind) {
     case "growth": return METRICS.some(([key]) => e[key] !== null) && METRICS.every(([key]) => within(e[key], HEALTH_LIMITS[key]));
     case "episode": return filled(e.title, 80) && typeof e.closed === "boolean";

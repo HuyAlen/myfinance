@@ -10,6 +10,7 @@ import {
   ageText, byNewest, conditionLabel, filterLogs, formatDelta, formatNumber, latestMetric, logTitle, METRICS, ofKind, SYMPTOMS,
   type HealthEntry, type HealthKind, type HealthLog, type MedicalVisit,
 } from "@/src/lib/family-care/healthLog";
+import { CostBadge } from "./costContext";
 import GrowthCharts from "./GrowthCharts";
 import type { HealthDraft } from "./HealthDialog";
 import { Avatar, CHILD_TONES, chip, Empty, FIELD, PANEL, PRIMARY, SECONDARY } from "./shared";
@@ -32,6 +33,7 @@ function Row({ entry, kids, title, lines, stamp, open }: { entry: HealthEntry; k
     <span className="flex min-w-0 flex-wrap items-center gap-2"><ChildBadge id={entry.childId} kids={kids} /><span className="text-xs font-semibold tabular-nums text-slate-500">{stamp}</span></span>
     <span className="break-words text-sm font-bold text-slate-900">{title}</span>
     {lines.filter(Boolean).map((line, i) => <span key={i} className="whitespace-pre-wrap break-words text-xs text-slate-600">{line}</span>)}
+    <CostBadge entry={entry} />
   </button></li>;
 }
 

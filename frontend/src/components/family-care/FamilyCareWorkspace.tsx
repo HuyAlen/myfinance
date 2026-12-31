@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useSearchParams } from "next/navigation";
-import { Baby, CalendarCheck, CalendarDays, ChevronLeft, ChevronRight, Copy, HeartPulse, LayoutTemplate, Plus, RefreshCw, Sprout, Syringe, UserRound, UtensilsCrossed } from "lucide-react";
+import { Baby, CalendarCheck, CalendarDays, ChevronLeft, ChevronRight, Copy, HeartPulse, LayoutTemplate, Plus, ReceiptText, RefreshCw, Sprout, Syringe, UserRound, UtensilsCrossed } from "lucide-react";
 import { useAuth } from "@/src/components/auth/AuthProvider";
 import { useSuppressGlobalFabsWhileOpen } from "@/src/components/layout/FabVisibilityProvider";
 import FormattedDateInput from "@/src/components/ui/FormattedDateInput";
@@ -28,8 +28,13 @@ import { CopyDialog, EntryDialog, newEntry, TemplateDialog, type EntryDraft } fr
 import { DayMeals, MonthGrid, TodayMeals, WeekGrid, WeekStrip, type MealActions } from "./MealViews";
 import { Avatar, chip, Empty, ICON_BUTTON, PANEL, PRIMARY, SECONDARY, TabBar } from "./shared";
 import { publishFamily } from "@/src/lib/family-care/reminderStore";
+import { periodRange } from "@/src/lib/family-care/expenses";
+import { useChildFinance } from "@/src/lib/family-care/useChildFinance";
+import { RecordCostProvider } from "./costContext";
+import ExpenseDialogs from "./ExpenseDialogs";
+import { ExpenseTab, ProfileExpenses, recordCost, TodayExpenses, type ExpenseDialog, type ExpenseFilter } from "./ExpenseViews";
 
-const TABS = [["today", "Hôm nay", CalendarCheck], ["plan", "Thực đơn", CalendarDays], ["health", "Sức khỏe", HeartPulse], ["vaccines", "Tiêm chủng", Syringe], ["development", "Phát triển", Sprout], ["foods", "Kho món ăn", UtensilsCrossed], ["profiles", "Hồ sơ", UserRound]] as const;
+const TABS = [["today", "Hôm nay", CalendarCheck], ["plan", "Thực đơn", CalendarDays], ["health", "Sức khỏe", HeartPulse], ["vaccines", "Tiêm chủng", Syringe], ["development", "Phát triển", Sprout], ["expenses", "Chi phí", ReceiptText], ["foods", "Kho món ăn", UtensilsCrossed], ["profiles", "Hồ sơ", UserRound]] as const;
 type Tab = typeof TABS[number][0];
 const isTab = (v: string | null): v is Tab => TABS.some(([key]) => key === v);
 type Mode = "day" | "week" | "month";
@@ -61,7 +66,8 @@ function Workspace({ userId }: { userId: string }) {
   const today = formatLocalISODate();
   const wide = useSyncExternalStore(subscribe, () => window.matchMedia(WIDE).matches, () => false);
   // A reminder links to a tab; picking a tab afterwards clears that link.
-  const linked = useSearchParams().get("tab");
+  const params = useSearchParams();
+  const linked = params.get("tab");
   const [pickedTab, setPickedTab] = useState<{ tab: Tab; link: string | null }>({ tab: isTab(linked) ? linked : "today", link: linked });
   const tab: Tab = linked !== pickedTab.link && isTab(linked) ? linked : pickedTab.tab;
   const setTab = (next: Tab) => {
@@ -81,6 +87,12 @@ function Workspace({ userId }: { userId: string }) {
   const [devDraft, setDevDraft] = useState<DevDraft | null>(null);
   const [viewer, setViewer] = useState<ViewerItem | null>(null);
 
+  // Coming back from "new expense" on Transactions opens its allocation once.
+  const [expenseDialog, setExpenseDialog] = useState<ExpenseDialog | null>(() => {
+    const txId = params.get("link");
+    return txId ? { type: "allocate", txId, childId: params.get("familyChild") ?? undefined, recordId: params.get("familyRecord") ?? undefined } : null;
+  });
+  const [expenseFilter, setExpenseFilter] = useState<ExpenseFilter>(() => ({ period: "month", custom: periodRange("month", today, { from: today, to: today }), childId: "" }));
   const week = weekDates(date);
   const visible = tab === "plan" && mode === "month" ? monthDates(date) : [...week, addDays(date, 7)];
   const data = useFamilyCare(userId, [visible[0], visible[visible.length - 1], today, addDays(today, 7)].map(yearOf));
@@ -116,6 +128,13 @@ function Workspace({ userId }: { userId: string }) {
     setDevDraft({ childIds: oneChild, ...draft } as DevDraft);
   };
   const editChild = (child: Child) => { data.clearError(); setChildDraft(child); };
+  // Finance rows are read only where something shows money.
+  const finance = useChildFinance(tab === "expenses" || Boolean(expenseDialog || data.expenses?.links.length || data.expenses?.funds.length));
+  const openExpense = (dialog: ExpenseDialog) => { data.clearError(); setExpenseDialog(dialog); };
+  const closeExpense = () => {
+    if (params.get("link")) window.history.replaceState(null, "", `${window.location.pathname}?tab=expenses`);
+    setExpenseDialog(null); data.clearError();
+  };
   // Keeps the bell and the planner calendar in step with what was just saved.
   useEffect(() => {
     if (data.library && data.healthLoaded) publishFamily(userId, data.library.children, Object.values(data.health).flatMap(row => row.document.entries));
@@ -134,7 +153,7 @@ function Workspace({ userId }: { userId: string }) {
     <button type="button" className={PRIMARY} onClick={() => setChildDraft(newChild())}><Plus size={16} />Thêm bé</button></Empty>;
   const viewProps = { data, entries, childId: selectedChild, actions };
 
-  return <div className="grid min-w-0 gap-3" data-family-care="ready">
+  return <RecordCostProvider value={recordCost(data, finance, (dialog, closeForm) => { closeForm(); openExpense(dialog); })}><div className="grid min-w-0 gap-3" data-family-care="ready">
     <div className="flex min-w-0 gap-2 overflow-x-auto overscroll-x-contain p-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="group" aria-label="Chọn bé">
       <button type="button" className={chip(!selectedChild)} aria-pressed={!selectedChild} onClick={() => setChildId("")}>Tất cả các bé</button>
       {active.map(child => <button key={child.id} type="button" className={chip(selectedChild === child.id)} aria-pressed={selectedChild === child.id} onClick={() => setChildId(child.id)}>
@@ -143,7 +162,7 @@ function Workspace({ userId }: { userId: string }) {
       <button type="button" className={chip(false) + " border-dashed"} onClick={() => setChildDraft(newChild())}><Baby size={16} />Thêm bé</button>
     </div>
     <TabBar tabs={TABS} value={tab} onChange={setTab} label="Chăm sóc con cái" />
-    {!entryDraft && !childDraft && !dialog && !healthDraft && !devDraft && tab !== "foods" && <SaveError message={data.error} onDismiss={data.clearError} />}
+    {!entryDraft && !childDraft && !dialog && !healthDraft && !devDraft && !expenseDialog && tab !== "foods" && <SaveError message={data.error} onDismiss={data.clearError} />}
     {data.saving && <p role="status" className="text-xs font-semibold text-blue-700">Đang lưu…</p>}
 
     {tab === "today" && (!active.length ? needChild : <div className="grid min-w-0 grid-cols-1 gap-3" data-care-dashboard>
@@ -162,6 +181,7 @@ function Workspace({ userId }: { userId: string }) {
         </section>
         {data.healthLoaded && <Appointments entries={healthEntries} kids={shownKids} today={today} open={openHealth} onMore={() => setTab("vaccines")} />}
       </div>
+      <TodayExpenses data={data} finance={finance} kids={shownKids} today={today} onMore={() => { setExpenseFilter(f => ({ ...f, period: "month", childId: selectedChild })); setTab("expenses"); }} />
       {data.development && <TodayMilestones data={data} entries={data.development} kids={shownKids} everyone={library.children} open={openDev} view={setViewer}
         onMore={() => { setDevSection("timeline"); setTab("development"); }} />}
     </div>)}
@@ -203,18 +223,22 @@ function Workspace({ userId }: { userId: string }) {
     {tab === "development" && (!active.length ? needChild : !data.development ? <Skeleton />
       : <DevelopmentTab data={data} entries={data.development} kids={shownKids} everyone={library.children} today={today} section={devSection} onSection={setDevSection} open={openDev} view={setViewer} onEditChild={editChild} />)}
 
+    {tab === "expenses" && <ExpenseTab userId={userId} data={data} finance={finance} kids={library.children} images={data.images} today={today} filter={expenseFilter} onFilter={setExpenseFilter} open={openExpense} />}
+
     {tab === "foods" && <FoodLibrary data={data} />}
     {tab === "profiles" && <ChildProfiles data={data} childId={selectedChild} entries={data.healthLoaded ? healthEntries : null} today={today} onOpen={setTab} onEdit={editChild} development={data.development}
-      onDevelopment={(id, next) => { setChildId(id); setDevSection(next); setTab("development"); }} />}
+      onDevelopment={(id, next) => { setChildId(id); setDevSection(next); setTab("development"); }}
+      expenses={child => <ProfileExpenses child={child} data={data} finance={finance} today={today} onOpen={id => { setExpenseFilter(f => ({ ...f, childId: id })); setTab("expenses"); }} />} />}
 
     {entryDraft && <EntryDialog key={entryDraft.entry.id} draft={entryDraft} data={data} entries={entries} onClose={() => { setEntryDraft(null); data.clearError(); }} />}
     {childDraft && <ChildEditor key={childDraft.id} child={childDraft} data={data} onClose={() => { setChildDraft(null); data.clearError(); }} />}
     {healthDraft && <HealthDialog key={healthDraft.entry?.id ?? healthDraft.kind} draft={healthDraft} data={data} entries={healthEntries} onClose={() => { setHealthDraft(null); data.clearError(); }} />}
     {devDraft && data.development && <DevelopmentDialog key={devDraft.entry?.id ?? devDraft.kind} draft={devDraft} data={data} entries={data.development} onClose={() => { setDevDraft(null); data.clearError(); }} />}
+    {expenseDialog && <ExpenseDialogs dialog={expenseDialog} data={data} finance={finance} kids={library.children} entries={healthEntries} open={openExpense} onClose={closeExpense} />}
     {viewer && <PhotoViewer item={viewer} data={data} onClose={() => setViewer(null)} />}
     {dialog === "copy" && <CopyDialog data={data} date={date} onClose={() => { setDialog(null); data.clearError(); }} />}
     {dialog === "template" && <TemplateDialog data={data} date={date} onClose={() => { setDialog(null); data.clearError(); }} />}
-  </div>;
+  </div></RecordCostProvider>;
 }
 
 export default function FamilyCareWorkspace() {

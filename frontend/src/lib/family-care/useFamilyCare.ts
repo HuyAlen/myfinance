@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { healthKey, type HealthEntry } from "./healthLog";
 import { yearOf, type Library, type MealEntry } from "./familyCare";
 import { orphanedPhotos, type DevEntry } from "./development";
-import { ConflictError, deletePictures, listHealthKeys, loadDevelopment, loadHealth, loadImages, loadLibrary, loadMeals, loadPhoto, saveDevelopment, saveHealth, saveImage, saveLibrary, saveMeals, savePhoto, SetupError, type Stored } from "./familyCareStorage";
+import type { ExpenseDoc } from "./expenses";
+import { ConflictError, deletePictures, listHealthKeys, loadDevelopment, loadExpenses, saveExpenses, loadHealth, loadImages, loadLibrary, loadMeals, loadPhoto, saveDevelopment, saveHealth, saveImage, saveLibrary, saveMeals, savePhoto, SetupError, type Stored } from "./familyCareStorage";
 
 const message = (e: unknown) => e instanceof Error ? e.message : "Đã xảy ra lỗi. Vui lòng thử lại.";
 
@@ -144,6 +145,22 @@ export function useFamilyCare(userId: string, years: readonly number[]) {
     return saved;
   }, [userId, run, updateDevelopment]);
 
+  /** Child expense links. A conflict reloads the newest document and asks to save again. */
+  const [expenses, setExpenses] = useState<Stored<ExpenseDoc> | null>(null);
+  const expensesRef = useRef(expenses);
+  const keepExpenses = useCallback((row: Stored<ExpenseDoc>) => { expensesRef.current = row; setExpenses(row); }, []);
+  const [expensesError, setExpensesError] = useState<string | null>(null);
+  useEffect(() => { loadExpenses(userId).then(row => { keepExpenses(row); setExpensesError(null); }).catch((e: unknown) => setExpensesError(message(e))); }, [userId, retry, keepExpenses]);
+  const updateExpenses = useCallback((change: (current: ExpenseDoc) => ExpenseDoc) => run(async () => {
+    const row = expensesRef.current;
+    if (!row) throw new Error("Dữ liệu chi phí chưa tải xong.");
+    try { keepExpenses(await saveExpenses(userId, change(row.document), row.revision)); }
+    catch (e) {
+      if (e instanceof ConflictError) keepExpenses(await loadExpenses(userId));
+      throw e;
+    }
+  }), [userId, run, keepExpenses]);
+
   const photoKey = library ? [...library.document.children, ...library.document.foods].map(i => i.photoId).filter(Boolean).join(",") : "";
   useEffect(() => {
     const missing = photoKey.split(",").filter(id => id && !requestedImages.current.has(id));
@@ -174,6 +191,7 @@ export function useFamilyCare(userId: string, years: readonly number[]) {
     requestedImages.current.clear();
     meals.clear(); health.clear(); development.clear(); setHealthKeys(null);
     libraryRef.current = null; setLibrary(null);
+    expensesRef.current = null; setExpenses(null); setExpensesError(null);
     setLoadError(null); setNotReady(false); setError(null);
     setRetry(n => n + 1);
   }
@@ -182,7 +200,8 @@ export function useFamilyCare(userId: string, years: readonly number[]) {
     library: library?.document ?? null, meals: meals.docs, health: health.docs, images,
     development: development.docs.development?.document.entries ?? null, saveRecords, requestImages, readPhoto,
     healthLoaded: Boolean(healthKeys) && wantedHealth.every(key => health.docs[key]), loadError, notReady, error, saving,
-    clearError: () => setError(null), updateLibrary, updateEntries: meals.update, readYear: meals.read, updateHealth: health.update, addImage, reload,
+    clearError: () => setError(null), updateLibrary,
+    expenses: expenses?.document ?? null, expensesError, updateExpenses, updateEntries: meals.update, readYear: meals.read, updateHealth: health.update, addImage, reload,
   };
 }
 export type FamilyCareData = ReturnType<typeof useFamilyCare>;
