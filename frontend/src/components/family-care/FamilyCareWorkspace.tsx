@@ -27,7 +27,7 @@ import ChildProfiles, { ChildEditor, newChild } from "./ChildProfiles";
 import FoodLibrary from "./FoodLibrary";
 import { CopyDialog, EntryDialog, newEntry, TemplateDialog, type EntryDraft } from "./MealDialogs";
 import { DayMeals, MonthGrid, WeekGrid, WeekStrip, type MealActions } from "./MealViews";
-import { Avatar, CardTitle, Empty, ICON_BUTTON, LINK, PANEL, PRIMARY, SECONDARY, Segmented, TabBar } from "./shared";
+import { Avatar, BUTTON, CardTitle, Empty, ICON_BUTTON, LINK, PANEL, PRIMARY, SECONDARY, Segmented, TabBar } from "./shared";
 import { publishFamily } from "@/src/lib/family-care/reminderStore";
 import type { ReportRequest } from "./ReportCenter";
 import { childCategory, periodRange, setChildCategory } from "@/src/lib/family-care/expenses";
@@ -42,6 +42,13 @@ const BackupDialog = dynamic(() => import("./BackupDialog"), { ssr: false });
 
 const TABS = [["today", "Hôm nay", CalendarCheck], ["plan", "Thực đơn", CalendarDays], ["health", "Sức khỏe", HeartPulse], ["vaccines", "Tiêm chủng", Syringe], ["development", "Phát triển", Sprout], ["expenses", "Chi phí", ReceiptText], ["foods", "Kho món ăn", UtensilsCrossed], ["profiles", "Hồ sơ", UserRound]] as const;
 type Tab = typeof TABS[number][0];
+const TAB_TONES: Partial<Record<Tab, string>> = {
+  plan: "fc-tone-amber bg-(--tone-soft) text-(--tone)",
+  health: "bg-cyan-50 text-(--fc-health)",
+  vaccines: "bg-cyan-50 text-(--fc-health)",
+  development: "fc-tone-violet bg-(--tone-soft) text-(--tone)",
+};
+const REPORT_BUTTON = BUTTON + " rounded-full! bg-blue-50 text-blue-700 hover:bg-blue-100";
 const MODES = [["day", "Ngày"], ["week", "Tuần"], ["month", "Tháng"]] as const;
 const pill = (on: boolean) => `inline-flex min-h-11 min-w-0 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-1.5 text-sm sm:gap-1.5 sm:px-3 font-semibold focus-visible:ring-2 focus-visible:ring-blue-500 ${on ? "border-blue-600 bg-blue-50 text-blue-700" : "border-transparent text-slate-600 hover:bg-slate-100"}`;
 const isTab = (v: string | null): v is Tab => TABS.some(([key]) => key === v);
@@ -192,14 +199,12 @@ function Workspace({ userId }: { userId: string }) {
   return <RecordCostProvider value={recordCost(data, finance, (dialog, closeForm) => { closeForm(); openExpense(dialog); })}><div className="mx-auto grid w-full min-w-0 max-w-[100rem] gap-3" data-family-care="ready">
     <header className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white" data-family-header>
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 px-2 py-2 sm:px-4">
-        <div className="min-w-0">
-          <p className="break-words text-base font-extrabold text-slate-900">{WEEKDAY_LONG[weekdayOf(today)]}, {fullDate(today)}</p>
-          <div className="-ml-2 flex min-w-0 flex-wrap" data-report-actions-bar>
-            {active.length > 0 && reportActions().map(([label, request]) => <button key={label} type="button" className={LINK} onClick={() => setReport(request)}><FileText size={16} />{label}</button>)}
-            {tab === "profiles" && <button type="button" className={LINK} onClick={() => setBackup(true)}><DatabaseBackup size={16} />Sao lưu dữ liệu</button>}
-          </div>
+        <p className="min-w-0 break-words text-sm font-bold text-slate-900 sm:text-base">{WEEKDAY_LONG[weekdayOf(today)]}, {fullDate(today)}</p>
+        <div className="ml-auto flex min-w-0 flex-wrap justify-end gap-1 empty:hidden sm:order-3 sm:ml-0" data-report-actions-bar>
+          {active.length > 0 && reportActions().map(([label, request]) => <button key={label} type="button" className={REPORT_BUTTON} onClick={() => setReport(request)}><FileText size={16} />{label}</button>)}
+          {tab === "profiles" && <button type="button" className={REPORT_BUTTON} onClick={() => setBackup(true)}><DatabaseBackup size={16} />Sao lưu dữ liệu</button>}
         </div>
-        <div className="flex min-w-0 max-w-full items-center gap-1">
+        <div className="flex min-w-0 max-w-full items-center gap-1 sm:order-2 sm:ml-auto">
           {tab !== "expenses" && <div className="flex min-w-0 gap-0 overflow-x-auto overscroll-x-contain p-0.5 sm:gap-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="group" aria-label="Chọn bé">
             <button type="button" className={pill(!selectedChild)} aria-pressed={!selectedChild} aria-label="Tất cả các bé" onClick={() => setChildId("")}>Tất cả</button>
             {active.map(child => <button key={child.id} type="button" className={pill(selectedChild === child.id)} aria-pressed={selectedChild === child.id} onClick={() => setChildId(child.id)}>
@@ -209,7 +214,7 @@ function Workspace({ userId }: { userId: string }) {
           <button type="button" className={ICON_BUTTON + " border border-dashed border-slate-300"} aria-label="Thêm bé" title="Thêm bé" disabled={library.children.length >= LIMITS.children} onClick={() => setChildDraft(newChild())}><UserRoundPlus size={18} /></button>
         </div>
       </div>
-      <TabBar tabs={TABS} value={tab} onChange={setTab} label="Chăm sóc con cái" />
+      <TabBar tabs={TABS} tones={TAB_TONES} value={tab} onChange={setTab} label="Chăm sóc con cái" />
     </header>
     {!entryDraft && !childDraft && !dialog && !healthDraft && !devDraft && !expenseDialog && tab !== "foods" && <SaveError message={data.error} onDismiss={data.clearError} />}
     {data.saving && <p role="status" className="text-xs font-semibold text-blue-700">Đang lưu…</p>}
@@ -220,20 +225,23 @@ function Workspace({ userId }: { userId: string }) {
           onMeasure={id => openHealth("growth", { childIds: [id] })} />
         <HealthShortcuts open={openHealth} />
       </>}
-      <div className="grid min-w-0 grid-cols-1 gap-3 @min-[58rem]:grid-cols-12">
-        <section className="grid min-w-0 grid-cols-1 content-start self-start overflow-hidden rounded-2xl border border-slate-200 bg-white @min-[58rem]:col-span-8" data-today-menu>
+      {/* Phones read one column by `order`; wide screens split into main and supporting columns. */}
+      <div className="grid min-w-0 grid-cols-1 gap-3 @min-[58rem]:grid-cols-12 @min-[58rem]:items-start">
+        <div className="contents @min-[58rem]:col-span-8 @min-[58rem]:grid @min-[58rem]:min-w-0 @min-[58rem]:grid-cols-1 @min-[58rem]:gap-3">
+        <section className="order-2 @min-[58rem]:order-none grid min-w-0 grid-cols-1 content-start overflow-hidden rounded-2xl border border-slate-200 bg-white" data-today-menu>
           <div className="border-b border-slate-100 px-3 sm:px-4">
-            <CardTitle icon={UtensilsCrossed} title="Thực đơn hôm nay">
+            <CardTitle icon={UtensilsCrossed} tone="text-(--fc-meals)" title="Thực đơn hôm nay">
               <button type="button" className={LINK + " -mr-2"} aria-label="Xem tất cả thực đơn" onClick={() => { setDate(today); setTab("plan"); }}>Xem tất cả</button>
             </CardTitle>
           </div>
           {!data.meals[yearOf(today)] ? <Skeleton /> : <DayMeals bare date={today} {...viewProps} />}
         </section>
-        <div className="grid min-w-0 grid-cols-1 content-start gap-3 @min-[58rem]:col-span-4">
-          {data.healthLoaded && <Appointments entries={healthEntries} kids={shownKids} today={today} open={openHealth} limit={3} onMore={() => setTab("vaccines")} />}
-          <TodayExpenses data={data} finance={finance} kids={shownKids} today={today} onMore={() => { setExpenseFilter(f => ({ ...f, period: "month", childId: selectedChild })); setTab("expenses"); }} />
-          {data.development && <TodayMilestones data={data} entries={data.development} kids={shownKids} everyone={library.children} open={openDev} view={setViewer}
-            onMore={() => { setDevSection("timeline"); setTab("development"); }} />}
+        {data.development && <div className="order-4 grid min-w-0 grid-cols-1 @min-[58rem]:order-none"><TodayMilestones data={data} entries={data.development} kids={shownKids} everyone={library.children} open={openDev} view={setViewer}
+          onMore={() => { setDevSection("timeline"); setTab("development"); }} /></div>}
+        </div>
+        <div className="contents @min-[58rem]:col-span-4 @min-[58rem]:grid @min-[58rem]:min-w-0 @min-[58rem]:grid-cols-1 @min-[58rem]:gap-3">
+          {data.healthLoaded && <div className="order-1 grid min-w-0 grid-cols-1 @min-[58rem]:order-none"><Appointments entries={healthEntries} kids={shownKids} today={today} open={openHealth} limit={3} onMore={() => setTab("vaccines")} /></div>}
+          <div className="order-3 grid min-w-0 grid-cols-1 @min-[58rem]:order-none"><TodayExpenses data={data} finance={finance} kids={shownKids} today={today} onMore={() => { setExpenseFilter(f => ({ ...f, period: "month", childId: selectedChild })); setTab("expenses"); }} /></div>
         </div>
       </div>
     </div>)}

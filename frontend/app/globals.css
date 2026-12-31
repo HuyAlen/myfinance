@@ -1156,6 +1156,60 @@ body.finance-app-shell-active {
 [data-print-root] { display: none; }
 @page fc-report { size: A4 portrait; margin: 12mm; }
 @page fc-report-wide { size: A4 landscape; margin: 10mm; }
+/* Family Care: a soft palette, scoped to this module. Dark mode keeps the app-wide
+   slate remaps, which outrank these on specificity. */
+[data-family-care] {
+  --fc-text: #334155;
+  --fc-body: #475569;
+  /* A step under #64748b, which misses AA (4.36) on the page background. */
+  --fc-muted: #5f6f86;
+  --fc-expense: #1d4ed8;
+  --fc-health: #0e7490;
+  --fc-meals: #b45309;
+  --fc-meals-soft: #fffbeb;
+  --fc-development: #7c3aed;
+  color: var(--fc-body);
+}
+:root [data-family-care] .text-slate-950,
+:root [data-family-care] .text-slate-900,
+:root [data-family-care] .text-slate-800 { color: var(--fc-text); }
+:root [data-family-care] .text-slate-700,
+:root [data-family-care] .text-slate-600 { color: var(--fc-body); }
+:root [data-family-care] .text-slate-500,
+:root [data-family-care] .text-slate-400 { color: var(--fc-muted); }
+
+/* One tone per child colour: text/marks, and the tint behind their card. */
+.fc-tone-mint { --tone: #047857; --tone-soft: #ecfdf5; }
+.fc-tone-pink { --tone: #be185d; --tone-soft: #fdf2f8; }
+.fc-tone-blue { --tone: #1d4ed8; --tone-soft: #eff6ff; }
+.fc-tone-violet { --tone: #6d28d9; --tone-soft: #f5f3ff; }
+.fc-tone-amber { --tone: #b45309; --tone-soft: #fffbeb; }
+.fc-tone-slate { --tone: #475569; --tone-soft: #f1f5f9; }
+/* Metric values on a tinted card take the card's tone. */
+:root [data-family-care] .fc-tint dd.text-slate-900 { color: var(--tone); }
+/* A letter avatar would vanish into a card of its own tint. */
+.fc-tint [data-avatar] { background-color: #fff; box-shadow: 0 0 0 2px color-mix(in srgb, var(--tone) 25%, transparent); }
+:root[data-theme="dark"] .fc-tint [data-avatar] { background-color: #16232f; }
+/* Muted grey falls below AA on a tint. */
+:root [data-family-care] .fc-tint .text-slate-500 { color: var(--fc-body); }
+
+:root[data-theme="dark"] [data-family-care] {
+  --fc-text: #e2e8f0;
+  --fc-body: #c0cdd8;
+  --fc-muted: #a9bac8;
+  --fc-expense: #93c5fd;
+  --fc-health: #67e8f9;
+  --fc-meals: #fcd34d;
+  --fc-meals-soft: rgb(245 158 11 / 0.14);
+  --fc-development: #c4b5fd;
+}
+:root[data-theme="dark"] .fc-tone-mint { --tone: #6ee7b7; --tone-soft: rgb(16 185 129 / 0.12); }
+:root[data-theme="dark"] .fc-tone-pink { --tone: #f9a8d4; --tone-soft: rgb(236 72 153 / 0.12); }
+:root[data-theme="dark"] .fc-tone-blue { --tone: #93c5fd; --tone-soft: rgb(59 130 246 / 0.12); }
+:root[data-theme="dark"] .fc-tone-violet { --tone: #c4b5fd; --tone-soft: rgb(139 92 246 / 0.12); }
+:root[data-theme="dark"] .fc-tone-amber { --tone: #fcd34d; --tone-soft: rgb(245 158 11 / 0.12); }
+:root[data-theme="dark"] .fc-tone-slate { --tone: #cbd5e1; --tone-soft: rgb(148 163 184 / 0.12); }
+
 @media print {
   html:has(body.fc-printing),
   body.fc-printing { height: auto !important; overflow: visible !important; background: #fff !important; }

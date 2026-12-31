@@ -13,7 +13,7 @@ import {
   amountFor, changePercent, childCategory, countedRows, expenseRows, groupLabel, monthlyTrend, periodRange, PERIODS, previousRange, removeFund,
   removeLink, resetAllocation, summarize, unlinkRecord, type ExpenseDoc, type ExpenseRow, type Fund, type Period, type Range,
 } from "@/src/lib/family-care/expenses";
-import { childBudgets, fundView } from "@/src/lib/family-care/childMoney";
+import { childBudgets, fundView, expenseSplit } from "@/src/lib/family-care/childMoney";
 import type { ChildFinance, ChildFinanceData } from "@/src/lib/family-care/useChildFinance";
 import type { HealthEntry } from "@/src/lib/family-care/healthLog";
 import type { FamilyCareData } from "@/src/lib/family-care/useFamilyCare";
@@ -310,8 +310,8 @@ export function ExpenseTab({ userId, data, finance, kids, images, today, filter,
     {elsewhere && <p className="text-xs text-slate-500">Một số liên kết thuộc không gian tài chính khác nên không hiển thị ở đây.</p>}
 
     <div className="flex min-w-0 flex-wrap gap-px overflow-hidden rounded-2xl border border-slate-200 bg-slate-200" data-kpis>
-      <Kpi label="Tổng chi phí" value={formatVND(summary.total)} note={summary.refunded > 0 ? `Đã hoàn ${formatVND(summary.refunded)} · ròng ${formatVND(summary.net)}` : `${summary.count} giao dịch`} />
-      {active.filter(c => !childId || c.id === childId).map(c => <Kpi key={c.id} label={c.nickname} value={formatVND(summary.perChild[c.id] ?? 0)} />)}
+      <Kpi label="Tổng chi phí" tone="text-(--fc-expense)" value={formatVND(summary.total)} note={summary.refunded > 0 ? `Đã hoàn ${formatVND(summary.refunded)} · ròng ${formatVND(summary.net)}` : `${summary.count} giao dịch`} />
+      {active.filter(c => !childId || c.id === childId).map(c => <Kpi key={c.id} label={c.nickname} tone={`${CHILD_TONES[c.color].tone} text-(--tone)`} value={formatVND(summary.perChild[c.id] ?? 0)} />)}
       {(!childId || childId === "shared") && <Kpi label="Chi phí chung" value={formatVND(summary.shared)} />}
       <Kpi label="So với kỳ trước" value={change === null ? "—" : `${change > 0 ? "+" : ""}${change}%`} note={change === null ? "Chưa có dữ liệu kỳ trước" : `Kỳ trước ${formatVND(before.total)}`} />
       {budgetMonth.length > 0 && !childId && (() => {
@@ -342,7 +342,7 @@ export function ExpenseTab({ userId, data, finance, kids, images, today, filter,
               <CartesianGrid vertical={false} stroke="currentColor" strokeOpacity={0.15} />
               <XAxis dataKey="month" tickFormatter={m => `T${Number(String(m).slice(5))}`} tick={{ fontSize: 11, fill: "currentColor" }} tickLine={false} axisLine={false} minTickGap={4} />
               <YAxis tickFormatter={v => compact.format(Number(v))} tick={{ fontSize: 11, fill: "currentColor" }} tickLine={false} axisLine={false} width={56} />
-              <Tooltip labelFormatter={m => `Tháng ${Number(String(m).slice(5))}/${String(m).slice(0, 4)}`} formatter={v => formatVND(Number(v))} contentStyle={{ borderRadius: 12, fontSize: 12, color: "#0f172a" }} />
+              <Tooltip labelFormatter={m => `Tháng ${Number(String(m).slice(5))}/${String(m).slice(0, 4)}`} formatter={v => formatVND(Number(v))} contentStyle={{ borderRadius: 12, fontSize: 12, color: "#334155" }} />
               {compare && <Legend wrapperStyle={{ fontSize: 12 }} />}
               {compare && <Bar dataKey="previous" name="Năm trước" fill="#94a3b8" radius={[4, 4, 0, 0]} isAnimationActive={false} />}
               <Bar dataKey="current" name="Chi phí" fill="#3b82f6" radius={[4, 4, 0, 0]} isAnimationActive={false} />
@@ -386,16 +386,29 @@ export function TodayExpenses({ data, finance, kids, today, onMore }: { data: Fa
   const doc = data.expenses, money = finance.data, scope = finance.scope;
   const range = periodRange("month", today, { from: today, to: today });
   const summary = doc && money && scope ? summarize(expenseRows(doc, scope, money.transactions, money.categories), range) : null;
-  return <section className={PANEL + " grid gap-1 py-1.5! sm:py-2!"} data-today-expenses>
-    <CardTitle icon={Wallet} title="Chi phí tháng này">
+  const parts = summary ? [
+    ...kids.map(c => ({ key: c.id, label: c.nickname, value: summary.perChild[c.id] ?? 0, tone: CHILD_TONES[c.color].tone })),
+    { key: "shared", label: "Chung", value: summary.shared, tone: "fc-tone-slate" },
+  ] : [];
+  const { empty, barred } = expenseSplit(summary?.total ?? 0, parts.map(p => p.value));
+  return <section className={PANEL + " grid gap-2 py-1.5! sm:py-2!"} data-today-expenses>
+    <CardTitle icon={Wallet} tone="text-(--fc-expense)" title="Chi phí tháng này">
       <button type="button" className={LINK + " -mr-2"} aria-label="Xem tất cả chi phí" onClick={onMore}>Xem tất cả</button>
     </CardTitle>
     {!summary ? <p className="text-sm text-slate-500">{data.expensesError || finance.error ? "Không tải được chi phí." : "Đang tải…"}</p>
-      : !summary.total ? <p className="text-sm text-slate-500">Chưa có khoản chi cho con trong tháng này.</p>
-        : <dl className="flex min-w-0 flex-wrap gap-x-3 gap-y-1">
-          {[["Tổng", summary.total], ...kids.map(c => [c.nickname, summary.perChild[c.id] ?? 0] as const), ["Chung", summary.shared]].map(([label, value]) =>
-            <div key={label} className="min-w-0 flex-1 basis-[6.25rem] first:basis-full first:[&>dd]:text-xl"><dt className="text-xs font-semibold text-slate-500">{label}</dt><dd className={`${MONEY} text-sm text-slate-900`}>{formatVND(Number(value))}</dd></div>)}
-        </dl>}
+      : empty ? <p className="text-sm text-slate-500">Chưa có khoản chi cho con trong tháng này.</p>
+        : <>
+          <p className={`${MONEY} -mt-1 text-2xl text-(--fc-expense)`} data-expense-total><span className="sr-only">Tổng: </span>{formatVND(summary.total)}</p>
+          {barred && <div className="flex h-2 gap-0.5 overflow-hidden rounded-full" aria-hidden="true" data-expense-bar>
+            {parts.filter(p => p.value > 0).map(p => <span key={p.key} className={`${p.tone} min-w-1 bg-(--tone)`} style={{ flexGrow: p.value / summary.total, flexBasis: 0 }} />)}
+          </div>}
+          <dl className="grid min-w-0 gap-1">
+            {parts.map(p => <div key={p.key} className={`${p.tone} flex min-w-0 flex-wrap items-center justify-between gap-x-2`}>
+              <dt className="flex min-w-0 items-center gap-1.5 break-words text-xs font-semibold text-slate-600"><span className="size-2 shrink-0 rounded-full bg-(--tone)" aria-hidden="true" />{p.label}</dt>
+              <dd className={`${MONEY} text-sm text-(--tone)`}>{formatVND(p.value)}</dd>
+            </div>)}
+          </dl>
+        </>}
   </section>;
 }
 
