@@ -114,6 +114,9 @@ import {
 } from "@/src/lib/notifications/notificationReadState";
 import { runWhenIdle } from "@/src/lib/performance/runWhenIdle";
 import { useAnnualReminders } from "@/src/lib/annual-planner/useAnnualReminders";
+import { usePlannerReminderSettings } from "@/src/lib/notifications/plannerReminderSettings";
+import { useFamilySnapshot } from "@/src/lib/family-care/reminderStore";
+import { familyReminders } from "@/src/lib/family-care/vaccination";
 import { reminderHref, SHEET_DOTS } from "@/src/lib/annual-planner/annualReminders";
 import type { SheetColor } from "@/src/lib/annual-planner/annualPlanner";
 import { orderBySection, sectionHeadings } from "@/src/lib/notifications/planNotificationOrder";
@@ -169,7 +172,7 @@ const PAGE_META: Record<string, { title: string; desc: string }> = {
   "/budgets": { title: "Ngân Sách", desc: "Kế hoạch & kiểm soát chi tiêu" },
   "/goals": { title: "Mục Tiêu", desc: "Theo dõi tiến độ mục tiêu tài chính" },
   "/annual-planner": { title: "Kế hoạch năm", desc: "Mục tiêu và công việc cá nhân" },
-  "/family-care": { title: "Chăm sóc con cái", desc: "Hồ sơ bé và thực đơn gia đình" },
+  "/family-care": { title: "Chăm sóc con cái", desc: "Thực đơn, sức khỏe và tiêm chủng" },
   "/reports": {
     title: "Báo cáo",
     desc: "Phân tích dòng tiền & sức khoẻ tài chính",
@@ -602,6 +605,8 @@ export default function Header({
   const { user } = useAuth();
   const { context: householdContext, financeOwnerUserId } = useHousehold();
   const { reminders: planReminders, today: planToday } = useAnnualReminders(user?.id, financeOwnerUserId || null);
+  const family = useFamilySnapshot(user?.id, planToday);
+  const { leadDays: familyLeadDays } = usePlannerReminderSettings(user?.id);
   const notificationScope = buildNotificationScope(user?.id, householdContext?.household?.id);
   const notificationPreferences = useAccountNotificationPreferences(user?.id);
   const notificationThresholds = useAccountNotificationAlertThresholds(user?.id);
@@ -776,18 +781,36 @@ export default function Header({
     kind: "plan" as const,
     read: false,
   })), [planReminders, planToday]);
+  // Vaccination and follow-up reminders, derived from the signed-in account's family records.
+  const familyNotifications = useMemo<NotificationItem[]>(() => {
+    const kids = new Map(family.children.filter((c) => !c.archived).map((c) => [c.id, c]));
+    return familyReminders(family.entries, [...kids.keys()], planToday, familyLeadDays).map((reminder) => {
+      const child = kids.get(reminder.childId)!;
+      return {
+        id: reminder.key,
+        title: reminder.title,
+        body: reminder.detail,
+        plan: { now: reminder.now, sheet: child.nickname, color: child.color === "mint" ? "emerald" as const : child.color, year: null },
+        priority: reminder.now ? "action" as const : undefined,
+        href: reminder.href,
+        tone: reminder.overdue ? "warning" as const : "info" as const,
+        kind: "plan" as const,
+        read: false,
+      };
+    });
+  }, [family, planToday, familyLeadDays]);
   const visibleNotifList = useMemo(() => {
     // This changes on local actions or cross-tab storage updates.
     void notificationReadRevision;
     const readIds = readNotificationIdsForScope(notificationScope);
     // Never show stale finance notifications from the previous workspace.
     const financeNotifications = notifDataScope === notificationScope ? notifList : [];
-    const withReadState = [...householdInviteNotifications, ...financeNotifications, ...(notificationScope ? planNotifications : [])].map((notification) => ({
+    const withReadState = [...householdInviteNotifications, ...financeNotifications, ...(notificationScope ? planNotifications : []), ...(notificationScope ? familyNotifications : [])].map((notification) => ({
       ...notification,
       read: readIds.has(notification.id),
     }));
     return orderBySection(filterNotificationsByPreferences(withReadState, notificationPreferences));
-  }, [householdInviteNotifications, notifList, planNotifications, notifDataScope, notificationScope, notificationReadRevision, notificationPreferences]);
+  }, [householdInviteNotifications, notifList, planNotifications, familyNotifications, notifDataScope, notificationScope, notificationReadRevision, notificationPreferences]);
   const filteredNotifList = filterNotificationsByRead(visibleNotifList, notificationReadFilter);
   const notificationHeadings = sectionHeadings(filteredNotifList);
   const readCount = visibleNotifList.filter((n) => n.read).length;

@@ -3,6 +3,8 @@
 /* eslint-disable @next/next/no-img-element -- private data: thumbnails, nothing for the image optimiser to fetch */
 import { useState, type ChangeEvent, type ReactNode } from "react";
 import { AlertTriangle, ImagePlus, UtensilsCrossed } from "lucide-react";
+import { useEffect, useRef } from "react";
+import type { LucideIcon } from "lucide-react";
 import { SaveError } from "@/src/components/ui/SaveError";
 import { allergyMatches, LIMITS, type Child, type ChildColor, type Food } from "@/src/lib/family-care/familyCare";
 
@@ -12,7 +14,7 @@ export const PRIMARY = BUTTON + " bg-blue-600 text-white hover:bg-blue-700";
 export const SECONDARY = BUTTON + " border border-slate-200 bg-white text-slate-700 hover:bg-slate-50";
 export const DANGER = BUTTON + " border border-rose-200 bg-white text-rose-700 hover:bg-rose-50";
 export const ICON_BUTTON = "inline-flex size-11 shrink-0 items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-40";
-export const FIELD = "min-h-11 w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2 text-base text-slate-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100";
+export const FIELD = "min-h-11 w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2 text-base! text-slate-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100";
 export const chip = (on: boolean) => `${BUTTON} shrink-0 whitespace-nowrap border ${on ? "border-blue-600 bg-blue-600 text-white" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"}`;
 
 export const CHILD_TONES: Record<ChildColor, { label: string; dot: string; badge: string }> = {
@@ -49,6 +51,22 @@ export function parseNumber(value: string, min: number, max: number) {
   return n;
 }
 export const CHILD_HEX: Record<ChildColor, string> = { mint: "#10b981", pink: "#ec4899", blue: "#3b82f6", violet: "#8b5cf6", amber: "#f59e0b", slate: "#64748b" };
+
+/** Compact icon + label tabs that scroll sideways on narrow screens instead of stretching. */
+export function TabBar<K extends string>({ tabs, value, onChange, label }: { tabs: readonly (readonly [K, string, LucideIcon])[]; value: K; onChange: (key: K) => void; label: string }) {
+  const list = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // Scrolls only this row, never the page.
+    const row = list.current, on = row?.querySelector<HTMLElement>("[aria-selected=true]");
+    if (row && on) row.scrollLeft = on.offsetLeft - (row.clientWidth - on.offsetWidth) / 2;
+  }, [value]);
+  return <div ref={list} role="tablist" aria-label={label} className="relative flex w-full min-w-0 gap-1 overflow-x-auto overscroll-x-contain rounded-2xl border border-slate-200 bg-white p-1 [scrollbar-width:none] sm:w-fit sm:max-w-full [&::-webkit-scrollbar]:hidden">
+    {tabs.map(([key, name, Icon]) => <button key={key} type="button" role="tab" aria-selected={value === key} onClick={() => onChange(key)}
+      className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-inset ${value === key ? "bg-blue-600 text-white" : "text-slate-600 hover:bg-slate-100"}`}>
+      <Icon size={16} className="shrink-0" aria-hidden="true" />{name}
+    </button>)}
+  </div>;
+}
 
 export function Field({ label, children }: { label: string; children: ReactNode }) {
   return <label className="grid min-w-0 gap-1.5 text-sm font-semibold text-slate-700">{label}{children}</label>;

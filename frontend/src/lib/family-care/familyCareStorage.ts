@@ -53,6 +53,7 @@ async function saveDoc<T>(userId: string, doc: string, document: T, revision: nu
   const { data, error } = await query.select("revision").maybeSingle();
   await verifyOwner(userId);
   if (missingTable(error?.code)) throw new SetupError();
+  if (error?.code === "23514" && doc === "health-vaccines") throw new SetupError("Máy chủ chưa nhận được sổ tiêm chủng. Cần chạy migration Family Care P4.");
   if (error?.code === "23514" && doc.startsWith("health-")) throw new SetupError("Máy chủ chưa nhận được hồ sơ sức khỏe. Cần chạy migration Family Care P3.");
   if (error?.code === "23505" || (!error && !data)) throw new ConflictError();
   if (error || !data) throw new Error("Không lưu được. Kiểm tra kết nối rồi thử lại.");
@@ -87,6 +88,15 @@ export async function listHealthKeys(userId: string): Promise<string[]> {
     docs = (data ?? []).map(row => row.doc as string);
   }
   return docs.map(doc => doc.slice("health-".length)).filter(isHealthKey);
+}
+
+/** Only what can raise a reminder: children, vaccinations and recent visits with follow-up dates. */
+export async function loadReminderSources(userId: string, year: number) {
+  const [library, ...documents] = await Promise.all([loadLibrary(userId), ...["vaccines", String(year - 1), String(year)].map(key => loadHealth(userId, key))]);
+  return {
+    children: library.document.children,
+    entries: documents.flatMap(row => row.document.entries).filter(e => e.kind === "vaccine" || e.kind === "visit"),
+  };
 }
 
 /** Thumbnails are their own rows so the library stays small. Never a public URL. */

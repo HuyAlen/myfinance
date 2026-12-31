@@ -1,12 +1,17 @@
 "use client";
 
-import { useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { createContext, useContext, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import Link from "next/link";
 import { CalendarDays, ChevronLeft, ChevronRight, Info, StickyNote } from "lucide-react";
 import AppModal from "@/src/components/ui/AppModal";
 import { buildAnnualCalendar, defaultCalendarMonth, vietnamHolidays, type CalendarDay, type CalendarHolidayKind, type CalendarMonth } from "@/src/lib/annual-planner/annualCalendar";
 import { lunarDateLabel, lunarDayLabel } from "@/src/lib/date/vietnameseLunar";
 import { SaveError } from "@/src/components/ui/SaveError";
 import { CALENDAR_NOTE_MAX, type AnnualPlan } from "@/src/lib/annual-planner/annualPlanner";
+
+/** Dated items owned by another feature. They are shown, never copied into the plan. */
+export type CalendarExtraEvent = { id: string; date: string; label: string; href: string; done: boolean };
+export const CalendarEventsContext = createContext<readonly CalendarExtraEvent[]>([]);
 
 const WEEKDAYS = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
 const MONTHS = Array.from({ length: 12 }, (_, i) => i + 1);
@@ -38,18 +43,20 @@ function displayDate(date: string) {
 function DayCell({ day, onSelect }: { day: CalendarDay; onSelect: (day: CalendarDay) => void }) {
   const holiday = day.holiday;
   const activeTasks = day.tasks.filter(t => t.status !== "done").length;
+  const family = useContext(CalendarEventsContext).filter(e => e.date === day.date).length;
   // Notes get a separate frame; holiday and compensatory-day fills take priority.
   const tone = holiday ? HOLIDAY_STYLE[holiday.kind].cell : day.note ? "bg-violet-100 text-violet-800" : day.weekend ? "text-slate-400" : "text-slate-700";
   const frame = day.note ? "border-violet-500" : holiday?.kind === "reference" ? "border-violet-400" : "border-transparent";
   // The shared unlayered font: inherit reset otherwise enlarges native buttons.
   const cellClass = `relative flex min-h-11 min-w-0 flex-col items-center justify-center gap-0.5 rounded-md border px-0.5 py-0.5 text-[13px]! leading-none! tabular-nums sm:text-sm! ${tone} ${frame} ${day.today ? "ring-2 ring-inset ring-blue-600 font-extrabold" : ""}`;
-  const name = [displayDate(day.date), day.lunar ? lunarDateLabel(day.lunar) : "", day.today ? "Hôm nay" : "", holiday?.name ?? "", day.tasks.length ? `${day.tasks.length} công việc` : "", day.note ? "Có ghi chú" : "", "Mở chi tiết ngày"].filter(Boolean).join(" · ");
+  const name = [displayDate(day.date), day.lunar ? lunarDateLabel(day.lunar) : "", day.today ? "Hôm nay" : "", holiday?.name ?? "", day.tasks.length ? `${day.tasks.length} công việc` : "", day.note ? "Có ghi chú" : "", family ? `${family} lịch của con` : "", "Mở chi tiết ngày"].filter(Boolean).join(" · ");
   const contents = <>
     <span className={day.note || day.today ? "font-bold" : "font-semibold"}>{day.day}</span>
     {day.lunar && <span data-calendar-lunar={lunarDateLabel(day.lunar)} aria-hidden="true"
       className={`max-w-full whitespace-nowrap text-[9px] font-medium leading-none tracking-tight sm:text-[10px] ${holiday ? "text-current opacity-90" : day.lunar.day === 1 || day.lunar.day === 15 ? "font-semibold text-teal-700" : day.note ? "text-violet-700" : "text-slate-500"}`}>{lunarDayLabel(day.lunar)}</span>}
     <span aria-hidden="true" data-calendar-indicators className="flex h-2.5 shrink-0 items-center justify-center gap-1">
       {!!day.tasks.length && <span data-calendar-task-indicator className={`size-1.5 rounded-full ${activeTasks ? "bg-blue-600" : "bg-emerald-600"}`} />}
+      {!!family && <span data-calendar-family-indicator className="size-1.5 rounded-full bg-pink-500" />}
       {day.note && <span data-calendar-note-indicator className="inline-flex shrink-0 text-violet-700"><StickyNote size={10} strokeWidth={2.5} /></span>}
     </span>
   </>;
@@ -110,6 +117,7 @@ export function CalendarDayDialog({ selectedDay, sheets, saving, error, onSaveNo
   const [discardTarget, setDiscardTarget] = useState<"close" | "tasks" | null>(null);
   const submitting = useRef(false);
   const busy = saving || pending;
+  const family = useContext(CalendarEventsContext).filter(e => e.date === selectedDay.date);
   const dirty = draft.trim() !== (selectedDay.note ?? "");
   function leave(target: "close" | "tasks") {
     if (busy || submitting.current) return;
@@ -151,6 +159,12 @@ export function CalendarDayDialog({ selectedDay, sheets, saving, error, onSaveNo
           <button type="submit" className={PRIMARY} disabled={busy || !dirty || !draft.trim()}>{pending ? "Đang lưu…" : "Lưu ghi chú"}</button>
         </div>}
       </form>
+      {!!family.length && <div className="grid min-w-0 gap-2" data-calendar-family>
+        <p className="text-sm font-semibold text-slate-800">Lịch của con</p>
+        {family.map(e => <Link key={e.id} href={e.href} className="flex min-h-11 min-w-0 items-center justify-between gap-2 rounded-lg border border-pink-200 bg-pink-50 px-2 py-1.5 text-sm text-slate-800 hover:bg-pink-100 focus-visible:ring-2 focus-visible:ring-blue-500">
+          <span className="min-w-0 break-words">{e.label}</span>{e.done && <span className="shrink-0 text-xs font-semibold text-emerald-700">Đã tiêm</span>}
+        </Link>)}
+      </div>}
       <p className="text-sm font-semibold text-slate-800">{selectedDay.tasks.length ? `${selectedDay.tasks.length} công việc đến hạn` : "Không có công việc đến hạn"}</p>
       {selectedDay.tasks.slice(0, 5).map(t => <div className="flex min-w-0 items-start justify-between gap-2 rounded-lg border border-slate-200 p-2" key={t.id}>
         <div className="min-w-0"><p className="break-words text-sm font-semibold text-slate-800">{t.title}</p><p className="break-words text-xs text-slate-500">{sheets.find(s => s.id === t.sheetId)?.name}</p></div>
@@ -174,6 +188,7 @@ export default function AnnualPlannerCalendar({ plan, year, today, onViewDate, s
   const selectedMonth = pickedMonth ?? initialMonth;
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [legendOpen, setLegendOpen] = useState(false);
+  const hasFamily = useContext(CalendarEventsContext).length > 0;
   const legendId = useId();
   const wrapperRef = useRef<HTMLDivElement>(null);
   const calendar = useMemo(() => vietnamHolidays(year), [year]);
@@ -217,6 +232,7 @@ export default function AnnualPlannerCalendar({ plan, year, today, onViewDate, s
         <span className="flex items-center gap-1"><span className="size-2 rounded-full bg-blue-600" />Có việc</span>
         <span className="flex items-center gap-1"><span className="size-2 rounded-full bg-emerald-600" />Đã xong</span>
         <span className="flex items-center gap-1"><span className="inline-flex size-3 items-center justify-center rounded-sm border border-violet-500 bg-violet-100 text-violet-700"><StickyNote size={8} strokeWidth={2.5} aria-hidden="true" /></span>Ghi chú</span>
+        {hasFamily && <span className="flex items-center gap-1"><span className="size-2 rounded-full bg-pink-500" />Lịch của con</span>}
         {calendar.days.some(h => h.kind === "workday") && <span className="flex items-center gap-1"><span className="font-semibold underline">T7</span>Làm bù</span>}
         {calendar.days.some(h => h.kind === "reference") && <span className="flex items-center gap-1"><span className="size-3 rounded-sm border border-dashed border-violet-400" />Mốc tham khảo</span>}
       </div>

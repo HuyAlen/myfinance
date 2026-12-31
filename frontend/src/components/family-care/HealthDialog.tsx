@@ -15,11 +15,11 @@ import {
 import type { FamilyCareData } from "@/src/lib/family-care/useFamilyCare";
 import { chip, Choice, DANGER, Field, FIELD, FormFooter, parseNumber } from "./shared";
 
-export type HealthDraft = { kind: HealthKind; childIds: string[]; entry?: HealthEntry; episodeId?: string; medicationId?: string };
+export type HealthDraft = { kind: HealthKind; childIds: string[]; entry?: HealthEntry; episodeId?: string; medicationId?: string; markDone?: boolean };
 
 const TITLES: Record<HealthKind, string> = {
   growth: "Đo tăng trưởng", log: "Ghi nhận sức khỏe", episode: "Đợt bệnh",
-  visit: "Lịch sử khám", medication: "Đơn thuốc", intake: "Thuốc đã dùng",
+  visit: "Lịch sử khám", medication: "Đơn thuốc", intake: "Thuốc đã dùng", vaccine: "Tiêm chủng",
 };
 const NEW_EPISODE = "new";
 type Fields = Record<string, string>;
@@ -44,11 +44,14 @@ export default function HealthDialog({ draft, data, entries, onClose }: { draft:
   const [fields, setFields] = useState<Fields>(() => ({
     ...initial(entry),
     date: entry ? dateOf(entry.at) : today,
-    time: entry ? timeOf(entry.at) : timeOf(nowStamp),
+    // An appointment hour is optional: never prefill it with the current time.
+    time: kind === "vaccine" ? (entry?.kind === "vaccine" ? entry.time : "") : entry ? timeOf(entry.at) : timeOf(nowStamp),
     episodeId: entry && "episodeId" in entry ? entry.episodeId : draft.episodeId ?? "",
     medicationId: entry?.kind === "intake" ? entry.medicationId : draft.medicationId ?? "",
+    ...(draft.markDone && entry?.kind === "vaccine" && !entry.doneDate ? { doneDate: today } : {}),
   }));
   const [perChild, setPerChild] = useState<Record<string, Fields>>(() => entry?.kind === "growth" ? { [entry.childId]: initial(entry) } : {});
+  const [separate, setSeparate] = useState(false);
   const [symptoms, setSymptoms] = useState<string[]>(entry?.kind === "log" ? entry.symptoms : []);
   const [invalid, setInvalid] = useState<Record<string, boolean>>({});
   // Stable ids for the life of the form: saving twice replaces instead of adding.
@@ -57,7 +60,7 @@ export default function HealthDialog({ draft, data, entries, onClose }: { draft:
   const [confirm, setConfirm] = useState<PendingConfirm | null>(null);
   const toast = useToast();
 
-  const several = kind === "growth" && !entry;
+  const several = (kind === "growth" || kind === "vaccine") && !entry;
   const children = library.children.filter(c => !c.archived || draft.childIds.includes(c.id));
   const chosen = children.filter(c => childIds.includes(c.id));
   const childId = childIds[0] ?? "";
@@ -83,13 +86,24 @@ export default function HealthDialog({ draft, data, entries, onClose }: { draft:
 
   function build(): HealthEntry[] {
     if (!childIds.length) throw new Error("Chọn bé.");
-    if (Object.values(invalid).some(Boolean) || !value("date")) throw new Error("Kiểm tra lại ngày.");
+    if (Object.values(invalid).some(Boolean) || (kind !== "vaccine" && !value("date"))) throw new Error("Kiểm tra lại ngày.");
     const timed = kind === "growth" || kind === "log" || kind === "intake";
     if (timed && !value("time")) throw new Error("Nhập giờ.");
-    const at = stamp(value("date"), timed ? value("time") : "00:00");
+    const at = kind === "vaccine" ? nowStamp : stamp(value("date"), timed ? value("time") : "00:00");
     const trimmed = (name: string) => value(name).trim();
     const base = { id: entry?.id ?? idFor(childId), childId, at, note: trimmed("note") };
 
+    if (kind === "vaccine") {
+      if (!trimmed("name")) throw new Error("Nhập tên vắc xin.");
+      return childIds.map(id => {
+        const own = separate && childIds.length > 1 ? perChild[id] ?? {} : fields;
+        const dueDate = own.dueDate ?? "", doneDate = own.doneDate ?? "";
+        const name = library.children.find(c => c.id === id)?.nickname ?? "bé";
+        if (!dueDate && !doneDate) throw new Error(`Nhập ngày hẹn hoặc ngày đã tiêm cho ${name}.`);
+        if (doneDate > today) throw new Error("Ngày đã tiêm không thể ở tương lai.");
+        return { id: entry?.id ?? idFor(id), childId: id, at: entry?.at ?? nowStamp, note: trimmed("note"), kind, name: trimmed("name"), dose: trimmed("dose"), place: trimmed("place"), dueDate, time: dueDate ? value("time") : "", doneDate };
+      });
+    }
     if (kind === "growth") {
       const records = childIds.flatMap(id => {
         const own = perChild[id] ?? {};
@@ -197,12 +211,29 @@ export default function HealthDialog({ draft, data, entries, onClose }: { draft:
           <label className="flex min-h-11 items-center gap-2 text-sm font-semibold text-slate-700"><input type="checkbox" className="size-5" checked={value("closed") === "true"} onChange={e => set("closed", String(e.target.checked))} />Đợt này đã kết thúc</label>
         </>}
 
-        {kind !== "medication" && <div className="grid min-w-0 grid-cols-1 gap-3 min-[380px]:grid-cols-[minmax(0,1fr)_9rem]">
+        {kind === "vaccine" && <>
+          {text("name", "Tên vắc xin", 80)}
+          <div className="grid min-w-0 grid-cols-1 gap-3 min-[380px]:grid-cols-2">{text("dose", "Mũi số (không bắt buộc)", 40)}{text("place", "Cơ sở tiêm (không bắt buộc)", 120)}</div>
+          {several && chosen.length > 1 && <label className="flex min-h-11 items-center gap-2 text-sm font-semibold text-slate-700"><input type="checkbox" className="size-5" checked={separate}
+            onChange={e => { setSeparate(e.target.checked); if (e.target.checked) setPerChild(Object.fromEntries(chosen.map(c => [c.id, { dueDate: value("dueDate"), doneDate: value("doneDate") }]))); }} />Ngày khác nhau cho từng bé</label>}
+          {separate && chosen.length > 1 ? chosen.map(child => <fieldset key={child.id} className="grid min-w-0 grid-cols-1 gap-3 rounded-2xl border border-slate-200 p-3 min-[380px]:grid-cols-2" data-vaccine-child={child.id}>
+            <legend className="px-1 text-sm font-bold text-slate-900">{child.nickname}</legend>
+            {([["dueDate", "Ngày hẹn", undefined], ["doneDate", "Ngày đã tiêm", today]] as const).map(([name, label, max]) => <DateField key={name} id={`health-${name}-${child.id}`} label={label} max={max} value={perChild[child.id]?.[name] ?? ""}
+              onChange={v => { setPerChild(prev => ({ ...prev, [child.id]: { ...prev[child.id], [name]: v } })); setProblem(null); }} onValid={setValid(name + child.id)} />)}
+          </fieldset>) : <div className="grid min-w-0 grid-cols-1 gap-3 min-[380px]:grid-cols-2">
+            <DateField id="health-due" label="Ngày hẹn" value={value("dueDate")} onChange={v => set("dueDate", v)} onValid={setValid("dueDate")} />
+            <DateField id="health-done" label="Ngày đã tiêm" value={value("doneDate")} onChange={v => set("doneDate", v)} onValid={setValid("doneDate")} max={today} />
+          </div>}
+          <Field label="Giờ hẹn (không bắt buộc)"><input type="time" className={FIELD} value={value("time")} onChange={e => set("time", e.target.value)} /></Field>
+          <p className="text-xs text-slate-500">Chỉ ghi theo lịch của bác sĩ hoặc cơ sở tiêm. Ứng dụng không tự đánh dấu đã tiêm và không gợi ý lịch hay loại vắc xin.</p>
+        </>}
+
+        {kind !== "medication" && kind !== "vaccine" && <div className="grid min-w-0 grid-cols-1 gap-3 min-[380px]:grid-cols-[minmax(0,1fr)_9rem]">
           <DateField id="health-date" label={kind === "visit" ? "Ngày khám" : kind === "episode" ? "Bắt đầu từ ngày" : "Ngày"} value={value("date")} onChange={v => set("date", v)} onValid={setValid("date")} max={today} />
           {(kind === "growth" || kind === "log" || kind === "intake") && <Field label="Giờ"><input type="time" className={FIELD} value={value("time")} onChange={e => set("time", e.target.value)} /></Field>}
         </div>}
 
-        {several && chosen.length > 1 && <p className="text-xs text-slate-500">Bé để trống sẽ không được ghi nhận.</p>}
+        {several && kind === "growth" && chosen.length > 1 && <p className="text-xs text-slate-500">Bé để trống sẽ không được ghi nhận.</p>}
         {kind === "growth" && chosen.map(child => <fieldset key={child.id} className="grid min-w-0 gap-3 rounded-2xl border border-slate-200 p-3" data-growth-child={child.id}>
           <legend className="px-1 text-sm font-bold text-slate-900">{child.nickname}</legend>
           <div className="grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-3">
@@ -239,7 +270,7 @@ export default function HealthDialog({ draft, data, entries, onClose }: { draft:
           <DateField id="health-follow" label="Ngày tái khám (nếu có)" value={value("followUp")} onChange={v => set("followUp", v)} onValid={setValid("followUp")} />
         </>}
         {episodePicker}
-        {kind !== "growth" && text("note", kind === "log" ? "Ghi chú diễn biến" : "Ghi chú", 2000, 2)}
+        {kind !== "growth" && text("note", kind === "log" ? "Ghi chú diễn biến" : kind === "vaccine" ? "Ghi chú, phản ứng bạn quan sát" : "Ghi chú", 2000, 2)}
 
         {entry && <button type="button" className={DANGER + " justify-self-start"} disabled={data.saving} onClick={remove}><Trash2 size={16} />Xóa bản ghi</button>}
         <FormFooter error={problem ?? data.error} saving={data.saving} onClose={onClose} />
