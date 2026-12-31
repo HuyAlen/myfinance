@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import AnnualPlannerCalendar, { CalendarDayDialog } from "@/src/components/annual-planner/AnnualPlannerCalendar";
+import AnnualPlannerCalendar, { CalendarDayDialog, CalendarEventsContext } from "@/src/components/annual-planner/AnnualPlannerCalendar";
 import { buildAnnualCalendar, vietnamHolidays } from "./annualCalendar";
 import { defaultAnnualPlan, type PlannerTask } from "./annualPlanner";
 
@@ -99,5 +99,21 @@ describe("Annual Planner lunar date rendering", () => {
     expect(tag(/<button[^>]*data-calendar-date="2027-01-15"[^>]*>/)).toContain("min-h-11");
     expect(tag(/<select[^>]*aria-label="Chọn tháng lịch"[^>]*>/)).toContain("text-base!");
     expect(html).not.toContain('title="Hôm nay"');
+  });
+});
+
+describe("Annual Planner family appointments", () => {
+  const plan = defaultAnnualPlan();
+  const events = [{ id: "vaccineV1", date: "2027-02-10", label: "Matcha · Tiêm Vắc xin A", href: "/family-care?tab=vaccines", done: false }];
+  const render = (node: ReturnType<typeof createElement>) => renderToStaticMarkup(createElement(CalendarEventsContext.Provider, { value: events }, node));
+  it("marks the day and lists the appointment with a link, without adding a plan task", () => {
+    const html = render(createElement(AnnualPlannerCalendar, { plan, year: 2027, today: "2027-02-06", onViewDate: vi.fn(), saving: false, error: null, onSaveNote: vi.fn(async () => true) }));
+    expect(html.match(/data-calendar-family-indicator/g)).toHaveLength(1);
+    expect(html).toContain("1 lịch của con");
+    expect(html).not.toContain("data-calendar-task-count");
+  });
+  it("shows nothing extra when there are no family records", () => {
+    const html = renderToStaticMarkup(createElement(AnnualPlannerCalendar, { plan, year: 2027, today: "2027-02-06", onViewDate: vi.fn(), saving: false, error: null, onSaveNote: vi.fn(async () => true) }));
+    expect(html).not.toContain("Lịch của con");
   });
 });

@@ -37,6 +37,10 @@ describe("family care storage", () => {
     db.result = { data: null, error: { code: "23514" } };
     await expect(saveHealth("user-a", "plans", { version: 1, entries: [] }, null)).rejects.toThrow("migration Family Care P3");
   });
+  it("says when the P4 migration is missing", async () => {
+    db.result = { data: null, error: { code: "23514" } };
+    await expect(saveHealth("user-a", "vaccines", { version: 1, entries: [] }, null)).rejects.toThrow("migration Family Care P4");
+  });
   it("accepts only small embedded images", async () => {
     await expect(saveImage("user-a", "a", "https://example.com/x.jpg")).rejects.toThrow();
     await expect(saveImage("user-a", "a", "data:image/svg+xml;base64,AAAA")).rejects.toThrow();

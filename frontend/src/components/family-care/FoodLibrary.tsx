@@ -89,12 +89,13 @@ export default function FoodLibrary({ data }: { data: FamilyCareData }) {
   }
   const unused = library.categories.filter(c => !library.foods.some(f => f.category === c));
   return <div className="grid min-w-0 gap-3">
-    <div className="grid min-w-0 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,14rem)_auto]">
-      <input type="search" className={FIELD} aria-label="Tìm món ăn" placeholder="Tìm theo tên hoặc nguyên liệu…" value={query} onChange={e => setQuery(e.target.value)} />
-      <select className={FIELD} aria-label="Lọc nhóm món" value={category} onChange={e => setCategory(e.target.value)}><option value="">Tất cả nhóm</option>{library.categories.map(c => <option key={c}>{c}</option>)}</select>
+    <div className="flex min-w-0 flex-wrap gap-2">
+      <input type="search" className={FIELD + " sm:w-auto! sm:min-w-48! sm:max-w-md sm:flex-1"} aria-label="Tìm món ăn" placeholder="Tìm theo tên hoặc nguyên liệu…" value={query} onChange={e => setQuery(e.target.value)} />
       <button type="button" className={PRIMARY} disabled={library.foods.length >= LIMITS.foods} onClick={() => setEditing(newFood("", category || library.categories[0] || "Khác"))}><Plus size={16} />Thêm món mới</button>
     </div>
-    <div className="flex min-w-0 flex-wrap gap-2">
+    <div className="flex min-w-0 gap-2 overflow-x-auto overscroll-x-contain p-0.5 [scrollbar-width:none] sm:flex-wrap [&::-webkit-scrollbar]:hidden" role="group" aria-label="Lọc món ăn">
+      <button type="button" className={chip(!category)} aria-pressed={!category} onClick={() => setCategory("")}>Tất cả nhóm</button>
+      {library.categories.map(c => <button key={c} type="button" className={chip(category === c)} aria-pressed={category === c} onClick={() => setCategory(c)}>{c}</button>)}
       <button type="button" className={chip(favorite)} aria-pressed={favorite} onClick={() => setFavorite(v => !v)}><Star size={15} />Yêu thích</button>
       <button type="button" className={chip(archived)} aria-pressed={archived} onClick={() => setArchived(v => !v)}><Archive size={15} />Đã lưu trữ</button>
     </div>
@@ -109,10 +110,10 @@ export default function FoodLibrary({ data }: { data: FamilyCareData }) {
       </div>}
     </details>
     {!foods.length ? <Empty title={library.foods.length ? "Không có món phù hợp" : "Kho món ăn đang trống"} />
-      : <div className="grid min-w-0 grid-cols-1 gap-2 min-[390px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-6">
+      : <div className="grid min-w-0 grid-cols-1 gap-2 min-[360px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-6">
         {foods.map(food => <article key={food.id} className={PANEL + " flex min-w-0 flex-col gap-2 p-2.5!"} data-food-card={food.id}>
           <button type="button" className="grid min-w-0 gap-2 rounded-lg text-left focus-visible:ring-2 focus-visible:ring-blue-500" onClick={() => setEditing(food)} aria-label={`Sửa món ${food.name}`}>
-            <Thumb src={data.images[food.photoId]} className="h-24 w-full" />
+            <Thumb src={data.images[food.photoId]} className="aspect-[4/3] w-full" />
             <span className="min-w-0"><span className="block break-words text-sm font-bold text-slate-900">{food.name}</span>
               <span className="flex flex-wrap items-center gap-x-2 text-xs text-slate-500">{food.category}{food.prepMinutes !== null && <span className="inline-flex items-center gap-0.5"><Clock size={12} />{food.prepMinutes}′</span>}</span></span>
             {food.ingredients.length > 0 && <span className="line-clamp-2 break-words text-xs text-slate-500">{food.ingredients.join(", ")}</span>}

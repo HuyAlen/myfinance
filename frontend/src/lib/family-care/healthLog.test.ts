@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import {
-  ageText, filterLogs, growthSeries, healthKey, healthProblem, latestMetric, logTitle, upcomingFollowUps, upsertHealth, validateHealth,
+  ageText, filterLogs, growthSeries, healthKey, healthProblem, latestMetric, logTitle, upsertHealth, validateHealth,
   type GrowthRecord, type HealthEntry, type HealthLog, type MedicalVisit, type MedicationIntake, type MedicationRecord,
 } from "./healthLog";
 import { emptyLibrary, validateLibrary } from "./familyCare";
@@ -74,12 +74,6 @@ describe("health records", () => {
     expect(filterLogs(entries, { ...none, from: "2027-01-03" }).map(e => e.id).sort()).toEqual(["a", "c"]);
     expect(filterLogs(entries, { ...none, query: "đau BỤNG" }).map(e => e.id)).toEqual(["b"]);
     expect(logTitle(log("a"))).toBe("Sốt · 38,2°C");
-  });
-  it("shows only follow-up dates the parent entered that have not passed", () => {
-    const entries = [visit("a", "2027-01-20"), visit("b", "2027-01-10"), visit("c", "2027-01-01"), visit("d", "2027-01-08", "mochi")];
-    expect(upcomingFollowUps(entries, ["matcha"], "2027-01-06").map(v => v.id)).toEqual(["b", "a"]);
-    expect(upcomingFollowUps(entries, ["matcha", "mochi"], "2027-01-06").map(v => v.id)).toEqual(["d", "b", "a"]);
-    expect(upcomingFollowUps([], ["matcha"], "2027-01-06")).toEqual([]);
   });
 });
 

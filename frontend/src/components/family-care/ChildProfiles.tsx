@@ -1,16 +1,19 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
-import { Archive, ArchiveRestore, Baby, Pencil, Plus } from "lucide-react";
+import { useState, type FormEvent, type ReactNode } from "react";
+import { Archive, ArchiveRestore, Baby, HeartPulse, Pencil, Plus, Syringe } from "lucide-react";
 import AppModal from "@/src/components/ui/AppModal";
 import FormattedDateInput from "@/src/components/ui/FormattedDateInput";
 import { SaveError } from "@/src/components/ui/SaveError";
 import { useToast } from "@/src/components/ui/ToastProvider";
 import { formatLocalISODate } from "@/src/lib/date/calendarDate";
 import { DEFAULT_DATE_DISPLAY_FORMAT } from "@/src/lib/date/dateDisplay";
-import { CHILD_COLORS, fullDate, LIMITS, splitWords, type Child, type ChildColor } from "@/src/lib/family-care/familyCare";
+import { CHILD_COLORS, fullDate, LIMITS, shortDate, splitWords, type Child, type ChildColor } from "@/src/lib/family-care/familyCare";
+import { ageText, byNewest, formatNumber, latestMetric, logTitle, METRICS, ofKind, type HealthEntry } from "@/src/lib/family-care/healthLog";
+import { dateOf } from "@/src/lib/family-care/stamp";
+import { VACCINE_STATUSES, vaccinesOf, vaccineStatus, type VaccineStatus } from "@/src/lib/family-care/vaccination";
 import type { FamilyCareData } from "@/src/lib/family-care/useFamilyCare";
-import { Avatar, CHILD_TONES, Empty, Field, FIELD, ICON_BUTTON, PANEL, parseNumber, PhotoField, PRIMARY, SECONDARY } from "./shared";
+import { Avatar, CHILD_TONES, Empty, Field, FIELD, ICON_BUTTON, parseNumber, PhotoField, PRIMARY, SECONDARY } from "./shared";
 
 const BIRTH_TYPES = [["", "Không ghi"], ["single", "Sinh đơn"], ["twin", "Sinh đôi"], ["multiple", "Sinh ba trở lên"]] as const;
 const BIRTH_FIELDS = [
@@ -102,10 +105,37 @@ export function ChildEditor({ child, data, onClose }: { child: Child; data: Fami
   </AppModal>;
 }
 
-export default function ChildProfiles({ data, onEdit }: { data: FamilyCareData; onEdit: (child: Child) => void }) {
+function Group({ title, children }: { title: string; children: ReactNode }) {
+  return <section className="grid min-w-0 grid-cols-1 content-start gap-1 rounded-xl bg-slate-50 p-2.5">
+    <h4 className="text-xs font-bold text-slate-800">{title}</h4>
+    {children}
+  </section>;
+}
+const line = (label: string, value: string) => value && <p className="whitespace-pre-wrap break-words text-xs text-slate-600"><span className="font-semibold">{label}:</span> {value}</p>;
+
+/** Latest measurements, health note and vaccination counts, with a way into each tab. */
+function HealthSummary({ child, entries, today, onOpen }: { child: Child; entries: HealthEntry[]; today: string; onOpen: (tab: "health" | "vaccines") => void }) {
+  const measured = METRICS.flatMap(([key, label, unit]) => { const m = latestMetric(entries, child.id, key); return m ? [`${label} ${formatNumber(m.value)} ${unit}`] : []; });
+  const log = byNewest(ofKind(entries, "log")).find(l => l.childId === child.id);
+  const statuses = vaccinesOf(entries, [child.id]).map(v => vaccineStatus(v, today));
+  const count = (status: VaccineStatus) => statuses.filter(s => s === status).length;
+  return <Group title="Sức khỏe và tiêm chủng">
+    <p className="break-words text-xs text-slate-600">{measured.length ? measured.join(" · ") : "Chưa có số đo"}</p>
+    <p className="break-words text-xs text-slate-600">{log ? `Sức khỏe ${shortDate(dateOf(log.at))}: ${logTitle(log)}` : "Chưa có ghi nhận sức khỏe"}</p>
+    <p className="break-words text-xs text-slate-600">{statuses.length ? VACCINE_STATUSES.filter(([key]) => count(key)).map(([key, label]) => `${label}: ${count(key)}`).join(" · ") : "Chưa có mũi tiêm nào"}</p>
+    <div className="flex flex-wrap gap-2 pt-1">
+      <button type="button" className={SECONDARY} onClick={() => onOpen("health")}><HeartPulse size={15} />Sức khỏe</button>
+      <button type="button" className={SECONDARY} onClick={() => onOpen("vaccines")}><Syringe size={15} />Tiêm chủng</button>
+    </div>
+  </Group>;
+}
+
+export default function ChildProfiles({ data, childId, entries, today, onOpen, onEdit }: {
+  data: FamilyCareData; childId: string; entries: HealthEntry[] | null; today: string; onOpen: (tab: "health" | "vaccines") => void; onEdit: (child: Child) => void;
+}) {
   const [showArchived, setShowArchived] = useState(false);
   const children = data.library!.children;
-  const shown = children.filter(c => c.archived === showArchived);
+  const shown = children.filter(c => c.archived === showArchived && (showArchived || !childId || c.id === childId));
   const archived = children.filter(c => c.archived).length;
   const setArchived = (child: Child, value: boolean) => data.updateLibrary(library => ({
     ...library, children: library.children.map(c => c.id === child.id ? { ...c, archived: value } : c),
@@ -116,21 +146,37 @@ export default function ChildProfiles({ data, onEdit }: { data: FamilyCareData; 
       {(archived > 0 || showArchived) && <button type="button" className={SECONDARY} aria-pressed={showArchived} onClick={() => setShowArchived(v => !v)}>{showArchived ? "Xem hồ sơ đang dùng" : `Đã lưu trữ (${archived})`}</button>}
     </div>
     {!shown.length ? <Empty title={showArchived ? "Không có hồ sơ lưu trữ" : "Chưa có hồ sơ bé"} />
-      : <div className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-        {shown.map(child => <article key={child.id} className={PANEL + " grid content-start gap-2"} data-child-card={child.id}>
-          <div className="flex min-w-0 items-center gap-2">
-            <Avatar child={child} images={data.images} size="size-12" />
-            <div className="min-w-0 flex-1">
-              <h3 className="break-words text-base font-bold text-slate-900">{child.nickname}</h3>
-              <p className="break-words text-xs text-slate-500">{[child.fullName, child.birthDate && "Sinh " + fullDate(child.birthDate), child.gender === "female" ? "Bé gái" : child.gender === "male" ? "Bé trai" : ""].filter(Boolean).join(" · ") || "Chưa nhập thêm thông tin"}</p>
+      : <div className="grid min-w-0 gap-3 [grid-template-columns:repeat(auto-fit,minmax(min(100%,21rem),1fr))]">
+        {shown.map(child => <article key={child.id} className="grid min-w-0 grid-cols-1 content-start overflow-hidden rounded-2xl border border-slate-200 bg-white" data-child-card={child.id}>
+          <div className={`h-1 ${CHILD_TONES[child.color].dot}`} aria-hidden="true" />
+          <div className="grid min-w-0 grid-cols-1 gap-2 p-3 sm:p-4">
+            <div className="flex min-w-0 items-center gap-3">
+              <Avatar child={child} images={data.images} size="size-16" />
+              <div className="min-w-0 flex-1">
+                <h3 className="break-words text-xl font-extrabold leading-tight text-slate-900">{child.nickname}</h3>
+                <p className="break-words text-xs text-slate-500">{child.birthDate ? ageText(child.birthDate, today) || "Sắp chào đời" : "Chưa nhập ngày sinh"}</p>
+              </div>
+              <button type="button" className={ICON_BUTTON} aria-label={`Sửa hồ sơ ${child.nickname}`} onClick={() => onEdit(child)}><Pencil size={16} /></button>
+              <button type="button" className={ICON_BUTTON} aria-label={`${child.archived ? "Khôi phục" : "Lưu trữ"} hồ sơ ${child.nickname}`} disabled={data.saving} onClick={() => { void setArchived(child, !child.archived); }}>{child.archived ? <ArchiveRestore size={16} /> : <Archive size={16} />}</button>
             </div>
-            <button type="button" className={ICON_BUTTON} aria-label={`Sửa hồ sơ ${child.nickname}`} onClick={() => onEdit(child)}><Pencil size={16} /></button>
-            <button type="button" className={ICON_BUTTON} aria-label={`${child.archived ? "Khôi phục" : "Lưu trữ"} hồ sơ ${child.nickname}`} disabled={data.saving} onClick={() => { void setArchived(child, !child.archived); }}>{child.archived ? <ArchiveRestore size={16} /> : <Archive size={16} />}</button>
+            <Group title="Thông tin cá nhân">
+              {line("Họ tên", child.fullName)}
+              {line("Ngày sinh", child.birthDate && fullDate(child.birthDate))}
+              {line("Giới tính", child.gender === "female" ? "Bé gái" : child.gender === "male" ? "Bé trai" : "")}
+              {line("Ghi chú", child.note)}
+              {!child.fullName && !child.birthDate && !child.gender && !child.note && <p className="text-xs text-slate-500">Chưa nhập thêm thông tin</p>}
+            </Group>
+            {(child.allergies.length > 0 || child.likes.length > 0 || child.dislikes.length > 0) && <Group title="Dị ứng và khẩu vị">
+              {line("Dị ứng đã ghi nhận", child.allergies.join(", "))}
+              {line("Yêu thích", child.likes.join(", "))}
+              {line("Không thích", child.dislikes.join(", "))}
+            </Group>}
+            {(birthSummary(child) || child.history) && <Group title="Lúc sinh và tiền sử">
+              {birthSummary(child) && <p className="break-words text-xs text-slate-600">{birthSummary(child)}</p>}
+              {line("Tiền sử", child.history ?? "")}
+            </Group>}
+            {entries && !child.archived && <HealthSummary child={child} entries={entries} today={today} onOpen={onOpen} />}
           </div>
-          {[["Dị ứng đã ghi nhận", child.allergies], ["Yêu thích", child.likes], ["Không thích", child.dislikes]].map(([label, values]) => (values as string[]).length > 0 && <p key={label as string} className="break-words text-xs text-slate-600"><span className="font-semibold text-slate-800">{label as string}:</span> {(values as string[]).join(", ")}</p>)}
-          {birthSummary(child) && <p className="break-words text-xs text-slate-600">{birthSummary(child)}</p>}
-          {child.history && <p className="whitespace-pre-wrap break-words text-xs text-slate-600"><span className="font-semibold text-slate-800">Tiền sử:</span> {child.history}</p>}
-          {child.note && <p className="whitespace-pre-wrap break-words text-xs text-slate-600">{child.note}</p>}
         </article>)}
       </div>}
   </div>;

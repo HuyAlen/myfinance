@@ -107,7 +107,7 @@ export function useFamilyCare(userId: string, years: readonly number[]) {
   // Health history is loaded whole: whichever documents exist, plus the ones a new record goes to.
   const [healthKeys, setHealthKeys] = useState<string[] | null>(null);
   useEffect(() => { listHealthKeys(userId).then(setHealthKeys).catch(fail); }, [userId, retry, fail]);
-  const wantedHealth = healthKeys ? [...new Set([...healthKeys, "growth", "plans", String(new Date().getFullYear())])] : [];
+  const wantedHealth = healthKeys ? [...new Set([...healthKeys, "growth", "plans", "vaccines", String(new Date().getFullYear())])] : [];
   const health = usePartitions(HEALTH, userId, wantedHealth, retry, fail, run);
 
   const photoKey = library ? [...library.document.children, ...library.document.foods].map(i => i.photoId).filter(Boolean).join(",") : "";

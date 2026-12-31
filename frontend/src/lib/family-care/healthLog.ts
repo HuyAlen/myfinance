@@ -1,6 +1,6 @@
 /** Family Care P3 domain: growth and health records as the parent entered them.
  * Nothing here judges, diagnoses, ranks or suggests a dose. */
-import { isValidISODate } from "@/src/lib/date/calendarDate";
+import { formatLocalISODate, isValidISODate } from "@/src/lib/date/calendarDate";
 import { addMonths, isId } from "./familyCare";
 import { dateOf, instant, isStamp } from "./stamp";
 
@@ -28,15 +28,17 @@ export type MedicalVisit = Base & {
 };
 /** One dose actually given. `name` is kept so deleting a prescription never rewrites history. */
 export type MedicationIntake = Base & { kind: "intake"; medicationId: string; name: string; amount: string };
-export type HealthEntry = GrowthRecord | HealthEpisode | MedicationRecord | HealthLog | MedicalVisit | MedicationIntake;
+/** A vaccination the parent planned (`dueDate`) and/or recorded as given (`doneDate`). */
+export type VaccineRecord = Base & { kind: "vaccine"; name: string; dose: string; place: string; dueDate: string; time: string; doneDate: string };
+export type HealthEntry = GrowthRecord | HealthEpisode | MedicationRecord | HealthLog | MedicalVisit | MedicationIntake | VaccineRecord;
 export type HealthKind = HealthEntry["kind"];
 export type HealthDoc = { version: 1; entries: HealthEntry[] };
 export const emptyHealth = (): HealthDoc => ({ version: 1, entries: [] });
 
 /** Document an entry lives in: `health-<key>`. */
 export const healthKey = (e: HealthEntry) =>
-  e.kind === "growth" ? "growth" : e.kind === "episode" || e.kind === "medication" ? "plans" : e.at.slice(0, 4);
-export const isHealthKey = (key: string) => /^(growth|plans|\d{4})$/.test(key);
+  e.kind === "growth" ? "growth" : e.kind === "vaccine" ? "vaccines" : e.kind === "episode" || e.kind === "medication" ? "plans" : e.at.slice(0, 4);
+export const isHealthKey = (key: string) => /^(growth|plans|vaccines|\d{4})$/.test(key);
 
 /* ---------- validation ---------- */
 const object = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -58,6 +60,8 @@ function validEntry(e: unknown): boolean {
       str(e.other, 200) && within(e.temperature, HEALTH_LIMITS.temperature) && (e.condition === "" || oneOf(e.condition, CONDITIONS)) && link(e.episodeId);
     case "visit": return str(e.place, 120) && str(e.doctor, 80) && str(e.reason, 500) && str(e.conclusion, 1000) && str(e.advice, 1000) &&
       day(e.followUp) && link(e.episodeId);
+    case "vaccine": return filled(e.name, 80) && str(e.dose, 40) && str(e.place, 120) && day(e.dueDate) && day(e.doneDate) && Boolean(e.dueDate || e.doneDate) &&
+      (e.time === "" || (typeof e.time === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(e.time)));
     case "intake": return link(e.medicationId) && filled(e.name, 80) && str(e.amount, 60);
     default: return false;
   }
@@ -86,6 +90,11 @@ export function healthProblem(current: readonly HealthEntry[], incoming: readonl
       return "Không ghi nhận được thời điểm trong tương lai.";
     }
     const same = (kind: HealthKind) => current.some(e => e.id !== entry.id && e.kind === kind && e.childId === entry.childId && e.at === entry.at);
+    if (entry.kind === "vaccine") {
+      if (entry.doneDate > formatLocalISODate(new Date(latest))) return "Ngày đã tiêm không thể ở tương lai.";
+      const identity = (v: VaccineRecord) => [v.childId, v.name.trim().toLocaleLowerCase("vi"), v.dose.trim().toLocaleLowerCase("vi"), v.doneDate || v.dueDate].join("|");
+      if (current.some(e => e.id !== entry.id && e.kind === "vaccine" && identity(e) === identity(entry))) return "Mũi tiêm này đã có trong danh sách.";
+    }
     if (entry.kind === "growth" && same("growth")) return "Bé đã có lần đo vào đúng thời điểm này. Hãy sửa bản ghi đó.";
     if (entry.kind === "intake" && current.some(e => e.id !== entry.id && e.kind === "intake" && e.childId === entry.childId && e.at === entry.at && e.name === entry.name)) {
       return "Lần dùng thuốc này đã được ghi nhận.";
@@ -154,6 +163,3 @@ export function filterLogs(entries: readonly HealthEntry[], filter: LogFilter) {
     (!filter.from || dateOf(log.at) >= filter.from) && (!filter.to || dateOf(log.at) <= filter.to) &&
     (!query || [symptomText(log), log.note, log.other, episodes.get(log.episodeId) ?? ""].join(" ").toLocaleLowerCase("vi").includes(query)));
 }
-/** Visits whose follow-up date, typed by the parent, has not passed; soonest first. */
-export const upcomingFollowUps = (entries: readonly HealthEntry[], childIds: readonly string[], today: string) =>
-  ofKind(entries, "visit").filter(v => childIds.includes(v.childId) && v.followUp >= today).sort((a, b) => a.followUp.localeCompare(b.followUp));
