@@ -5,7 +5,7 @@ import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, X
 import { fullDate, shortDate, type Child } from "@/src/lib/family-care/familyCare";
 import { dateOf, stampOf } from "@/src/lib/family-care/stamp";
 import { formatNumber, growthSeries, METRICS, RANGES, type HealthEntry, type Metric } from "@/src/lib/family-care/healthLog";
-import { chip, CHILD_HEX, PANEL } from "./shared";
+import { CHILD_HEX, PANEL, Segmented } from "./shared";
 
 const dayOf = (t: number) => dateOf(stampOf(new Date(t)));
 
@@ -17,7 +17,7 @@ function MetricChart({ entries, kids, metric, label, unit, months, today }: {
   return <section className={PANEL + " grid grid-cols-1 content-start gap-2"} data-growth-chart={metric}>
     <h3 className="text-sm font-bold text-slate-900">{title}</h3>
     {!rows.length ? <p className="py-6 text-center text-sm text-slate-500">Chưa ghi nhận trong khoảng này.</p> : <>
-      <div className="h-60 min-w-0 text-slate-500">
+      <div className="h-48 min-w-0 text-slate-500">
         <ResponsiveContainer width="100%" height="100%" minWidth={0}>
           <LineChart data={rows} accessibilityLayer margin={{ top: 8, right: 16, bottom: 0, left: -12 }}>
             <CartesianGrid vertical={false} stroke="currentColor" strokeOpacity={0.15} />
@@ -40,9 +40,7 @@ export default function GrowthCharts({ entries, kids, today }: { entries: Health
   const groups = together || kids.length < 2 ? [kids] : kids.map(child => [child]);
   return <div className="grid min-w-0 grid-cols-1 gap-2">
     <div className="flex min-w-0 flex-wrap items-center gap-2">
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Khoảng thời gian">
-        {RANGES.map(([value, label]) => <button key={value} type="button" className={chip(months === value)} aria-pressed={months === value} onClick={() => setMonths(value)}>{label}</button>)}
-      </div>
+      <Segmented label="Khoảng thời gian" options={RANGES.map(([value, label]) => [String(value), label] as const)} value={String(months)} onChange={value => setMonths(Number(value))} />
       {kids.length > 1 && <label className="flex min-h-11 items-center gap-2 text-sm font-semibold text-slate-700">
         <input type="checkbox" className="size-5" checked={together} onChange={e => setTogether(e.target.checked)} />Hiển thị các bé trên cùng biểu đồ
       </label>}

@@ -25,8 +25,8 @@ function MealCard({ entry, data, actions, compact = false }: { entry: MealEntry;
   const warned = food ? allergyMatches(food, applied).length > 0 : false;
   const notes = [entry.note, ...applied.flatMap(c => entry.childNotes[c.id] ? [`${c.nickname}: ${entry.childNotes[c.id]}`] : [])].filter(Boolean);
   return <button type="button" data-meal-entry={entry.id} onPointerDown={e => actions.onPointerDown(entry.id, e)} onClickCapture={actions.onClickCapture} onClick={() => actions.onOpen(entry)}
-    className={`flex w-full min-w-0 select-none items-start gap-2 rounded-xl border border-slate-200 bg-white text-left hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-blue-500 [-webkit-touch-callout:none] ${compact ? "flex-col p-1.5" : "p-2"} ${actions.dragging?.id === entry.id ? "opacity-60 ring-2 ring-blue-500" : ""}`}>
-    {!compact && <Thumb src={food && data.images[food.photoId]} />}
+    className={`flex w-full min-w-0 select-none items-start gap-2 rounded-lg text-left hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-blue-500 [-webkit-touch-callout:none] ${compact ? "flex-col border border-slate-200 bg-white p-1.5" : "min-h-11 p-1"} ${actions.dragging?.id === entry.id ? "opacity-60 ring-2 ring-blue-500" : ""}`}>
+    {!compact && <Thumb src={food && data.images[food.photoId]} className="size-11 xl:size-16" />}
     <span className="grid w-full min-w-0 gap-1">
       <span className={`break-words font-bold text-slate-900 ${compact ? "text-xs" : "text-sm"}`}>{warned && <AlertTriangle size={13} className="mr-1 inline text-amber-600" aria-label="Có cảnh báo dị ứng" />}{entry.foodName}</span>
       <ChildTags ids={entry.childIds} kids={library.children} />
@@ -41,52 +41,23 @@ const zone = (date: string, slot: string, slotName: string, actions: MealActions
 });
 const OVER = "data-drop-over:outline-2 data-drop-over:outline-dashed data-drop-over:outline-blue-500";
 
-/** Every standard meal is listed so an unplanned one is visible. */
+const SLOT_ICONS: Record<MealSlot, LucideIcon> = { breakfast: Sunrise, snack_am: Apple, lunch: Sun, snack_pm: Cookie, dinner: Moon, other: UtensilsCrossed };
+
+/** One card for the day. Every standard meal is listed so an unplanned one is visible. */
 export function DayMeals({ date, data, entries, childId, actions }: ViewProps & { date: string }) {
   const groups = groupBySlot(entriesOn(entries, date, childId));
   const rows = [
     ...MEAL_SLOTS.filter(([slot]) => slot !== "other").map(([slot]) => ({ slot, slotName: "", key: slot as string, entries: groups.find(g => g.key === slot)?.entries ?? [] })),
     ...groups.filter(g => g.slot === "other"),
   ];
-  return <div className="grid min-w-0 gap-2" data-day-meals={date}>
-    {rows.map(row => <section key={row.key} className={`min-w-0 rounded-2xl border border-slate-200 bg-white p-2 ${OVER}`} {...zone(date, row.slot, row.slotName, actions)}>
-      <div className="flex min-w-0 items-center justify-between gap-2 pl-1">
-        <h3 className="min-w-0 break-words text-sm font-bold text-slate-800">{slotLabel(row)}{!row.entries.length && <span className="ml-2 text-xs font-medium text-slate-400">Chưa có món</span>}</h3>
-        <button type="button" className={ICON_BUTTON} aria-label={`Thêm món vào ${slotLabel(row)}`} onClick={() => actions.onAdd(date, row.slot, row.slotName)}><Plus size={18} /></button>
-      </div>
-      {row.entries.length > 0 && <div className="grid min-w-0 gap-1.5 lg:grid-cols-2 2xl:grid-cols-3">{row.entries.map(entry => <MealCard key={entry.id} entry={entry} data={data} actions={actions} />)}</div>}
-    </section>)}
-  </div>;
-}
-
-const SLOT_ICONS: Record<MealSlot, LucideIcon> = { breakfast: Sunrise, snack_am: Apple, lunch: Sun, snack_pm: Cookie, dinner: Moon, other: UtensilsCrossed };
-
-/** Today's plan as small cards; the full planner keeps its own views. */
-export function TodayMeals({ date, data, entries, childId, actions }: ViewProps & { date: string }) {
-  const library = data.library!;
-  const groups = groupBySlot(entriesOn(entries, date, childId));
-  const rows = [
-    ...MEAL_SLOTS.filter(([slot]) => slot !== "other").map(([slot]) => ({ slot, slotName: "", key: slot as string, entries: groups.find(g => g.key === slot)?.entries ?? [] })),
-    ...groups.filter(g => g.slot === "other"),
-  ];
-  return <div className="grid min-w-0 grid-cols-1 gap-2 min-[360px]:grid-cols-2 md:grid-cols-3" data-day-meals={date}>
-    {rows.map(row => { const Icon = SLOT_ICONS[row.slot]; return <section key={row.key} data-meal-slot={row.key} className={`flex min-w-0 flex-col gap-1.5 rounded-2xl border border-slate-200 bg-white p-2 ${OVER}`} {...zone(date, row.slot, row.slotName, actions)}>
-      <div className="flex min-w-0 items-center gap-1.5">
-        <Icon size={15} className="shrink-0 text-amber-600" aria-hidden="true" />
-        <h3 className="min-w-0 flex-1 break-words text-xs font-bold text-slate-800">{slotLabel(row)}</h3>
-        <button type="button" className={ICON_BUTTON} aria-label={`Thêm món vào ${slotLabel(row)}`} onClick={() => actions.onAdd(date, row.slot, row.slotName)}><Plus size={18} /></button>
-      </div>
-      {!row.entries.length ? <p className="text-xs text-slate-400">Chưa có món</p> : row.entries.map(entry => {
-        const food = library.foods.find(f => f.id === entry.foodId);
-        const image = food && data.images[food.photoId];
-        const warned = food ? allergyMatches(food, library.children.filter(c => entry.childIds.includes(c.id))).length > 0 : false;
-        return <button key={entry.id} type="button" data-meal-entry={entry.id} onPointerDown={e => actions.onPointerDown(entry.id, e)} onClickCapture={actions.onClickCapture} onClick={() => actions.onOpen(entry)}
-          className="grid w-full min-w-0 select-none gap-1 rounded-xl bg-slate-50 p-1.5 text-left hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-blue-500 [-webkit-touch-callout:none]">
-          {image && <Thumb src={image} className="h-20 w-full" />}
-          <span className="break-words text-sm font-bold text-slate-900">{warned && <AlertTriangle size={13} className="mr-1 inline text-amber-600" aria-label="Có cảnh báo dị ứng" />}{entry.foodName}</span>
-          <ChildTags ids={entry.childIds} kids={library.children} />
-        </button>;
-      })}
+  return <div className="@container flex h-full min-w-0 flex-col divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white" data-day-meals={date}>
+    {!entriesOn(entries, date, childId).length && <p className="px-3 py-2 text-xs text-slate-500">Chưa lên món cho ngày này. Bấm + ở từng bữa để thêm.</p>}
+    {rows.map(row => { const Icon = SLOT_ICONS[row.slot]; return <section key={row.key} data-meal-slot={row.key} className={`grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] content-center items-center gap-x-2 px-2 py-1 sm:px-3 @min-[34rem]:grid-cols-[9rem_minmax(0,1fr)_auto] ${OVER}`} {...zone(date, row.slot, row.slotName, actions)}>
+      <h3 className="flex min-w-0 items-center gap-2 break-words text-sm font-bold text-slate-800"><Icon size={16} className="shrink-0 text-amber-600" aria-hidden="true" />{slotLabel(row)}
+        {!row.entries.length && <span className="font-medium text-slate-400 @min-[34rem]:hidden" aria-label="Chưa có món">—</span>}</h3>
+      <button type="button" className={ICON_BUTTON + " @min-[34rem]:order-last"} aria-label={`Thêm món vào ${slotLabel(row)}`} onClick={() => actions.onAdd(date, row.slot, row.slotName)}><Plus size={18} /></button>
+      {row.entries.length > 0 ? <div className="col-span-2 grid min-w-0 gap-1 pb-1 @min-[34rem]:col-span-1 @min-[34rem]:py-1 @min-[46rem]:grid-cols-2 @min-[68rem]:grid-cols-3">{row.entries.map(entry => <MealCard key={entry.id} entry={entry} data={data} actions={actions} />)}</div>
+        : <span className="hidden text-sm text-slate-400 @min-[34rem]:block" aria-hidden="true">—</span>}
     </section>; })}
   </div>;
 }

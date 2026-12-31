@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useSearchParams } from "next/navigation";
-import { Baby, CalendarCheck, CalendarDays, ChevronLeft, ChevronRight, Copy, HeartPulse, LayoutTemplate, Plus, ReceiptText, RefreshCw, Sprout, Syringe, UserRound, UtensilsCrossed } from "lucide-react";
+import { CalendarCheck, CalendarDays, ChevronLeft, ChevronRight, Copy, HeartPulse, LayoutTemplate, Plus, ReceiptText, RefreshCw, Sprout, Syringe, UserRound, UserRoundPlus, UtensilsCrossed } from "lucide-react";
 import { useAuth } from "@/src/components/auth/AuthProvider";
 import { useSuppressGlobalFabsWhileOpen } from "@/src/components/layout/FabVisibilityProvider";
 import FormattedDateInput from "@/src/components/ui/FormattedDateInput";
@@ -11,7 +11,7 @@ import { useToast } from "@/src/components/ui/ToastProvider";
 import { formatLocalISODate } from "@/src/lib/date/calendarDate";
 import { DEFAULT_DATE_DISPLAY_FORMAT } from "@/src/lib/date/dateDisplay";
 import {
-  addDays, addMonths, fullDate, monthDates, placeEntry, findDuplicate, shortDate,
+  addDays, addMonths, fullDate, LIMITS, monthDates, placeEntry, findDuplicate, shortDate,
   WEEKDAY_LONG, weekDates, weekdayOf, yearOf, type Child, type MealEntry, type MealSlot,
 } from "@/src/lib/family-care/familyCare";
 import { useFamilyCare } from "@/src/lib/family-care/useFamilyCare";
@@ -25,8 +25,8 @@ import DevelopmentTab, { TodayMilestones, type DevSection, type OpenDev } from "
 import ChildProfiles, { ChildEditor, newChild } from "./ChildProfiles";
 import FoodLibrary from "./FoodLibrary";
 import { CopyDialog, EntryDialog, newEntry, TemplateDialog, type EntryDraft } from "./MealDialogs";
-import { DayMeals, MonthGrid, TodayMeals, WeekGrid, WeekStrip, type MealActions } from "./MealViews";
-import { Avatar, chip, Empty, ICON_BUTTON, PANEL, PRIMARY, SECONDARY, TabBar } from "./shared";
+import { DayMeals, MonthGrid, WeekGrid, WeekStrip, type MealActions } from "./MealViews";
+import { Avatar, Empty, ICON_BUTTON, LINK, PANEL, PRIMARY, SECONDARY, Segmented, TabBar } from "./shared";
 import { publishFamily } from "@/src/lib/family-care/reminderStore";
 import { periodRange } from "@/src/lib/family-care/expenses";
 import { useChildFinance } from "@/src/lib/family-care/useChildFinance";
@@ -36,6 +36,8 @@ import { ExpenseTab, ProfileExpenses, recordCost, TodayExpenses, type ExpenseDia
 
 const TABS = [["today", "Hôm nay", CalendarCheck], ["plan", "Thực đơn", CalendarDays], ["health", "Sức khỏe", HeartPulse], ["vaccines", "Tiêm chủng", Syringe], ["development", "Phát triển", Sprout], ["expenses", "Chi phí", ReceiptText], ["foods", "Kho món ăn", UtensilsCrossed], ["profiles", "Hồ sơ", UserRound]] as const;
 type Tab = typeof TABS[number][0];
+const MODES = [["day", "Ngày"], ["week", "Tuần"], ["month", "Tháng"]] as const;
+const pill = (on: boolean) => `inline-flex min-h-11 min-w-0 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-1.5 text-sm sm:gap-1.5 sm:px-3 font-semibold focus-visible:ring-2 focus-visible:ring-blue-500 ${on ? "border-blue-600 bg-blue-50 text-blue-700" : "border-transparent text-slate-600 hover:bg-slate-100"}`;
 const isTab = (v: string | null): v is Tab => TABS.some(([key]) => key === v);
 type Mode = "day" | "week" | "month";
 
@@ -54,11 +56,11 @@ function Skeleton() {
 
 function DateNav({ label, date, step, onChange, today }: { label: string; date: string; step: (direction: -1 | 1) => string; onChange: (date: string) => void; today: string }) {
   return <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-    <button type="button" className={ICON_BUTTON + " border border-slate-200"} aria-label="Lùi lại" onClick={() => onChange(step(-1))}><ChevronLeft size={18} /></button>
-    <p className="min-w-0 flex-1 text-center text-sm font-bold text-slate-900 sm:flex-none sm:min-w-52" data-date-label>{label}</p>
-    <button type="button" className={ICON_BUTTON + " border border-slate-200"} aria-label="Tiến tới" onClick={() => onChange(step(1))}><ChevronRight size={18} /></button>
-    <button type="button" className={SECONDARY} disabled={date === today} onClick={() => onChange(today)}>Hôm nay</button>
-    <div className="w-48 min-w-0"><label htmlFor="family-care-date" className="sr-only">Chọn ngày</label><FormattedDateInput id="family-care-date" format={DEFAULT_DATE_DISPLAY_FORMAT} min="2000-01-01" max="2100-12-31" value={date} onChange={value => { if (value) onChange(value); }} /></div>
+    <button type="button" className={ICON_BUTTON} aria-label="Lùi lại" onClick={() => onChange(step(-1))}><ChevronLeft size={18} /></button>
+    <p className="min-w-0 flex-1 text-center text-sm font-bold text-slate-900 sm:flex-none sm:min-w-36" data-date-label>{label}</p>
+    <button type="button" className={ICON_BUTTON} aria-label="Tiến tới" onClick={() => onChange(step(1))}><ChevronRight size={18} /></button>
+    <button type="button" className={LINK} disabled={date === today} onClick={() => onChange(today)}>Hôm nay</button>
+    <div className="w-full min-w-0 min-[460px]:w-44 [&_p]:sr-only"><label htmlFor="family-care-date" className="sr-only">Chọn ngày</label><FormattedDateInput id="family-care-date" format={DEFAULT_DATE_DISPLAY_FORMAT} min="2000-01-01" max="2100-12-31" value={date} onChange={value => { if (value) onChange(value); }} /></div>
   </div>;
 }
 
@@ -153,53 +155,62 @@ function Workspace({ userId }: { userId: string }) {
     <button type="button" className={PRIMARY} onClick={() => setChildDraft(newChild())}><Plus size={16} />Thêm bé</button></Empty>;
   const viewProps = { data, entries, childId: selectedChild, actions };
 
-  return <RecordCostProvider value={recordCost(data, finance, (dialog, closeForm) => { closeForm(); openExpense(dialog); })}><div className="grid min-w-0 gap-3" data-family-care="ready">
-    <div className="flex min-w-0 gap-2 overflow-x-auto overscroll-x-contain p-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="group" aria-label="Chọn bé">
-      <button type="button" className={chip(!selectedChild)} aria-pressed={!selectedChild} onClick={() => setChildId("")}>Tất cả các bé</button>
-      {active.map(child => <button key={child.id} type="button" className={chip(selectedChild === child.id)} aria-pressed={selectedChild === child.id} onClick={() => setChildId(child.id)}>
-        <Avatar child={child} images={data.images} size="size-6" />{child.nickname}
-      </button>)}
-      <button type="button" className={chip(false) + " border-dashed"} onClick={() => setChildDraft(newChild())}><Baby size={16} />Thêm bé</button>
-    </div>
-    <TabBar tabs={TABS} value={tab} onChange={setTab} label="Chăm sóc con cái" />
+  return <RecordCostProvider value={recordCost(data, finance, (dialog, closeForm) => { closeForm(); openExpense(dialog); })}><div className="mx-auto grid w-full min-w-0 max-w-[100rem] gap-3" data-family-care="ready">
+    <header className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white" data-family-header>
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 px-2 py-2 sm:px-4">
+        <div className="min-w-0">
+          <p className="text-xs font-semibold text-slate-500">Chăm sóc con cái</p>
+          <p className="break-words text-base font-extrabold text-slate-900">{WEEKDAY_LONG[weekdayOf(today)]}, {fullDate(today)}</p>
+        </div>
+        <div className="flex min-w-0 max-w-full items-center gap-1">
+          <div className="flex min-w-0 gap-0 overflow-x-auto overscroll-x-contain p-0.5 sm:gap-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="group" aria-label="Chọn bé">
+            <button type="button" className={pill(!selectedChild)} aria-pressed={!selectedChild} aria-label="Tất cả các bé" onClick={() => setChildId("")}>Tất cả</button>
+            {active.map(child => <button key={child.id} type="button" className={pill(selectedChild === child.id)} aria-pressed={selectedChild === child.id} onClick={() => setChildId(child.id)}>
+              <Avatar child={child} images={data.images} size="size-6" />{child.nickname}
+            </button>)}
+          </div>
+          <button type="button" className={ICON_BUTTON + " border border-dashed border-slate-300"} aria-label="Thêm bé" title="Thêm bé" disabled={library.children.length >= LIMITS.children} onClick={() => setChildDraft(newChild())}><UserRoundPlus size={18} /></button>
+        </div>
+      </div>
+      <TabBar tabs={TABS} value={tab} onChange={setTab} label="Chăm sóc con cái" />
+    </header>
     {!entryDraft && !childDraft && !dialog && !healthDraft && !devDraft && !expenseDialog && tab !== "foods" && <SaveError message={data.error} onDismiss={data.clearError} />}
     {data.saving && <p role="status" className="text-xs font-semibold text-blue-700">Đang lưu…</p>}
 
-    {tab === "today" && (!active.length ? needChild : <div className="grid min-w-0 grid-cols-1 gap-3" data-care-dashboard>
-      <p className="text-sm font-bold text-slate-900">{WEEKDAY_LONG[weekdayOf(today)]}, {fullDate(today)}</p>
+    {tab === "today" && (!active.length ? needChild : <div className="@container grid min-w-0 grid-cols-1 gap-3" data-care-dashboard>
       {!data.healthLoaded ? <Skeleton /> : <>
         <ChildOverview entries={healthEntries} kids={shownKids} images={data.images} today={today} onProfile={id => { setChildId(id); setTab("profiles"); }} />
         <HealthShortcuts open={openHealth} />
       </>}
-      <div className="grid min-w-0 grid-cols-1 gap-3 xl:grid-cols-[minmax(0,1fr)_22rem]">
-        <section className="grid min-w-0 grid-cols-1 content-start gap-2" data-today-menu>
+      <div className="grid min-w-0 grid-cols-1 gap-3 @min-[58rem]:grid-cols-12">
+        <section className="grid min-w-0 grid-cols-1 grid-rows-[auto_1fr] gap-1 @min-[58rem]:col-span-8" data-today-menu>
           <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-bold text-slate-900">Thực đơn hôm nay</h2>
-            <button type="button" className={SECONDARY} onClick={() => { setDate(today); setTab("plan"); }}>Mở thực đơn</button>
+            <button type="button" className={LINK} onClick={() => { setDate(today); setTab("plan"); }}>Mở thực đơn</button>
           </div>
-          {!data.meals[yearOf(today)] ? <Skeleton /> : <TodayMeals date={today} {...viewProps} />}
+          {!data.meals[yearOf(today)] ? <Skeleton /> : <DayMeals date={today} {...viewProps} />}
         </section>
-        {data.healthLoaded && <Appointments entries={healthEntries} kids={shownKids} today={today} open={openHealth} onMore={() => setTab("vaccines")} />}
+        <div className="grid min-w-0 grid-cols-1 content-start gap-3 @min-[58rem]:col-span-4">
+          {data.healthLoaded && <Appointments entries={healthEntries} kids={shownKids} today={today} open={openHealth} limit={3} onMore={() => setTab("vaccines")} />}
+          <TodayExpenses data={data} finance={finance} kids={shownKids} today={today} onMore={() => { setExpenseFilter(f => ({ ...f, period: "month", childId: selectedChild })); setTab("expenses"); }} />
+          {data.development && <TodayMilestones data={data} entries={data.development} kids={shownKids} everyone={library.children} open={openDev} view={setViewer}
+            onMore={() => { setDevSection("timeline"); setTab("development"); }} />}
+        </div>
       </div>
-      <TodayExpenses data={data} finance={finance} kids={shownKids} today={today} onMore={() => { setExpenseFilter(f => ({ ...f, period: "month", childId: selectedChild })); setTab("expenses"); }} />
-      {data.development && <TodayMilestones data={data} entries={data.development} kids={shownKids} everyone={library.children} open={openDev} view={setViewer}
-        onMore={() => { setDevSection("timeline"); setTab("development"); }} />}
     </div>)}
 
     {tab === "plan" && (!active.length ? needChild : <div className="grid min-w-0 gap-2">
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-        <div className="flex gap-1.5" role="group" aria-label="Chế độ xem">
-          {(["day", "week", "month"] as const).map(value => <button key={value} type="button" className={chip(mode === value)} aria-pressed={mode === value} onClick={() => setMode(value)}>{value === "day" ? "Ngày" : value === "week" ? "Tuần" : "Tháng"}</button>)}
-        </div>
-        <div className="flex min-w-0 flex-wrap gap-1.5">
-          <button type="button" className={SECONDARY} onClick={() => { data.clearError(); setDialog("copy"); }}><Copy size={16} />Sao chép</button>
-          <button type="button" className={SECONDARY} onClick={() => { data.clearError(); setDialog("template"); }}><LayoutTemplate size={16} />Mẫu</button>
+      <div className={PANEL + " flex min-w-0 flex-wrap items-center justify-between gap-2 p-2!"}>
+        <Segmented label="Chế độ xem" options={MODES} value={mode} onChange={setMode} />
+        <DateNav date={date} today={today} onChange={setDate}
+          label={mode === "day" ? `${WEEKDAY_LONG[weekdayOf(date)]}, ${fullDate(date)}` : mode === "week" ? `${shortDate(week[0])} – ${shortDate(week[6])}/${week[6].slice(0, 4)}` : `Tháng ${Number(date.slice(5, 7))}/${date.slice(0, 4)}`}
+          step={direction => mode === "month" ? addMonths(date, direction) : addDays(date, direction * (mode === "week" ? 7 : 1))} />
+        <div className="flex min-w-0 flex-wrap gap-1">
+          <button type="button" className={LINK} onClick={() => { data.clearError(); setDialog("copy"); }}><Copy size={16} />Sao chép</button>
+          <button type="button" className={LINK} onClick={() => { data.clearError(); setDialog("template"); }}><LayoutTemplate size={16} />Mẫu</button>
           <button type="button" className={PRIMARY} onClick={() => actions.onAdd(date, "lunch")}><Plus size={16} />Thêm món</button>
         </div>
       </div>
-      <DateNav date={date} today={today} onChange={setDate}
-        label={mode === "day" ? `${WEEKDAY_LONG[weekdayOf(date)]}, ${fullDate(date)}` : mode === "week" ? `${shortDate(week[0])} – ${shortDate(week[6])}/${week[6].slice(0, 4)}` : `Tháng ${Number(date.slice(5, 7))}/${date.slice(0, 4)}`}
-        step={direction => mode === "month" ? addMonths(date, direction) : addDays(date, direction * (mode === "week" ? 7 : 1))} />
       {!loaded ? <Skeleton /> : mode === "month" ? <MonthGrid date={date} today={today} entries={entries} childId={selectedChild} onPickDay={openDay} />
         : mode === "day" ? <>
           <WeekStrip dates={week} selected={date} today={today} entries={entries} childId={selectedChild} onPick={setDate} />
@@ -211,7 +222,7 @@ function Workspace({ userId }: { userId: string }) {
             <DayMeals date={date} {...viewProps} />
           </div>
         </div>}
-      <p className="text-xs text-slate-500">Kéo để sắp xếp hoặc đổi bữa (trên điện thoại: nhấn giữ). Cũng có thể chạm vào món để đổi ngày, đổi bữa hoặc thứ tự.</p>
+      <p className="text-xs text-slate-500">Kéo (điện thoại: nhấn giữ) hoặc chạm vào món để đổi ngày, bữa và thứ tự.</p>
     </div>)}
 
     {tab === "health" && (!active.length ? needChild : !data.healthLoaded ? <Skeleton />
