@@ -5,8 +5,11 @@ import { useState, type ChangeEvent, type ReactNode } from "react";
 import { AlertTriangle, ImagePlus, UtensilsCrossed } from "lucide-react";
 import { useEffect, useRef } from "react";
 import type { LucideIcon } from "lucide-react";
+import FormattedDateInput from "@/src/components/ui/FormattedDateInput";
+import { DEFAULT_DATE_DISPLAY_FORMAT } from "@/src/lib/date/dateDisplay";
 import { SaveError } from "@/src/components/ui/SaveError";
-import { allergyMatches, LIMITS, type Child, type ChildColor, type Food } from "@/src/lib/family-care/familyCare";
+import { thumbnail } from "@/src/lib/family-care/photo";
+import { allergyMatches, type Child, type ChildColor, type Food } from "@/src/lib/family-care/familyCare";
 
 export const PANEL = "min-w-0 rounded-2xl border border-slate-200 bg-white p-3 sm:p-4";
 export const BUTTON = "inline-flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50";
@@ -68,6 +71,13 @@ export function TabBar<K extends string>({ tabs, value, onChange, label }: { tab
   </div>;
 }
 
+export function DateField({ id, label, value, onChange, onValid, max }: { id: string; label: string; value: string; onChange: (v: string) => void; onValid: (ok: boolean) => void; max?: string }) {
+  return <div className="grid min-w-0 content-start gap-1.5">
+    <label htmlFor={id} className="text-sm font-semibold text-slate-700">{label}</label>
+    <FormattedDateInput id={id} format={DEFAULT_DATE_DISPLAY_FORMAT} min="2000-01-01" max={max ?? "2100-12-31"} value={value} onChange={onChange} onValidityChange={onValid} />
+  </div>;
+}
+
 export function Field({ label, children }: { label: string; children: ReactNode }) {
   return <label className="grid min-w-0 gap-1.5 text-sm font-semibold text-slate-700">{label}{children}</label>;
 }
@@ -106,24 +116,6 @@ export function AllergyWarning({ food, kids }: { food: Pick<Food, "name" | "ingr
   </div>;
 }
 
-/** Shrinks to a small JPEG in the browser; the original file is never uploaded. */
-async function thumbnail(file: File) {
-  const bitmap = await createImageBitmap(file).catch(() => { throw new Error("Không đọc được ảnh. Hãy chọn tệp ảnh khác."); });
-  for (const [edge, quality] of [[320, 0.8], [240, 0.75], [160, 0.7]] as const) {
-    const scale = Math.min(1, edge / Math.max(bitmap.width, bitmap.height));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-    const context = canvas.getContext("2d");
-    if (!context) break;
-    context.fillStyle = "#fff";
-    context.fillRect(0, 0, canvas.width, canvas.height);
-    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    const data = canvas.toDataURL("image/jpeg", quality);
-    if (data.length <= LIMITS.image) return data;
-  }
-  throw new Error("Không nén được ảnh đủ nhỏ.");
-}
 export function PhotoField({ value, src, onChange, addImage }: {
   value: string; src?: string; onChange: (photoId: string) => void; addImage: (data: string) => Promise<string>;
 }) {

@@ -1,4 +1,6 @@
 import { supabase } from "@/src/lib/supabase";
+import { emptyDevelopment, validateDevelopment, type DevelopmentDoc } from "./development";
+import { PHOTO_LIMIT } from "./photo";
 import { emptyHealth, isHealthKey, validateHealth, type HealthDoc } from "./healthLog";
 import { emptyLibrary, emptyMeals, isId, LIMITS, validateLibrary, validateMeals, type Library, type MealYear } from "./familyCare";
 
@@ -53,6 +55,7 @@ async function saveDoc<T>(userId: string, doc: string, document: T, revision: nu
   const { data, error } = await query.select("revision").maybeSingle();
   await verifyOwner(userId);
   if (missingTable(error?.code)) throw new SetupError();
+  if (error?.code === "23514" && (doc === "development" || doc.startsWith("photo-"))) throw new SetupError("Máy chủ từ chối lưu: chưa chạy migration Family Care P5, hoặc dữ liệu vượt giới hạn.");
   if (error?.code === "23514" && doc === "health-vaccines") throw new SetupError("Máy chủ chưa nhận được sổ tiêm chủng. Cần chạy migration Family Care P4.");
   if (error?.code === "23514" && doc.startsWith("health-")) throw new SetupError("Máy chủ chưa nhận được hồ sơ sức khỏe. Cần chạy migration Family Care P3.");
   if (error?.code === "23505" || (!error && !data)) throw new ConflictError();
@@ -99,9 +102,13 @@ export async function loadReminderSources(userId: string, year: number) {
   };
 }
 
+export const loadDevelopment = (userId: string) => loadDoc<DevelopmentDoc>(userId, "development", emptyDevelopment, validateDevelopment);
+export const saveDevelopment = async (userId: string, document: DevelopmentDoc, revision: number | null) =>
+  saveDoc(userId, "development", validateDevelopment(document), revision);
+
 /** Thumbnails are their own rows so the library stays small. Never a public URL. */
-const isImage = (data: unknown): data is string =>
-  typeof data === "string" && data.length <= LIMITS.image && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(data);
+const isPicture = (data: unknown, limit: number): data is string =>
+  typeof data === "string" && data.length <= limit && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(data);
 
 export async function loadImages(userId: string, ids: readonly string[]): Promise<Record<string, string>> {
   const docs = ids.filter(isId).map(id => `image-${id}`);
@@ -121,10 +128,27 @@ export async function loadImages(userId: string, ids: readonly string[]): Promis
   }
   return Object.fromEntries(rows.flatMap(row => {
     const data = (row.document as { data?: unknown } | null)?.data;
-    return isImage(data) ? [[row.doc.slice("image-".length), data]] : [];
+    return isPicture(data, LIMITS.image) ? [[row.doc.slice("image-".length), data]] : [];
   }));
 }
-export async function saveImage(userId: string, id: string, data: string) {
-  if (!isId(id) || !isImage(data)) throw new Error("Ảnh không hợp lệ hoặc quá lớn.");
-  await saveDoc(userId, `image-${id}`, { version: 1, data }, null);
+async function savePicture(userId: string, doc: string, id: string, data: string, limit: number) {
+  if (!isId(id) || !isPicture(data, limit)) throw new Error("Ảnh không hợp lệ hoặc quá lớn.");
+  // An id is used for one picture only, so "already there" means an earlier try got through.
+  await saveDoc(userId, doc, { version: 1, data }, null).catch(e => { if (!(e instanceof ConflictError)) throw e; });
+}
+export const saveImage = (userId: string, id: string, data: string) => savePicture(userId, `image-${id}`, id, data, LIMITS.image);
+export const savePhoto = (userId: string, id: string, data: string) => savePicture(userId, `photo-${id}`, id, data, PHOTO_LIMIT);
+export async function loadPhoto(userId: string, id: string): Promise<string | null> {
+  if (!isId(id)) return null;
+  const row = await loadDoc<{ data?: unknown }>(userId, `photo-${id}`, () => ({}), raw => raw as { data?: unknown });
+  return isPicture(row.document.data, PHOTO_LIMIT) ? row.document.data : null;
+}
+/** Removes both sizes. Call only for pictures no record shows any more. */
+export async function deletePictures(userId: string, ids: readonly string[]) {
+  const docs = ids.filter(isId).flatMap(id => [`image-${id}`, `photo-${id}`]);
+  if (!docs.length) return;
+  await verifyOwner(userId);
+  if (LOCAL_UI_MODE) { for (const doc of docs) localStorage.removeItem(demoKey(userId, doc)); return; }
+  const { error } = await supabase.from(TABLE).delete().eq("user_id", userId).in("doc", docs);
+  if (error) throw new Error("Chưa xóa được ảnh không còn dùng.");
 }

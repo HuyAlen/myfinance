@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useSearchParams } from "next/navigation";
-import { Baby, CalendarCheck, CalendarDays, ChevronLeft, ChevronRight, Copy, HeartPulse, LayoutTemplate, Plus, RefreshCw, Syringe, UserRound, UtensilsCrossed } from "lucide-react";
+import { Baby, CalendarCheck, CalendarDays, ChevronLeft, ChevronRight, Copy, HeartPulse, LayoutTemplate, Plus, RefreshCw, Sprout, Syringe, UserRound, UtensilsCrossed } from "lucide-react";
 import { useAuth } from "@/src/components/auth/AuthProvider";
 import { useSuppressGlobalFabsWhileOpen } from "@/src/components/layout/FabVisibilityProvider";
 import FormattedDateInput from "@/src/components/ui/FormattedDateInput";
@@ -20,6 +20,8 @@ import HealthDialog, { type HealthDraft } from "./HealthDialog";
 import { HealthTab, type HealthSection } from "./HealthViews";
 import { Appointments, ChildOverview, HealthShortcuts } from "./TodayViews";
 import VaccineTab from "./VaccineViews";
+import { DevelopmentDialog, PhotoViewer, type DevDraft, type ViewerItem } from "./DevelopmentDialogs";
+import DevelopmentTab, { TodayMilestones, type DevSection, type OpenDev } from "./DevelopmentViews";
 import ChildProfiles, { ChildEditor, newChild } from "./ChildProfiles";
 import FoodLibrary from "./FoodLibrary";
 import { CopyDialog, EntryDialog, newEntry, TemplateDialog, type EntryDraft } from "./MealDialogs";
@@ -27,7 +29,7 @@ import { DayMeals, MonthGrid, TodayMeals, WeekGrid, WeekStrip, type MealActions 
 import { Avatar, chip, Empty, ICON_BUTTON, PANEL, PRIMARY, SECONDARY, TabBar } from "./shared";
 import { publishFamily } from "@/src/lib/family-care/reminderStore";
 
-const TABS = [["today", "Hôm nay", CalendarCheck], ["plan", "Thực đơn", CalendarDays], ["health", "Sức khỏe", HeartPulse], ["vaccines", "Tiêm chủng", Syringe], ["foods", "Kho món ăn", UtensilsCrossed], ["profiles", "Hồ sơ", UserRound]] as const;
+const TABS = [["today", "Hôm nay", CalendarCheck], ["plan", "Thực đơn", CalendarDays], ["health", "Sức khỏe", HeartPulse], ["vaccines", "Tiêm chủng", Syringe], ["development", "Phát triển", Sprout], ["foods", "Kho món ăn", UtensilsCrossed], ["profiles", "Hồ sơ", UserRound]] as const;
 type Tab = typeof TABS[number][0];
 const isTab = (v: string | null): v is Tab => TABS.some(([key]) => key === v);
 type Mode = "day" | "week" | "month";
@@ -75,6 +77,9 @@ function Workspace({ userId }: { userId: string }) {
   const [dialog, setDialog] = useState<"copy" | "template" | null>(null);
   const [healthDraft, setHealthDraft] = useState<HealthDraft | null>(null);
   const [section, setSection] = useState<HealthSection>("growth");
+  const [devSection, setDevSection] = useState<DevSection>("overview");
+  const [devDraft, setDevDraft] = useState<DevDraft | null>(null);
+  const [viewer, setViewer] = useState<ViewerItem | null>(null);
 
   const week = weekDates(date);
   const visible = tab === "plan" && mode === "month" ? monthDates(date) : [...week, addDays(date, 7)];
@@ -106,6 +111,11 @@ function Workspace({ userId }: { userId: string }) {
     // Measuring is usually done for everyone at once; a child left blank is simply skipped.
     setHealthDraft({ kind: healthKind, childIds: healthKind === "growth" || healthKind === "vaccine" ? shownKids.map(c => c.id) : oneChild, ...extra });
   };
+  const openDev: OpenDev = draft => {
+    data.clearError(); setViewer(null);
+    setDevDraft({ childIds: oneChild, ...draft } as DevDraft);
+  };
+  const editChild = (child: Child) => { data.clearError(); setChildDraft(child); };
   // Keeps the bell and the planner calendar in step with what was just saved.
   useEffect(() => {
     if (data.library && data.healthLoaded) publishFamily(userId, data.library.children, Object.values(data.health).flatMap(row => row.document.entries));
@@ -120,7 +130,7 @@ function Workspace({ userId }: { userId: string }) {
   if (!library) return <Skeleton />;
 
   const loaded = visible.every(day => data.meals[yearOf(day)]);
-  const needChild = <Empty title="Chưa có hồ sơ bé"><p className="text-sm text-slate-500">Thêm hồ sơ để lập thực đơn, theo dõi sức khỏe và tiêm chủng.</p>
+  const needChild = <Empty title="Chưa có hồ sơ bé"><p className="text-sm text-slate-500">Thêm hồ sơ để lập thực đơn, theo dõi sức khỏe, tiêm chủng và phát triển.</p>
     <button type="button" className={PRIMARY} onClick={() => setChildDraft(newChild())}><Plus size={16} />Thêm bé</button></Empty>;
   const viewProps = { data, entries, childId: selectedChild, actions };
 
@@ -133,7 +143,7 @@ function Workspace({ userId }: { userId: string }) {
       <button type="button" className={chip(false) + " border-dashed"} onClick={() => setChildDraft(newChild())}><Baby size={16} />Thêm bé</button>
     </div>
     <TabBar tabs={TABS} value={tab} onChange={setTab} label="Chăm sóc con cái" />
-    {!entryDraft && !childDraft && !dialog && !healthDraft && tab !== "foods" && <SaveError message={data.error} onDismiss={data.clearError} />}
+    {!entryDraft && !childDraft && !dialog && !healthDraft && !devDraft && tab !== "foods" && <SaveError message={data.error} onDismiss={data.clearError} />}
     {data.saving && <p role="status" className="text-xs font-semibold text-blue-700">Đang lưu…</p>}
 
     {tab === "today" && (!active.length ? needChild : <div className="grid min-w-0 grid-cols-1 gap-3" data-care-dashboard>
@@ -152,6 +162,8 @@ function Workspace({ userId }: { userId: string }) {
         </section>
         {data.healthLoaded && <Appointments entries={healthEntries} kids={shownKids} today={today} open={openHealth} onMore={() => setTab("vaccines")} />}
       </div>
+      {data.development && <TodayMilestones data={data} entries={data.development} kids={shownKids} everyone={library.children} open={openDev} view={setViewer}
+        onMore={() => { setDevSection("timeline"); setTab("development"); }} />}
     </div>)}
 
     {tab === "plan" && (!active.length ? needChild : <div className="grid min-w-0 gap-2">
@@ -188,12 +200,18 @@ function Workspace({ userId }: { userId: string }) {
     {tab === "vaccines" && (!active.length ? needChild : !data.healthLoaded ? <Skeleton />
       : <VaccineTab entries={healthEntries} kids={shownKids} everyone={library.children} today={today} open={openHealth} />)}
 
+    {tab === "development" && (!active.length ? needChild : !data.development ? <Skeleton />
+      : <DevelopmentTab data={data} entries={data.development} kids={shownKids} everyone={library.children} today={today} section={devSection} onSection={setDevSection} open={openDev} view={setViewer} onEditChild={editChild} />)}
+
     {tab === "foods" && <FoodLibrary data={data} />}
-    {tab === "profiles" && <ChildProfiles data={data} childId={selectedChild} entries={data.healthLoaded ? healthEntries : null} today={today} onOpen={setTab} onEdit={child => { data.clearError(); setChildDraft(child); }} />}
+    {tab === "profiles" && <ChildProfiles data={data} childId={selectedChild} entries={data.healthLoaded ? healthEntries : null} today={today} onOpen={setTab} onEdit={editChild} development={data.development}
+      onDevelopment={(id, next) => { setChildId(id); setDevSection(next); setTab("development"); }} />}
 
     {entryDraft && <EntryDialog key={entryDraft.entry.id} draft={entryDraft} data={data} entries={entries} onClose={() => { setEntryDraft(null); data.clearError(); }} />}
     {childDraft && <ChildEditor key={childDraft.id} child={childDraft} data={data} onClose={() => { setChildDraft(null); data.clearError(); }} />}
     {healthDraft && <HealthDialog key={healthDraft.entry?.id ?? healthDraft.kind} draft={healthDraft} data={data} entries={healthEntries} onClose={() => { setHealthDraft(null); data.clearError(); }} />}
+    {devDraft && data.development && <DevelopmentDialog key={devDraft.entry?.id ?? devDraft.kind} draft={devDraft} data={data} entries={data.development} onClose={() => { setDevDraft(null); data.clearError(); }} />}
+    {viewer && <PhotoViewer item={viewer} data={data} onClose={() => setViewer(null)} />}
     {dialog === "copy" && <CopyDialog data={data} date={date} onClose={() => { setDialog(null); data.clearError(); }} />}
     {dialog === "template" && <TemplateDialog data={data} date={date} onClose={() => { setDialog(null); data.clearError(); }} />}
   </div>;

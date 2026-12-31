@@ -4,16 +4,14 @@ import { useState, type FormEvent } from "react";
 import { HeartPulse, Trash2 } from "lucide-react";
 import AppModal from "@/src/components/ui/AppModal";
 import ConfirmDialog, { type PendingConfirm } from "@/src/components/ui/ConfirmDialog";
-import FormattedDateInput from "@/src/components/ui/FormattedDateInput";
 import { useToast } from "@/src/components/ui/ToastProvider";
-import { DEFAULT_DATE_DISPLAY_FORMAT } from "@/src/lib/date/dateDisplay";
 import { currentStamp, dateOf, instant, stamp, stampOf, timeOf } from "@/src/lib/family-care/stamp";
 import {
   CONDITIONS, HEALTH_LIMITS, healthKey, healthProblem, METRICS, ofKind, SYMPTOMS, upsertHealth,
   type HealthEntry, type HealthKind, type Metric,
 } from "@/src/lib/family-care/healthLog";
 import type { FamilyCareData } from "@/src/lib/family-care/useFamilyCare";
-import { chip, Choice, DANGER, Field, FIELD, FormFooter, parseNumber } from "./shared";
+import { chip, Choice, DANGER, DateField, Field, FIELD, FormFooter, parseNumber } from "./shared";
 
 export type HealthDraft = { kind: HealthKind; childIds: string[]; entry?: HealthEntry; episodeId?: string; medicationId?: string; markDone?: boolean };
 
@@ -27,13 +25,6 @@ const initial = (e: HealthEntry | undefined): Fields => {
   if (!e) return {};
   return Object.fromEntries(Object.entries(e).map(([key, value]) => [key, value === null ? "" : String(value)]));
 };
-
-function DateField({ id, label, value, onChange, onValid, max }: { id: string; label: string; value: string; onChange: (v: string) => void; onValid: (ok: boolean) => void; max?: string }) {
-  return <div className="grid min-w-0 content-start gap-1.5">
-    <label htmlFor={id} className="text-sm font-semibold text-slate-700">{label}</label>
-    <FormattedDateInput id={id} format={DEFAULT_DATE_DISPLAY_FORMAT} min="2000-01-01" max={max ?? "2100-12-31"} value={value} onChange={onChange} onValidityChange={onValid} />
-  </div>;
-}
 
 export default function HealthDialog({ draft, data, entries, onClose }: { draft: HealthDraft; data: FamilyCareData; entries: HealthEntry[]; onClose: () => void }) {
   const library = data.library!;
@@ -216,11 +207,11 @@ export default function HealthDialog({ draft, data, entries, onClose }: { draft:
           <div className="grid min-w-0 grid-cols-1 gap-3 min-[380px]:grid-cols-2">{text("dose", "Mũi số (không bắt buộc)", 40)}{text("place", "Cơ sở tiêm (không bắt buộc)", 120)}</div>
           {several && chosen.length > 1 && <label className="flex min-h-11 items-center gap-2 text-sm font-semibold text-slate-700"><input type="checkbox" className="size-5" checked={separate}
             onChange={e => { setSeparate(e.target.checked); if (e.target.checked) setPerChild(Object.fromEntries(chosen.map(c => [c.id, { dueDate: value("dueDate"), doneDate: value("doneDate") }]))); }} />Ngày khác nhau cho từng bé</label>}
-          {separate && chosen.length > 1 ? chosen.map(child => <fieldset key={child.id} className="grid min-w-0 grid-cols-1 gap-3 rounded-2xl border border-slate-200 p-3 min-[380px]:grid-cols-2" data-vaccine-child={child.id}>
+          {separate && chosen.length > 1 ? chosen.map(child => <fieldset key={child.id} className="grid min-w-0 grid-cols-1 gap-3 rounded-2xl border border-slate-200 p-3 min-[460px]:grid-cols-2" data-vaccine-child={child.id}>
             <legend className="px-1 text-sm font-bold text-slate-900">{child.nickname}</legend>
             {([["dueDate", "Ngày hẹn", undefined], ["doneDate", "Ngày đã tiêm", today]] as const).map(([name, label, max]) => <DateField key={name} id={`health-${name}-${child.id}`} label={label} max={max} value={perChild[child.id]?.[name] ?? ""}
               onChange={v => { setPerChild(prev => ({ ...prev, [child.id]: { ...prev[child.id], [name]: v } })); setProblem(null); }} onValid={setValid(name + child.id)} />)}
-          </fieldset>) : <div className="grid min-w-0 grid-cols-1 gap-3 min-[380px]:grid-cols-2">
+          </fieldset>) : <div className="grid min-w-0 grid-cols-1 gap-3 min-[460px]:grid-cols-2">
             <DateField id="health-due" label="Ngày hẹn" value={value("dueDate")} onChange={v => set("dueDate", v)} onValid={setValid("dueDate")} />
             <DateField id="health-done" label="Ngày đã tiêm" value={value("doneDate")} onChange={v => set("doneDate", v)} onValid={setValid("doneDate")} max={today} />
           </div>}
@@ -228,7 +219,7 @@ export default function HealthDialog({ draft, data, entries, onClose }: { draft:
           <p className="text-xs text-slate-500">Chỉ ghi theo lịch của bác sĩ hoặc cơ sở tiêm. Ứng dụng không tự đánh dấu đã tiêm và không gợi ý lịch hay loại vắc xin.</p>
         </>}
 
-        {kind !== "medication" && kind !== "vaccine" && <div className="grid min-w-0 grid-cols-1 gap-3 min-[380px]:grid-cols-[minmax(0,1fr)_9rem]">
+        {kind !== "medication" && kind !== "vaccine" && <div className="grid min-w-0 grid-cols-1 gap-3 min-[460px]:grid-cols-[minmax(0,1fr)_9rem]">
           <DateField id="health-date" label={kind === "visit" ? "Ngày khám" : kind === "episode" ? "Bắt đầu từ ngày" : "Ngày"} value={value("date")} onChange={v => set("date", v)} onValid={setValid("date")} max={today} />
           {(kind === "growth" || kind === "log" || kind === "intake") && <Field label="Giờ"><input type="time" className={FIELD} value={value("time")} onChange={e => set("time", e.target.value)} /></Field>}
         </div>}
