@@ -2,12 +2,8 @@
 
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Archive, ArchiveRestore, Baby, BookImage, HeartPulse, Pencil, Sprout, Syringe } from "lucide-react";
-import AppModal from "@/src/components/ui/AppModal";
-import FormattedDateInput from "@/src/components/ui/FormattedDateInput";
-import { SaveError } from "@/src/components/ui/SaveError";
 import { useToast } from "@/src/components/ui/ToastProvider";
 import { formatLocalISODate } from "@/src/lib/date/calendarDate";
-import { DEFAULT_DATE_DISPLAY_FORMAT } from "@/src/lib/date/dateDisplay";
 import { CHILD_COLORS, fullDate, shortDate, splitWords, type Child, type ChildColor } from "@/src/lib/family-care/familyCare";
 import { milestoneDate, recentAchieved, type DevEntry } from "@/src/lib/family-care/development";
 import { AgeLines, type DevSection } from "./DevelopmentViews";
@@ -15,7 +11,7 @@ import { byNewest, formatNumber, latestMetric, logTitle, METRICS, ofKind, type H
 import { dateOf } from "@/src/lib/family-care/stamp";
 import { VACCINE_STATUSES, vaccinesOf, vaccineStatus, type VaccineStatus } from "@/src/lib/family-care/vaccination";
 import type { FamilyCareData } from "@/src/lib/family-care/useFamilyCare";
-import { Avatar, CHILD_TONES, Empty, Field, FIELD, ICON_BUTTON, LINK, parseNumber, PhotoField, PRIMARY, SECONDARY } from "./shared";
+import { Avatar, CHILD_TONES, DateField, Empty, FamilyModal, Field, FIELD, FORM, FormFooter, ICON_BUTTON, LINK, parseNumber, PhotoField, SECONDARY } from "./shared";
 
 const BIRTH_TYPES = [["", "Không ghi"], ["single", "Sinh đơn"], ["twin", "Sinh đôi"], ["multiple", "Sinh ba trở lên"]] as const;
 const BIRTH_FIELDS = [
@@ -29,6 +25,7 @@ const birthSummary = (child: Child) => [
   child.birthType ? BIRTH_TYPES.find(([key]) => key === child.birthType)![1] : "",
 ].filter(Boolean).join(" · ");
 
+const PAIR = "grid min-w-0 grid-cols-1 items-start gap-3 sm:grid-cols-2";
 const SUGGESTIONS: [string, ChildColor][] = [["Matcha", "mint"], ["Mochi", "pink"]];
 export const newChild = (): Child => ({
   id: crypto.randomUUID(), nickname: "", fullName: "", birthDate: "", gender: "", color: "blue", avatar: "",
@@ -67,44 +64,39 @@ export function ChildEditor({ child, data, onClose }: { child: Child; data: Fami
     }));
     if (saved) { toast.success(`Đã lưu hồ sơ ${next.nickname}.`); onClose(); }
   }
-  return <AppModal open title={exists ? "Sửa hồ sơ bé" : "Thêm bé"} onClose={onClose} icon={<Baby size={20} />}>
-    <form onSubmit={submit} className="grid gap-4 p-4 sm:p-6">
-      <SaveError message={problem ?? data.error} />
+  return <FamilyModal size="xl" title={exists ? "Sửa hồ sơ bé" : "Thêm bé"} onClose={onClose} icon={<Baby size={18} />}>
+    <form onSubmit={submit} className={FORM} data-profile-form>
       {!exists && <div className="flex flex-wrap gap-2" aria-label="Gợi ý cấu hình">
         {SUGGESTIONS.map(([nickname, color]) => <button key={nickname} type="button" className={SECONDARY} onClick={() => setDraft(prev => ({ ...prev, nickname, color }))}>
           <span className={`size-2.5 rounded-full ${CHILD_TONES[color].dot}`} aria-hidden="true" />{nickname}
         </button>)}
       </div>}
-      <Field label="Tên gọi ở nhà"><input className={FIELD} value={draft.nickname} maxLength={40} required onChange={e => update("nickname", e.target.value)} /></Field>
-      <Field label="Họ tên (không bắt buộc)"><input className={FIELD} value={draft.fullName} maxLength={80} onChange={e => update("fullName", e.target.value)} /></Field>
-      <div className="grid min-w-0 gap-1.5">
-        <label htmlFor="child-birth" className="text-sm font-semibold text-slate-700">Ngày sinh (không bắt buộc)</label>
-        <FormattedDateInput id="child-birth" format={DEFAULT_DATE_DISPLAY_FORMAT} max={formatLocalISODate()} value={draft.birthDate} onChange={value => update("birthDate", value)} onValidityChange={setDateValid} />
-      </div>
-      <div className="grid min-w-0 grid-cols-2 gap-3">
-        <Field label="Giới tính"><select className={FIELD} value={draft.gender} onChange={e => update("gender", e.target.value as Child["gender"])}><option value="">Không ghi</option><option value="female">Bé gái</option><option value="male">Bé trai</option></select></Field>
+      <div className={PAIR}>
+        <Field label="Tên gọi ở nhà" required><input className={FIELD} value={draft.nickname} maxLength={40} required onChange={e => update("nickname", e.target.value)} /></Field>
+        <Field label="Họ tên" optional><input className={FIELD} value={draft.fullName} maxLength={80} onChange={e => update("fullName", e.target.value)} /></Field>
+        <DateField id="child-birth" label="Ngày sinh" optional min="" max={formatLocalISODate()} value={draft.birthDate} onChange={value => update("birthDate", value)} onValid={setDateValid} />
+        <Field label="Giới tính"><select className={FIELD + " h-11"} value={draft.gender} onChange={e => update("gender", e.target.value as Child["gender"])}><option value="">Không ghi</option><option value="female">Bé gái</option><option value="male">Bé trai</option></select></Field>
         <Field label="Màu nhận diện"><select className={FIELD} value={draft.color} onChange={e => update("color", e.target.value as ChildColor)}>{CHILD_COLORS.map(color => <option key={color} value={color}>{CHILD_TONES[color].label}</option>)}</select></Field>
+        <Field label="Avatar (một biểu tượng)" optional><input className={FIELD} value={draft.avatar} maxLength={8} onChange={e => update("avatar", e.target.value)} placeholder="🐣" /></Field>
       </div>
-      <Field label="Avatar (một biểu tượng, không bắt buộc)"><input className={FIELD} value={draft.avatar} maxLength={8} onChange={e => update("avatar", e.target.value)} placeholder="🐣" /></Field>
       <PhotoField value={draft.photoId} src={data.images[draft.photoId]} addImage={data.addImage} onChange={photoId => update("photoId", photoId)} />
-      <Field label="Thực phẩm dị ứng phụ huynh đã ghi nhận"><input className={FIELD} value={lists.allergies} onChange={e => setLists(prev => ({ ...prev, allergies: e.target.value }))} placeholder="Cách nhau bằng dấu phẩy" /></Field>
-      <Field label="Món yêu thích"><input className={FIELD} value={lists.likes} onChange={e => setLists(prev => ({ ...prev, likes: e.target.value }))} placeholder="Cách nhau bằng dấu phẩy" /></Field>
-      <Field label="Món không thích"><input className={FIELD} value={lists.dislikes} onChange={e => setLists(prev => ({ ...prev, dislikes: e.target.value }))} placeholder="Cách nhau bằng dấu phẩy" /></Field>
+      <Field label="Thực phẩm dị ứng phụ huynh đã ghi nhận" optional><input className={FIELD} value={lists.allergies} onChange={e => setLists(prev => ({ ...prev, allergies: e.target.value }))} placeholder="Cách nhau bằng dấu phẩy" /></Field>
+      <div className={PAIR}>
+        <Field label="Món yêu thích" optional><input className={FIELD} value={lists.likes} onChange={e => setLists(prev => ({ ...prev, likes: e.target.value }))} placeholder="Cách nhau bằng dấu phẩy" /></Field>
+        <Field label="Món không thích" optional><input className={FIELD} value={lists.dislikes} onChange={e => setLists(prev => ({ ...prev, dislikes: e.target.value }))} placeholder="Cách nhau bằng dấu phẩy" /></Field>
+      </div>
       <details className="rounded-xl border border-slate-200 px-3" open={Boolean(birthSummary(child) || child.history)}>
-        <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-slate-700">Thông tin lúc sinh và tiền sử (không bắt buộc)</summary>
+        <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-slate-700">Thông tin lúc sinh và tiền sử · tùy chọn</summary>
         <div className="grid min-w-0 grid-cols-2 gap-3 pb-3">
-          {BIRTH_FIELDS.map(([key, label]) => <Field key={key} label={label}><input className={FIELD} inputMode="decimal" value={birth[key]} onChange={e => { setBirth(prev => ({ ...prev, [key]: e.target.value })); setProblem(null); }} /></Field>)}
+          {BIRTH_FIELDS.map(([key, label]) => <Field key={key} label={label}><input className={FIELD + " mt-auto"} inputMode="decimal" value={birth[key]} onChange={e => { setBirth(prev => ({ ...prev, [key]: e.target.value })); setProblem(null); }} /></Field>)}
           <div className="col-span-2"><Field label="Kiểu sinh"><select className={FIELD} value={draft.birthType ?? ""} onChange={e => update("birthType", e.target.value as Child["birthType"])}>{BIRTH_TYPES.map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></Field></div>
           <div className="col-span-2"><Field label="Tiền sử do phụ huynh ghi"><textarea className={FIELD} rows={3} maxLength={2000} value={draft.history ?? ""} onChange={e => update("history", e.target.value)} /></Field></div>
         </div>
       </details>
-      <Field label="Ghi chú"><textarea className={FIELD} rows={3} value={draft.note} maxLength={1000} onChange={e => update("note", e.target.value)} /></Field>
-      <div className="grid grid-cols-2 gap-2 sm:flex sm:justify-end">
-        <button type="button" className={SECONDARY} onClick={onClose}>Hủy</button>
-        <button type="submit" className={PRIMARY} disabled={data.saving || !dateValid}>{data.saving ? "Đang lưu…" : "Lưu hồ sơ"}</button>
-      </div>
+      <Field label="Ghi chú" optional><textarea className={FIELD} rows={2} value={draft.note} maxLength={1000} onChange={e => update("note", e.target.value)} /></Field>
+      <FormFooter error={problem ?? data.error} saving={data.saving} disabled={!dateValid} onClose={onClose} submitLabel="Lưu hồ sơ" />
     </form>
-  </AppModal>;
+  </FamilyModal>;
 }
 
 function Group({ title, children }: { title: string; children: ReactNode }) {

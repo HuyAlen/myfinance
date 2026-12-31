@@ -3,7 +3,6 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Link2, Tags, Target } from "lucide-react";
 import { CategoryIcon } from "@/src/components/categories/CategoryIcon";
-import AppModal from "@/src/components/ui/AppModal";
 import { CurrencyInput } from "@/src/components/ui/CurrencyInput";
 import { useToast } from "@/src/components/ui/ToastProvider";
 import { WalletBrandLogo } from "@/src/components/wallets/WalletBrandLogo";
@@ -18,11 +17,10 @@ import type { FamilyCareData } from "@/src/lib/family-care/useFamilyCare";
 import { formatVND } from "@/src/services/finance/financeCalculations";
 import type { Transaction } from "@/src/types/finance";
 import type { ExpenseDialog, OpenExpense } from "./ExpenseViews";
-import { chip, Empty, Field, FIELD, FormFooter, PRIMARY, SECONDARY } from "./shared";
+import { chip, ChildPicker, Empty, FamilyModal, Field, FIELD, FORM, FormFooter, LABEL, PRIMARY, SECONDARY } from "./shared";
 
 type Common = { data: FamilyCareData; finance: ChildFinance; kids: Child[]; entries: HealthEntry[]; open: OpenExpense; onClose: () => void };
 type Ready = Common & { doc: ExpenseDoc; money: ChildFinanceData; scope: string };
-const FORM = "grid grid-cols-1 gap-4 p-4 sm:p-6 [&_input]:scroll-mb-28";
 
 function TxLine({ tx, money, extra }: { tx: Transaction; money: ChildFinanceData; extra?: ReactNode }) {
   const category = money.categories.find(c => c.id === tx.categoryId), wallet = money.wallets.find(w => w.id === tx.walletId);
@@ -49,8 +47,8 @@ function Picker({ draft, doc, money, scope, open, onClose }: Ready & { draft: Ex
     && (draft.recordId || !linked.has(t.id)) && (!onlyMapped || mapped.has(t.categoryId))
     && (!needle || [t.note, money.categories.find(c => c.id === t.categoryId)?.name ?? "", String(t.amount), t.date].join(" ").toLocaleLowerCase("vi").includes(needle)))
     .sort((a, b) => b.date.localeCompare(a.date) || a.id.localeCompare(b.id));
-  return <AppModal open title="Chọn giao dịch chi tiêu" size="lg" onClose={onClose} icon={<Link2 size={20} />}>
-    <div className="grid grid-cols-1 gap-2 p-4 sm:p-6" data-picker>
+  return <FamilyModal title="Chọn giao dịch chi tiêu" size="lg" onClose={onClose} icon={<Link2 size={18} />}>
+    <div className="grid grid-cols-1 gap-2 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6" data-picker>
       <input className={FIELD} type="search" aria-label="Tìm trong giao dịch" placeholder="Tìm mô tả, danh mục, số tiền, ngày" value={query} onChange={e => setQuery(e.target.value)} />
       {mapped.size > 0 && <label className="flex min-h-11 items-center gap-2 text-sm font-semibold text-slate-700"><input type="checkbox" className="size-5" checked={onlyMapped} onChange={e => setOnlyMapped(e.target.checked)} />Chỉ danh mục của con</label>}
       {!list.length ? <Empty title="Không có giao dịch chi tiêu phù hợp" /> : <ul className="grid grid-cols-1 gap-2">{list.slice(0, limit).map(tx => <li key={tx.id} className="min-w-0">
@@ -61,7 +59,7 @@ function Picker({ draft, doc, money, scope, open, onClose }: Ready & { draft: Ex
       </li>)}</ul>}
       {list.length > limit && <button type="button" className={SECONDARY + " justify-self-center"} onClick={() => setLimit(n => n + 60)}>Xem thêm ({list.length - limit})</button>}
     </div>
-  </AppModal>;
+  </FamilyModal>;
 }
 
 const digits = (n: number) => n > 0 ? String(Math.round(n)) : "";
@@ -81,9 +79,9 @@ function Allocation({ draft, data, doc, money, scope, kids, entries, onClose }: 
   const [refunds, setRefunds] = useState<Refund[]>(current?.refunds ?? []);
   const [problem, setProblem] = useState<string | null>(null);
 
-  if (!tx) return <AppModal open title="Phân bổ chi phí" onClose={onClose} icon={<Link2 size={20} />}>
+  if (!tx) return <FamilyModal title="Phân bổ chi phí" onClose={onClose} icon={<Link2 size={18} />}>
     <div className="grid gap-3 p-4 sm:p-6"><Empty title="Không tìm thấy giao dịch" /><button type="button" className={SECONDARY} onClick={onClose}>Đóng</button></div>
-  </AppModal>;
+  </FamilyModal>;
 
   const children = kids.filter(c => !c.archived || preset.includes(c.id));
   const selected = mode === "shared" ? [] : chosen.filter(id => kids.some(c => c.id === id));
@@ -110,18 +108,16 @@ function Allocation({ draft, data, doc, money, scope, kids, entries, onClose }: 
     if (saved) { toast.success("Đã lưu phân bổ chi phí."); onClose(); }
   }
 
-  return <AppModal open title={current ? "Sửa phân bổ" : "Gắn chi phí cho con"} size="lg" onClose={onClose} icon={<Link2 size={20} />}>
+  return <FamilyModal title={current ? "Sửa phân bổ" : "Gắn chi phí cho con"} size="lg" onClose={onClose} icon={<Link2 size={18} />}>
     <form className={FORM} onSubmit={submit} noValidate data-allocation>
       <div className="rounded-2xl border border-slate-200 p-2.5"><TxLine tx={tx} money={money} /></div>
       {current && current.base !== wholeDong(tx) && <p className="rounded-xl border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900">Số tiền đã đổi từ {formatVND(current.base)} thành {formatVND(tx.amount)}. Kiểm tra lại rồi lưu.</p>}
       <CurrencyInput label="Số tiền dành cho con" value={portion} onChange={edit(v => setPortion(v.slice(0, 13)))} />
-      <div className="grid gap-1.5"><p className="text-sm font-semibold text-slate-700">Cách phân bổ</p>
+      <div className="grid gap-1.5"><p className={LABEL}>Cách phân bổ</p>
         <div className="flex flex-wrap gap-2" role="group" aria-label="Cách phân bổ">{MODES.map(([key, label]) => <button key={key} type="button" className={chip(mode === key)} aria-pressed={mode === key} onClick={() => edit(setMode)(key)}>{label}</button>)}</div>
       </div>
-      {mode !== "shared" && <div className="grid gap-1.5"><p className="text-sm font-semibold text-slate-700">Bé</p>
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Chọn bé">{children.map(c => <button key={c.id} type="button" className={chip(chosen.includes(c.id))} aria-pressed={chosen.includes(c.id)}
-          onClick={() => edit(setChosen)(chosen.includes(c.id) ? chosen.filter(id => id !== c.id) : [...chosen, c.id])}>{c.nickname}</button>)}</div>
-      </div>}
+      {mode !== "shared" && <ChildPicker groupLabel="Chọn bé" kids={children} selected={chosen}
+        onToggle={id => edit(setChosen)(chosen.includes(id) ? chosen.filter(x => x !== id) : [...chosen, id])} />}
       {(mode === "amount" || mode === "percent") && selected.map(id => {
         const name = kids.find(c => c.id === id)!.nickname;
         return mode === "amount" ? <CurrencyInput key={id} label={`Số tiền cho ${name}`} value={values[id] ?? ""} onChange={edit(v => setValues(prev => ({ ...prev, [id]: v.slice(0, 13) })))} />
@@ -159,13 +155,13 @@ function Allocation({ draft, data, doc, money, scope, kids, entries, onClose }: 
       {current && <button type="button" className={SECONDARY + " justify-self-start"} disabled={data.saving} onClick={async () => { if (await data.updateExpenses(d => removeLink(d, scope, tx.id))) onClose(); }}>Bỏ liên kết (giữ giao dịch)</button>}
       <FormFooter error={problem ?? data.error} saving={data.saving} onClose={onClose} />
     </form>
-  </AppModal>;
+  </FamilyModal>;
 }
 
 function Mapping({ data, doc, money, scope, onClose }: Ready) {
   const categories = money.categories.filter(c => c.type === "expense").sort((a, b) => a.name.localeCompare(b.name, "vi"));
-  return <AppModal open title="Danh mục chi của con" size="lg" onClose={onClose} icon={<Tags size={20} />}>
-    <div className="grid gap-3 p-4 sm:p-6" data-mapping>
+  return <FamilyModal title="Danh mục chi của con" size="lg" onClose={onClose} icon={<Tags size={18} />}>
+    <div className="grid gap-3 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6" data-mapping>
       <p className="text-xs text-slate-500">Gắn danh mục sẵn có vào nhóm chi của con để thống kê và xem ngân sách. Danh mục không bị đổi tên, không tạo thêm, và giao dịch chỉ được tính khi bạn liên kết.</p>
       {!categories.length ? <Empty title="Chưa có danh mục chi" /> : categories.map(category => <div key={category.id} className="grid min-w-0 grid-cols-1 items-center gap-1 min-[460px]:grid-cols-[minmax(0,1fr)_15rem]">
         <span className="flex min-w-0 items-center gap-2 text-sm font-semibold text-slate-700"><CategoryIcon category={category} size="inline" /><span className="min-w-0 break-words">{category.name}</span></span>
@@ -177,7 +173,7 @@ function Mapping({ data, doc, money, scope, onClose }: Ready) {
       {data.error && <p role="alert" className="text-sm font-semibold text-rose-700">{data.error}</p>}
       <button type="button" className={PRIMARY + " justify-self-end"} onClick={onClose}>Xong</button>
     </div>
-  </AppModal>;
+  </FamilyModal>;
 }
 
 function FundForm({ data, doc, money, scope, kids, onClose }: Ready) {
@@ -192,7 +188,7 @@ function FundForm({ data, doc, money, scope, kids, onClose }: Ready) {
     if (kind !== "goal" && kind !== "saving") return setProblem("Chọn mục tiêu hoặc khoản tiết kiệm.");
     if (await data.updateExpenses(d => putFund(d, { scope, kind, id: rest.join(":"), childId }))) onClose();
   }
-  return <AppModal open title="Gắn quỹ cho con" onClose={onClose} icon={<Target size={20} />}>
+  return <FamilyModal title="Gắn quỹ cho con" onClose={onClose} icon={<Target size={18} />}>
     <form className={FORM} onSubmit={submit} noValidate>
       <Field label="Mục tiêu hoặc tiết kiệm đã có"><select className={FIELD} value={source} onChange={e => { setSource(e.target.value); setProblem(null); }}>
         <option value="">Chọn…</option>
@@ -205,18 +201,18 @@ function FundForm({ data, doc, money, scope, kids, onClose }: Ready) {
       <p className="text-xs text-slate-500">Chỉ để theo dõi. Không nạp, rút hay chuyển tiền.</p>
       <FormFooter error={problem ?? data.error} saving={data.saving} onClose={onClose} />
     </form>
-  </AppModal>;
+  </FamilyModal>;
 }
 
 export default function ExpenseDialogs({ dialog, ...props }: Common & { dialog: ExpenseDialog }) {
   const doc = props.data.expenses, money = props.finance.data, scope = props.finance.scope;
-  if (!doc || !money || !scope) return <AppModal open title="Chi phí cho con" onClose={props.onClose}>
+  if (!doc || !money || !scope) return <FamilyModal title="Chi phí cho con" onClose={props.onClose}>
     <div className="grid gap-3 p-4 sm:p-6">
       <p role="status" className="text-sm text-slate-600">{props.data.expensesError || props.finance.error ? "Không tải được dữ liệu. Kiểm tra kết nối rồi thử lại." : "Đang tải dữ liệu…"}</p>
       {props.finance.error && <button type="button" className={SECONDARY} onClick={props.finance.refresh}>Thử lại</button>}
       <button type="button" className={SECONDARY} onClick={props.onClose}>Đóng</button>
     </div>
-  </AppModal>;
+  </FamilyModal>;
   const ready = { ...props, doc, money, scope };
   if (dialog.type === "pick") return <Picker {...ready} draft={dialog} />;
   if (dialog.type === "allocate") return <Allocation key={dialog.txId} {...ready} draft={dialog} />;

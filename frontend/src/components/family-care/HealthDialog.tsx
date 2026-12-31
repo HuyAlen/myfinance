@@ -2,7 +2,6 @@
 
 import { useState, type FormEvent } from "react";
 import { HeartPulse, Trash2 } from "lucide-react";
-import AppModal from "@/src/components/ui/AppModal";
 import { CurrencyInput } from "@/src/components/ui/CurrencyInput";
 import { useRecordCost } from "./costContext";
 import ConfirmDialog, { type PendingConfirm } from "@/src/components/ui/ConfirmDialog";
@@ -13,7 +12,7 @@ import {
   type HealthEntry, type HealthKind, type Metric,
 } from "@/src/lib/family-care/healthLog";
 import type { FamilyCareData } from "@/src/lib/family-care/useFamilyCare";
-import { chip, Choice, DANGER, DateField, Field, FIELD, FormFooter, parseNumber } from "./shared";
+import { CHILD_TONES, ChildPicker, Choice, DANGER, DateField, FamilyModal, Field, FIELD, FORM, FormFooter, LABEL, LINK, parseNumber, UnitInput } from "./shared";
 
 export type HealthDraft = { kind: HealthKind; childIds: string[]; entry?: HealthEntry; episodeId?: string; medicationId?: string; markDone?: boolean };
 
@@ -45,6 +44,7 @@ export default function HealthDialog({ draft, data, entries, onClose }: { draft:
   }));
   const [perChild, setPerChild] = useState<Record<string, Fields>>(() => entry?.kind === "growth" ? { [entry.childId]: initial(entry) } : {});
   const [separate, setSeparate] = useState(false);
+  const [noted, setNoted] = useState<string[]>([]);
   const [symptoms, setSymptoms] = useState<string[]>(entry?.kind === "log" ? entry.symptoms : []);
   const [invalid, setInvalid] = useState<Record<string, boolean>>({});
   // Stable ids for the life of the form: saving twice replaces instead of adding.
@@ -75,7 +75,7 @@ export default function HealthDialog({ draft, data, entries, onClose }: { draft:
     if (!ids.has(key)) ids.set(key, crypto.randomUUID());
     return ids.get(key)!;
   };
-  const text = (name: string, label: string, max: number, rows = 0) => <Field label={label}>
+  const text = (name: string, label: string, max: number, rows = 0, mark?: "required" | "optional") => <Field label={label} required={mark === "required"} optional={mark === "optional"}>
     {rows ? <textarea className={FIELD} rows={rows} maxLength={max} value={value(name)} onChange={e => set(name, e.target.value)} />
       : <input className={FIELD} maxLength={max} value={value(name)} onChange={e => set(name, e.target.value)} />}
   </Field>;
@@ -175,13 +175,16 @@ export default function HealthDialog({ draft, data, entries, onClose }: { draft:
     {value("episodeId") === NEW_EPISODE && text("newEpisode", "Tên đợt bệnh mới", 80)}
   </>;
 
+  const setOwn = (id: string, key: string, next: string) => { setPerChild(prev => ({ ...prev, [id]: { ...prev[id], [key]: next } })); setProblem(null); };
+  const timeField = (label: string, required = false) => <Field label={label} required={required} optional={!required}>
+    <input type="time" lang="vi" className={FIELD + " h-11 appearance-none px-2!"} value={value("time")} onChange={e => set("time", e.target.value)} />
+  </Field>;
+
   return <>
-    <AppModal open title={`${entry ? "Sửa" : "Thêm"}: ${TITLES[kind]}`} onClose={onClose} icon={<HeartPulse size={20} />}>
-      <form className="grid grid-cols-1 gap-4 p-4 sm:p-6 [&_input]:scroll-mb-28 [&_textarea]:scroll-mb-28" onSubmit={submit} noValidate>
-        <fieldset className="grid min-w-0 gap-1.5">
-          <legend className="mb-1.5 text-sm font-semibold text-slate-700">Bé</legend>
-          <div className="flex flex-wrap gap-2">{children.map(child => <button key={child.id} type="button" className={chip(childIds.includes(child.id))} aria-pressed={childIds.includes(child.id)} onClick={() => toggleChild(child.id)}>{child.nickname}</button>)}</div>
-        </fieldset>
+    <FamilyModal size={kind === "growth" ? "2xl" : "lg"} title={`${entry ? "Sửa" : "Thêm"}: ${TITLES[kind]}`} onClose={onClose} icon={<HeartPulse size={18} />}>
+      <form className={FORM} onSubmit={submit} noValidate data-health-form={kind}>
+        <ChildPicker kids={children} selected={childIds} onToggle={toggleChild}
+          hint={several && kind === "growth" && chosen.length > 1 ? <p className="text-xs text-slate-500">Mỗi bé ghi riêng; bé để trống sẽ không được ghi nhận.</p> : undefined} />
 
         {kind === "intake" && <>
           <Field label="Đơn thuốc đã lưu"><select className={FIELD} value={value("medicationId")} onChange={e => set("medicationId", e.target.value)}>
@@ -189,27 +192,26 @@ export default function HealthDialog({ draft, data, entries, onClose }: { draft:
             {medications.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
           </select></Field>
           {medications.find(m => m.id === value("medicationId"))?.instructions && <p className="whitespace-pre-wrap break-words rounded-xl border border-slate-200 p-2 text-xs text-slate-600">Hướng dẫn theo đơn: {medications.find(m => m.id === value("medicationId"))!.instructions}</p>}
-          {!value("medicationId") && text("name", "Tên thuốc", 80)}
+          {!value("medicationId") && text("name", "Tên thuốc", 80, 0, "required")}
           {text("amount", "Lượng đã dùng (ghi theo thực tế)", 60)}
         </>}
         {kind === "medication" && <>
-          {text("name", "Tên thuốc", 80)}
+          <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">{text("name", "Tên thuốc", 80, 0, "required")}{text("prescriber", "Người kê đơn", 80, 0, "optional")}</div>
           {text("instructions", "Hướng dẫn sử dụng theo đơn", 1000, 3)}
-          {text("prescriber", "Người kê đơn (không bắt buộc)", 80)}
-          <div className="grid min-w-0 grid-cols-1 gap-3 min-[380px]:grid-cols-2">
+          <div className="grid min-w-0 grid-cols-1 gap-3 min-[460px]:grid-cols-2">
             <DateField id="health-start" label="Ngày bắt đầu" value={value("startDate")} onChange={v => set("startDate", v)} onValid={setValid("startDate")} />
             <DateField id="health-end" label="Ngày kết thúc" value={value("endDate")} onChange={v => set("endDate", v)} onValid={setValid("endDate")} />
           </div>
           <p className="text-xs text-slate-500">Để trống nếu bác sĩ chưa chỉ định. Lưu đơn không đánh dấu là đã dùng thuốc.</p>
         </>}
         {kind === "episode" && <>
-          {text("title", "Tên đợt bệnh", 80)}
+          {text("title", "Tên đợt bệnh", 80, 0, "required")}
           <label className="flex min-h-11 items-center gap-2 text-sm font-semibold text-slate-700"><input type="checkbox" className="size-5" checked={value("closed") === "true"} onChange={e => set("closed", String(e.target.checked))} />Đợt này đã kết thúc</label>
         </>}
 
         {kind === "vaccine" && <>
-          {text("name", "Tên vắc xin", 80)}
-          <div className="grid min-w-0 grid-cols-1 gap-3 min-[380px]:grid-cols-2">{text("dose", "Mũi số (không bắt buộc)", 40)}{text("place", "Cơ sở tiêm (không bắt buộc)", 120)}</div>
+          {text("name", "Tên vắc xin", 80, 0, "required")}
+          <div className="grid min-w-0 grid-cols-1 gap-3 min-[380px]:grid-cols-2">{text("dose", "Mũi số", 40, 0, "optional")}{text("place", "Cơ sở tiêm", 120, 0, "optional")}</div>
           {several && chosen.length > 1 && <label className="flex min-h-11 items-center gap-2 text-sm font-semibold text-slate-700"><input type="checkbox" className="size-5" checked={separate}
             onChange={e => { setSeparate(e.target.checked); if (e.target.checked) setPerChild(Object.fromEntries(chosen.map(c => [c.id, { dueDate: value("dueDate"), doneDate: value("doneDate") }]))); }} />Ngày khác nhau cho từng bé</label>}
           {separate && chosen.length > 1 ? chosen.map(child => <fieldset key={child.id} className="grid min-w-0 grid-cols-1 gap-3 rounded-2xl border border-slate-200 p-3 min-[460px]:grid-cols-2" data-vaccine-child={child.id}>
@@ -220,62 +222,56 @@ export default function HealthDialog({ draft, data, entries, onClose }: { draft:
             <DateField id="health-due" label="Ngày hẹn" value={value("dueDate")} onChange={v => set("dueDate", v)} onValid={setValid("dueDate")} />
             <DateField id="health-done" label="Ngày đã tiêm" value={value("doneDate")} onChange={v => set("doneDate", v)} onValid={setValid("doneDate")} max={today} />
           </div>}
-          <Field label="Giờ hẹn (không bắt buộc)"><input type="time" className={FIELD} value={value("time")} onChange={e => set("time", e.target.value)} /></Field>
+          {timeField("Giờ hẹn")}
           <p className="text-xs text-slate-500">Chỉ ghi theo lịch của bác sĩ hoặc cơ sở tiêm. Ứng dụng không tự đánh dấu đã tiêm và không gợi ý lịch hay loại vắc xin.</p>
         </>}
 
-        {kind !== "medication" && kind !== "vaccine" && <div className="grid min-w-0 grid-cols-1 gap-3 min-[460px]:grid-cols-[minmax(0,1fr)_9rem]">
-          <DateField id="health-date" label={kind === "visit" ? "Ngày khám" : kind === "episode" ? "Bắt đầu từ ngày" : "Ngày"} value={value("date")} onChange={v => set("date", v)} onValid={setValid("date")} max={today} />
-          {(kind === "growth" || kind === "log" || kind === "intake") && <Field label="Giờ"><input type="time" className={FIELD} value={value("time")} onChange={e => set("time", e.target.value)} /></Field>}
+        {kind !== "medication" && kind !== "vaccine" && <div className={`grid min-w-0 grid-cols-1 gap-3 ${kind === "visit" || kind === "episode" ? "" : "min-[360px]:grid-cols-[minmax(0,1fr)_9rem] min-[460px]:grid-cols-[minmax(0,1fr)_10rem]"}`}>
+          <DateField id="health-date" required label={kind === "visit" ? "Ngày khám" : kind === "episode" ? "Bắt đầu từ ngày" : "Ngày"} value={value("date")} onChange={v => set("date", v)} onValid={setValid("date")} max={today} />
+          {(kind === "growth" || kind === "log" || kind === "intake") && timeField("Giờ", true)}
         </div>}
 
-        {several && kind === "growth" && chosen.length > 1 && <p className="text-xs text-slate-500">Bé để trống sẽ không được ghi nhận.</p>}
-        {kind === "growth" && chosen.map(child => <fieldset key={child.id} className="grid min-w-0 gap-3 rounded-2xl border border-slate-200 p-3" data-growth-child={child.id}>
-          <legend className="px-1 text-sm font-bold text-slate-900">{child.nickname}</legend>
-          <div className="grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-3">
-            {METRICS.map(([key, label, unit]) => <Field key={key} label={label}>
-              <span className="flex min-w-0 items-center gap-1.5">
-                <input className={FIELD} inputMode="decimal" aria-label={`${label} (${unit})`} value={perChild[child.id]?.[key] ?? ""} onChange={e => { setPerChild(prev => ({ ...prev, [child.id]: { ...prev[child.id], [key]: e.target.value } })); setProblem(null); }} />
-                <span className="shrink-0 text-sm font-bold text-slate-500">{unit}</span>
-              </span>
-            </Field>)}
-          </div>
-          <Field label="Ghi chú"><input className={FIELD} maxLength={500} value={perChild[child.id]?.note ?? ""} onChange={e => setPerChild(prev => ({ ...prev, [child.id]: { ...prev[child.id], note: e.target.value } }))} /></Field>
-        </fieldset>)}
+        {kind === "growth" && <div className="@container min-w-0"><div className={`grid min-w-0 gap-3 ${chosen.length > 1 ? "@min-[38rem]:grid-cols-2" : ""}`}>
+          {chosen.map(child => { const own = perChild[child.id] ?? {}; return <section key={child.id} role="group" aria-label={child.nickname} data-growth-child={child.id}
+            className={`@container grid min-w-0 content-start gap-2.5 rounded-2xl border border-t-4 border-slate-200 p-3 ${CHILD_TONES[child.color].accent}`}>
+            <h3 className={`justify-self-start rounded-lg px-2 py-0.5 text-sm font-bold ${CHILD_TONES[child.color].badge}`}>{child.nickname}</h3>
+            <div className="grid min-w-0 grid-cols-2 gap-2 @min-[17rem]:grid-cols-3">
+              {METRICS.map(([key, label, unit]) => <Field key={key} label={label}><UnitInput unit={unit} label={label} value={own[key] ?? ""} onChange={v => setOwn(child.id, key, v)} /></Field>)}
+            </div>
+            {own.note || noted.includes(child.id) ? <Field label="Ghi chú" optional><input className={FIELD} autoFocus={noted.includes(child.id)} maxLength={500} value={own.note ?? ""} onChange={e => setOwn(child.id, "note", e.target.value)} /></Field>
+              : <button type="button" className={LINK + " -ml-2 justify-self-start"} aria-label={`Thêm ghi chú cho ${child.nickname}`} onClick={() => setNoted(prev => [...prev, child.id])}>+ Ghi chú</button>}
+          </section>; })}
+        </div></div>}
 
         {kind === "log" && <>
-          <div className="grid min-w-0 gap-1.5"><p className="text-sm font-semibold text-slate-700">Triệu chứng quan sát được</p>
+          <div className="grid min-w-0 gap-1.5"><p className={LABEL}>Triệu chứng quan sát được</p>
             <Choice label="Triệu chứng" options={SYMPTOMS} selected={symptoms} onPick={key => { setProblem(null); setSymptoms(prev => prev.includes(key) ? prev.filter(s => s !== key) : [...prev, key]); }} />
           </div>
           {symptoms.includes("other") && text("other", "Triệu chứng khác", 200)}
-          <Field label="Nhiệt độ đo được"><span className="flex min-w-0 items-center gap-1.5">
-            <input className={FIELD} inputMode="decimal" aria-label="Nhiệt độ đo được (°C)" value={value("temperature")} onChange={e => set("temperature", e.target.value)} />
-            <span className="shrink-0 text-sm font-bold text-slate-500">°C</span>
-          </span></Field>
-          <div className="grid min-w-0 gap-1.5"><p className="text-sm font-semibold text-slate-700">Tình trạng phụ huynh ghi nhận</p>
+          <Field label="Nhiệt độ đo được" optional><UnitInput unit="°C" label="Nhiệt độ đo được" value={value("temperature")} onChange={v => set("temperature", v)} /></Field>
+          <div className="grid min-w-0 gap-1.5"><p className={LABEL}>Tình trạng phụ huynh ghi nhận</p>
             <Choice label="Tình trạng" options={CONDITIONS} selected={value("condition")} onPick={key => set("condition", value("condition") === key ? "" : key)} />
           </div>
         </>}
 
         {kind === "visit" && <>
-          {text("place", "Cơ sở khám bệnh", 120)}
-          {text("doctor", "Bác sĩ (không bắt buộc)", 80)}
+          <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">{text("place", "Cơ sở khám bệnh", 120)}{text("doctor", "Bác sĩ", 80, 0, "optional")}</div>
           {text("reason", "Lý do khám", 500, 2)}
           {text("conclusion", "Kết luận do bác sĩ cung cấp", 1000, 3)}
           {text("advice", "Dặn dò", 1000, 3)}
-          <DateField id="health-follow" label="Ngày tái khám (nếu có)" value={value("followUp")} onChange={v => set("followUp", v)} onValid={setValid("followUp")} />
+          <DateField id="health-follow" optional label="Ngày tái khám" value={value("followUp")} onChange={v => set("followUp", v)} onValid={setValid("followUp")} />
         </>}
         {episodePicker}
         {kind !== "growth" && text("note", kind === "log" ? "Ghi chú diễn biến" : kind === "vaccine" ? "Ghi chú, phản ứng bạn quan sát" : "Ghi chú", 2000, 2)}
 
-        {hasCost && <CurrencyInput label={kind === "vaccine" && !value("doneDate") ? "Chi phí dự kiến (không bắt buộc)" : "Chi phí ghi tay (không bắt buộc)"} value={value("cost")} onChange={v => set("cost", v.slice(0, 12))} />}
+        {hasCost && <CurrencyInput label={kind === "vaccine" && !value("doneDate") ? "Chi phí dự kiến · tùy chọn" : "Chi phí ghi tay · tùy chọn"} value={value("cost")} onChange={v => set("cost", v.slice(0, 12))} />}
         {hasCost && <p className="-mt-2 text-xs text-slate-500">Số ghi tay không được tính vào chi phí thực tế cho đến khi liên kết với giao dịch.</p>}
         {hasCost && entry && recordCost?.panel(entry, onClose)}
 
         {entry && <button type="button" className={DANGER + " justify-self-start"} disabled={data.saving} onClick={remove}><Trash2 size={16} />Xóa bản ghi</button>}
-        <FormFooter error={problem ?? data.error} saving={data.saving} onClose={onClose} />
+        <FormFooter error={problem ?? data.error} saving={data.saving} onClose={onClose} submitLabel={kind === "growth" ? "Lưu số đo" : "Lưu"} />
       </form>
-    </AppModal>
+    </FamilyModal>
     <ConfirmDialog action={confirm} onCancel={() => setConfirm(null)} />
   </>;
 }

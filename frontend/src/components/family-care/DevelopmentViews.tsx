@@ -2,7 +2,7 @@
 
 /* eslint-disable @next/next/no-img-element -- private data: nothing for the image optimiser to fetch */
 import { useState } from "react";
-import { BookImage, Eye, EyeOff, Footprints, Hand, Lightbulb, MessageCircle, Plus, Smile, Star, Utensils, type LucideIcon } from "lucide-react";
+import { BookImage, Eye, EyeOff, Footprints, Hand, Lightbulb, MessageCircle, Plus, Smile, Sprout, Star, Utensils, type LucideIcon } from "lucide-react";
 import { fullDate, shortDate, type Child } from "@/src/lib/family-care/familyCare";
 import { ageText } from "@/src/lib/family-care/healthLog";
 import {
@@ -13,7 +13,7 @@ import { AGE_GROUPS, MILESTONE_TEMPLATES, TEMPLATE_SOURCE, type AgeGroup } from 
 import type { FamilyCareData } from "@/src/lib/family-care/useFamilyCare";
 import { useThumbs, type DevDraft, type ViewerItem } from "./DevelopmentDialogs";
 import { ChildBadge } from "./HealthViews";
-import { Avatar, CHILD_TONES, chip, Empty, Field, FIELD, ICON_BUTTON, LINK, PANEL, PRIMARY, SECONDARY, Segmented } from "./shared";
+import { Avatar, CardTitle, CHILD_TONES, chip, Empty, Field, FIELD, ICON_BUTTON, LINK, PANEL, PRIMARY, SECONDARY, Segmented } from "./shared";
 
 export const DEV_SECTIONS = [["overview", "Tổng quan"], ["timeline", "Dòng thời gian"], ["album", "Album"], ["ideas", "Gợi ý quan sát"]] as const;
 export type DevSection = typeof DEV_SECTIONS[number][0];
@@ -249,14 +249,11 @@ export function TodayMilestones({ data, entries, kids, everyone, open, view, onM
   const memory = recent.length < 2 ? memoriesOf(entries, ids).find(m => m.photoIds.length) : undefined;
   useThumbs(data, [...recent.map(m => m.photoIds[0] ?? ""), memory?.photoIds[0] ?? ""]);
   const photo = memory && data.images[memory.photoIds[0]];
-  return <section className={PANEL + " grid grid-cols-1 content-start gap-1"} data-today-milestones>
-    <div className="flex min-w-0 flex-wrap items-center justify-between gap-1">
-      <h2 className="text-sm font-bold text-slate-900">Cột mốc gần đây</h2>
-      <div className="flex flex-wrap">
-        {recent.length > 0 && <button type="button" className={LINK} onClick={onMore}>Xem tất cả</button>}
-        <button type="button" className={ICON_BUTTON} aria-label="Thêm cột mốc" title="Thêm cột mốc" onClick={() => open({ kind: "milestone", childIds: ids.length === 1 ? ids : [] })}><Plus size={18} /></button>
-      </div>
-    </div>
+  return <section className={PANEL + " grid grid-cols-1 content-start gap-1 py-1.5! sm:py-2!"} data-today-milestones>
+    <CardTitle icon={Sprout} title="Cột mốc gần đây">
+      {recent.length > 0 && <button type="button" className={LINK} aria-label="Xem tất cả cột mốc" onClick={onMore}>Xem tất cả</button>}
+      <button type="button" className={ICON_BUTTON + " -mr-2"} aria-label="Thêm cột mốc" title="Thêm cột mốc" onClick={() => open({ kind: "milestone", childIds: ids.length === 1 ? ids : [] })}><Plus size={18} /></button>
+    </CardTitle>
     {recent.length > 0 || memory ? <ul className="grid min-w-0 grid-cols-1 divide-y divide-slate-100">
       {recent.map(m => <MilestoneRow flat brief key={m.id} item={m} kids={everyone} data={data} onOpen={() => openers.editMilestone(m)} onPhotos={() => openers.milestonePhotos(m)} />)}
       {memory && <li className="min-w-0 py-2"><button type="button" className="flex min-h-11 w-full min-w-0 items-center gap-2 rounded-lg text-left" onClick={() => openers.memory(memory)} data-today-memory>
