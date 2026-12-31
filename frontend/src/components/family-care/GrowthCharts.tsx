@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { fullDate, shortDate, type Child } from "@/src/lib/family-care/familyCare";
-import { dateOf, stampOf } from "@/src/lib/family-care/careLog";
+import { dateOf, stampOf } from "@/src/lib/family-care/stamp";
 import { formatNumber, growthSeries, METRICS, RANGES, type HealthEntry, type Metric } from "@/src/lib/family-care/healthLog";
 import { chip, CHILD_HEX, PANEL } from "./shared";
 

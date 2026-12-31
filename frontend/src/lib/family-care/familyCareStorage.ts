@@ -1,5 +1,4 @@
 import { supabase } from "@/src/lib/supabase";
-import { emptyCare, validateCare, type CareMonth } from "./careLog";
 import { emptyHealth, isHealthKey, validateHealth, type HealthDoc } from "./healthLog";
 import { emptyLibrary, emptyMeals, isId, LIMITS, validateLibrary, validateMeals, type Library, type MealYear } from "./familyCare";
 
@@ -54,8 +53,6 @@ async function saveDoc<T>(userId: string, doc: string, document: T, revision: nu
   const { data, error } = await query.select("revision").maybeSingle();
   await verifyOwner(userId);
   if (missingTable(error?.code)) throw new SetupError();
-  // Before family-care-p2.sql the doc name check rejects care months.
-  if (error?.code === "23514" && doc.startsWith("care-")) throw new SetupError("Máy chủ chưa nhận được nhật ký. Cần chạy migration Family Care P2.");
   if (error?.code === "23514" && doc.startsWith("health-")) throw new SetupError("Máy chủ chưa nhận được hồ sơ sức khỏe. Cần chạy migration Family Care P3.");
   if (error?.code === "23505" || (!error && !data)) throw new ConflictError();
   if (error || !data) throw new Error("Không lưu được. Kiểm tra kết nối rồi thử lại.");
@@ -69,11 +66,6 @@ export const loadMeals = (userId: string, year: number) =>
   loadDoc<MealYear>(userId, `meals-${year}`, emptyMeals, raw => validateMeals(raw, year));
 export const saveMeals = async (userId: string, year: number, document: MealYear, revision: number | null) =>
   saveDoc(userId, `meals-${year}`, validateMeals(document, year), revision);
-
-export const loadCare = (userId: string, month: string) =>
-  loadDoc<CareMonth>(userId, `care-${month}`, emptyCare, raw => validateCare(raw, month));
-export const saveCare = async (userId: string, month: string, document: CareMonth, revision: number | null) =>
-  saveDoc(userId, `care-${month}`, validateCare(document, month), revision);
 
 export const loadHealth = (userId: string, key: string) =>
   loadDoc<HealthDoc>(userId, `health-${key}`, emptyHealth, raw => validateHealth(raw, key));

@@ -1,10 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { monthOf, type CareEntry } from "./careLog";
 import { healthKey, type HealthEntry } from "./healthLog";
 import { yearOf, type Library, type MealEntry } from "./familyCare";
-import { ConflictError, listHealthKeys, loadCare, loadHealth, loadImages, loadLibrary, loadMeals, saveCare, saveHealth, saveImage, saveLibrary, saveMeals, SetupError, type Stored } from "./familyCareStorage";
+import { ConflictError, listHealthKeys, loadHealth, loadImages, loadLibrary, loadMeals, saveHealth, saveImage, saveLibrary, saveMeals, SetupError, type Stored } from "./familyCareStorage";
 
 const message = (e: unknown) => e instanceof Error ? e.message : "Đã xảy ra lỗi. Vui lòng thử lại.";
 
@@ -14,12 +13,11 @@ type Source<K extends string | number, E> = {
   keyOf: (entry: E) => K;
 };
 const MEALS: Source<number, MealEntry> = { load: loadMeals, save: saveMeals, keyOf: e => yearOf(e.date) };
-const CARE: Source<string, CareEntry> = { load: loadCare, save: saveCare, keyOf: e => monthOf(e.at) };
 const HEALTH: Source<string, HealthEntry> = { load: loadHealth, save: saveHealth, keyOf: healthKey };
 
 type Run = (work: () => Promise<void>) => Promise<boolean>;
 
-/** Entry documents split by period (meal years, care months), loaded on demand. */
+/** Entry documents split by period (meal years, health documents), loaded on demand. */
 function usePartitions<K extends string | number, E>(source: Source<K, E>, userId: string, keys: readonly K[], retry: number, fail: (e: unknown) => void, run: Run) {
   const [docs, setDocs] = useState<Record<string, Stored<{ version: 1; entries: E[] }>>>({});
   // Latest rows, so consecutive saves never reuse an old revision.
@@ -78,7 +76,7 @@ function usePartitions<K extends string | number, E>(source: Source<K, E>, userI
 }
 
 /** One account's family data. Mount with `key={userId}` so nothing crosses accounts. */
-export function useFamilyCare(userId: string, years: readonly number[], months: readonly string[]) {
+export function useFamilyCare(userId: string, years: readonly number[]) {
   const [library, setLibrary] = useState<Stored<Library> | null>(null);
   const [images, setImages] = useState<Record<string, string>>({});
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -106,7 +104,6 @@ export function useFamilyCare(userId: string, years: readonly number[], months: 
 
   useEffect(() => { loadLibrary(userId).then(keepLibrary).catch(fail); }, [userId, retry, keepLibrary, fail]);
   const meals = usePartitions(MEALS, userId, years, retry, fail, run);
-  const care = usePartitions(CARE, userId, months, retry, fail, run);
   // Health history is loaded whole: whichever documents exist, plus the ones a new record goes to.
   const [healthKeys, setHealthKeys] = useState<string[] | null>(null);
   useEffect(() => { listHealthKeys(userId).then(setHealthKeys).catch(fail); }, [userId, retry, fail]);
@@ -141,16 +138,16 @@ export function useFamilyCare(userId: string, years: readonly number[], months: 
 
   function reload() {
     requestedImages.current.clear();
-    meals.clear(); care.clear(); health.clear(); setHealthKeys(null);
+    meals.clear(); health.clear(); setHealthKeys(null);
     libraryRef.current = null; setLibrary(null);
     setLoadError(null); setNotReady(false); setError(null);
     setRetry(n => n + 1);
   }
 
   return {
-    library: library?.document ?? null, meals: meals.docs, care: care.docs, health: health.docs, images,
+    library: library?.document ?? null, meals: meals.docs, health: health.docs, images,
     healthLoaded: Boolean(healthKeys) && wantedHealth.every(key => health.docs[key]), loadError, notReady, error, saving,
-    clearError: () => setError(null), updateLibrary, updateEntries: meals.update, readYear: meals.read, updateCare: care.update, updateHealth: health.update, addImage, reload,
+    clearError: () => setError(null), updateLibrary, updateEntries: meals.update, readYear: meals.read, updateHealth: health.update, addImage, reload,
   };
 }
 export type FamilyCareData = ReturnType<typeof useFamilyCare>;

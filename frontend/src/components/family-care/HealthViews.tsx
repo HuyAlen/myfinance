@@ -5,9 +5,9 @@ import { Pill, Plus, Ruler, Thermometer } from "lucide-react";
 import FormattedDateInput from "@/src/components/ui/FormattedDateInput";
 import { DEFAULT_DATE_DISPLAY_FORMAT } from "@/src/lib/date/dateDisplay";
 import { fullDate, shortDate, type Child } from "@/src/lib/family-care/familyCare";
-import { dateOf, timeOf } from "@/src/lib/family-care/careLog";
+import { dateOf, timeOf } from "@/src/lib/family-care/stamp";
 import {
-  ageText, byNewest, conditionLabel, filterLogs, formatDelta, formatNumber, latestMetric, logTitle, METRICS, nextFollowUp, ofKind, SYMPTOMS,
+  ageText, byNewest, conditionLabel, filterLogs, formatDelta, formatNumber, latestMetric, logTitle, METRICS, ofKind, SYMPTOMS, upcomingFollowUps,
   type HealthEntry, type HealthKind, type HealthLog, type MedicalVisit,
 } from "@/src/lib/family-care/healthLog";
 import GrowthCharts from "./GrowthCharts";
@@ -169,26 +169,53 @@ export function HealthTab({ section, onSection, childId, ...props }: Props & { s
   </div>;
 }
 
-/** Compact strip for the daily dashboard; details stay in the health tab. */
-export function TodayHealth({ entries, kids, today, open, onMore }: { entries: HealthEntry[]; kids: Child[]; today: string; open: Open; onMore: () => void }) {
-  return <section className={PANEL + " grid grid-cols-1 gap-2"} data-today-health>
-    <div className="flex min-w-0 flex-wrap items-center justify-between gap-2"><h2 className="text-sm font-bold text-slate-900">Sức khỏe</h2>
-      <button type="button" className={SECONDARY} onClick={onMore}>Mở sổ sức khỏe</button></div>
-    <ul className="grid min-w-0 grid-cols-1 gap-1 lg:grid-cols-2">{kids.map(child => {
-      const weight = latestMetric(entries, child.id, "weightKg"), height = latestMetric(entries, child.id, "heightCm");
-      const log = byNewest(ofKind(entries, "log")).find(l => l.childId === child.id);
-      const follow = nextFollowUp(entries, child.id, today);
-      return <li key={child.id} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border border-slate-200 p-2 text-xs text-slate-600" data-health-line={child.id}>
-        <ChildBadge id={child.id} kids={kids} />
-        <span>Cân {weight ? <b className="text-slate-900">{formatNumber(weight.value)} kg</b> : "chưa ghi nhận"}</span>
-        <span>Cao {height ? <b className="text-slate-900">{formatNumber(height.value)} cm</b> : "chưa ghi nhận"}</span>
-        <span className="min-w-0 basis-full break-words">{log ? `Gần nhất ${shortDate(dateOf(log.at))}: ${logTitle(log)}` : "Chưa có ghi nhận sức khỏe"}</span>
-        {follow && <span className="basis-full font-semibold text-amber-700">Tái khám {fullDate(follow)}</span>}
-      </li>;
-    })}</ul>
+/** One card per child for the Today tab: age, latest measurements and latest health note. */
+export function TodayOverview({ entries, kids, images, today, open, onMore }: {
+  entries: HealthEntry[]; kids: Child[]; images: Record<string, string>; today: string; open: Open; onMore: () => void;
+}) {
+  return <section className="grid min-w-0 grid-cols-1 gap-2" data-today-overview>
+    <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+      <h2 className="text-sm font-bold text-slate-900">Tổng quan các bé</h2>
+      <button type="button" className={SECONDARY} onClick={onMore}>Mở sổ sức khỏe</button>
+    </div>
+    <div className="grid min-w-0 gap-2 [grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr))]">
+      {kids.map(child => {
+        const log = byNewest(ofKind(entries, "log")).find(l => l.childId === child.id);
+        return <article key={child.id} className={PANEL + " grid grid-cols-1 content-start gap-2"} data-child-overview={child.id}>
+          <h3 className="flex min-w-0 flex-wrap items-center gap-2 text-base font-bold text-slate-900"><Avatar child={child} images={images} size="size-8" /><span className="min-w-0 break-words">{child.nickname}</span>
+            <span className="text-xs font-semibold text-slate-500">{ageText(child.birthDate, today) || "Chưa nhập ngày sinh"}</span></h3>
+          <dl className="grid min-w-0 grid-cols-2 gap-2">
+            {METRICS.slice(0, 2).map(([key, label, unit]) => { const m = latestMetric(entries, child.id, key); return <div key={key} className="min-w-0 rounded-xl border border-slate-200 p-2" data-metric={key}>
+              <dt className="text-xs font-semibold text-slate-500">{label}</dt>
+              <dd className={m ? "text-lg font-extrabold tabular-nums text-slate-900" : "text-xs font-semibold text-slate-400"}>{m ? <>{formatNumber(m.value)} <span className="text-xs font-bold text-slate-500">{unit}</span></> : "Chưa ghi nhận"}</dd>
+              {m && <dd className="text-[11px] text-slate-500">Đo ngày {shortDate(m.date)}</dd>}
+            </div>; })}
+          </dl>
+          <p className="break-words text-xs text-slate-600">{log ? `Sức khỏe ${shortDate(dateOf(log.at))}: ${logTitle(log)}` : "Chưa có ghi nhận sức khỏe"}</p>
+        </article>;
+      })}
+    </div>
     <div className="grid grid-cols-3 gap-1 sm:flex sm:gap-2" role="group" aria-label="Ghi nhận sức khỏe nhanh">
       {([["growth", "Đo cân nặng", "Đo", Ruler], ["log", "Ghi nhận triệu chứng", "Triệu chứng", Thermometer], ["intake", "Ghi nhận thuốc đã dùng", "Thuốc", Pill]] as const).map(([kind, label, short, Icon]) =>
-        <button key={kind} type="button" aria-label={label} className={SECONDARY + " px-1! max-sm:flex-col max-sm:gap-0.5 max-sm:text-xs"} onClick={() => open(kind)}><Icon size={15} aria-hidden="true" /><span className="sm:hidden">{short}</span><span className="hidden sm:inline">{label}</span></button>)}
+        <button key={kind} type="button" aria-label={label} className={SECONDARY + " px-1! max-sm:flex-col max-sm:gap-0.5 max-sm:text-xs sm:px-3!"} onClick={() => open(kind)}><Icon size={15} aria-hidden="true" /><span className="sm:hidden">{short}</span><span className="hidden sm:inline">{label}</span></button>)}
     </div>
+  </section>;
+}
+
+/** Follow-up dates the parent entered on medical visits. */
+export function Appointments({ entries, kids, today, open }: { entries: HealthEntry[]; kids: Child[]; today: string; open: Open }) {
+  const visits = upcomingFollowUps(entries, kids.map(c => c.id), today);
+  return <section className={PANEL + " grid grid-cols-1 content-start gap-2 self-start"} data-appointments>
+    <h2 className="text-sm font-bold text-slate-900">Lịch hẹn sắp tới</h2>
+    {!visits.length ? <p className="text-xs text-slate-500">Chưa có lịch tái khám. Nhập ngày tái khám trong mục Khám bệnh.</p>
+      : <ul className="grid min-w-0 grid-cols-1 gap-2">{visits.map(visit => {
+        const days = Math.round((Date.parse(visit.followUp) - Date.parse(today)) / 86_400_000);
+        return <li key={visit.id} className="min-w-0"><button type="button" onClick={() => edit(open, visit)} data-appointment
+          className="grid w-full min-w-0 grid-cols-1 gap-1 rounded-xl border border-slate-200 p-2 text-left hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-blue-500">
+          <span className="flex min-w-0 flex-wrap items-center gap-2"><ChildBadge id={visit.childId} kids={kids} /><span className="text-xs font-bold tabular-nums text-slate-900">{fullDate(visit.followUp)}</span>
+            <span className="text-xs font-semibold text-amber-700">{days ? `còn ${days} ngày` : "hôm nay"}</span></span>
+          <span className="break-words text-xs text-slate-600">Tái khám · {visit.place || visit.reason}</span>
+        </button></li>;
+      })}</ul>}
   </section>;
 }

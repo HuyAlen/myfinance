@@ -1,10 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import {
-  ageText, filterLogs, growthSeries, healthKey, healthProblem, latestMetric, logTitle, nextFollowUp, validateHealth,
+  ageText, filterLogs, growthSeries, healthKey, healthProblem, latestMetric, logTitle, upcomingFollowUps, upsertHealth, validateHealth,
   type GrowthRecord, type HealthEntry, type HealthLog, type MedicalVisit, type MedicationIntake, type MedicationRecord,
 } from "./healthLog";
-import { upsertCare } from "./careLog";
 import { emptyLibrary, validateLibrary } from "./familyCare";
 
 const at = (date: string, time = "08:00") => `${date}T${time}+07:00`;
@@ -61,8 +60,8 @@ describe("health records", () => {
     expect(validateHealth({ version: 1, entries: [prescription] }, "plans").entries).toHaveLength(1);
   });
   it("does not duplicate on a repeated save or a repeated dose, and keeps episodes per child", () => {
-    const once = upsertCare<HealthEntry>([], [intake("i")]);
-    expect(upsertCare(once, [intake("i")])).toHaveLength(1);
+    const once = upsertHealth([], [intake("i")]);
+    expect(upsertHealth(once, [intake("i")])).toHaveLength(1);
     expect(healthProblem(once, [intake("j")], now)).toContain("đã được ghi nhận");
     const episode: HealthEntry = { id: "e1", childId: "mochi", at: at("2027-01-01"), note: "", kind: "episode", title: "Cảm", closed: false };
     expect(healthProblem([episode], [log("l", { episodeId: "e1" })], now)).toContain("bé khác");
@@ -78,8 +77,9 @@ describe("health records", () => {
   });
   it("shows only follow-up dates the parent entered that have not passed", () => {
     const entries = [visit("a", "2027-01-20"), visit("b", "2027-01-10"), visit("c", "2027-01-01"), visit("d", "2027-01-08", "mochi")];
-    expect(nextFollowUp(entries, "matcha", "2027-01-06")).toBe("2027-01-10");
-    expect(nextFollowUp([], "matcha", "2027-01-06")).toBe("");
+    expect(upcomingFollowUps(entries, ["matcha"], "2027-01-06").map(v => v.id)).toEqual(["b", "a"]);
+    expect(upcomingFollowUps(entries, ["matcha", "mochi"], "2027-01-06").map(v => v.id)).toEqual(["d", "b", "a"]);
+    expect(upcomingFollowUps([], ["matcha"], "2027-01-06")).toEqual([]);
   });
 });
 
@@ -99,6 +99,14 @@ describe("P3 migration", () => {
   const sql = readFileSync("supabase/family-care-p3.sql", "utf8");
   it("only widens the document name check and keeps every earlier name", () => {
     for (const name of ["library", "meals-[0-9]{4}", "care-[0-9]{4}-(0[1-9]|1[0-2])", "health-(growth|plans|[0-9]{4})", "image-"]) expect(sql).toContain(name);
+    expect(sql).not.toMatch(/DROP TABLE|DELETE|TRUNCATE|UPDATE|POLICY|GRANT|REVOKE|DROP COLUMN|ROW LEVEL/);
+  });
+});
+
+describe("P2 schema contract", () => {
+  const sql = readFileSync("supabase/family-care-p2.sql", "utf8");
+  it("only widens the document name check", () => {
+    expect(sql).toContain("care-[0-9]{4}-(0[1-9]|1[0-2])");
     expect(sql).not.toMatch(/DROP TABLE|DELETE|TRUNCATE|UPDATE|POLICY|GRANT|REVOKE|DROP COLUMN|ROW LEVEL/);
   });
 });
