@@ -388,10 +388,10 @@ export function TodayExpenses({ data, finance, kids, today, onMore }: { data: Fa
   const summary = doc && money && scope ? summarize(expenseRows(doc, scope, money.transactions, money.categories), range) : null;
   const parts = summary ? [
     ...kids.map(c => ({ key: c.id, label: c.nickname, value: summary.perChild[c.id] ?? 0, tone: CHILD_TONES[c.color].tone })),
-    { key: "shared", label: "Chung", value: summary.shared, tone: "fc-tone-slate" },
+    { key: "shared", label: "Chung", value: summary.shared, tone: "fc-tone-blue" },
   ] : [];
   const { empty, barred } = expenseSplit(summary?.total ?? 0, parts.map(p => p.value));
-  return <section className={PANEL + " grid gap-2 py-1.5! sm:py-2!"} data-today-expenses>
+  return <section className={PANEL + " @container grid gap-2 py-1.5! sm:py-2!"} data-today-expenses>
     <CardTitle icon={Wallet} tone="text-(--fc-expense)" title="Chi phí tháng này">
       <button type="button" className={LINK + " -mr-2"} aria-label="Xem tất cả chi phí" onClick={onMore}>Xem tất cả</button>
     </CardTitle>
@@ -402,8 +402,8 @@ export function TodayExpenses({ data, finance, kids, today, onMore }: { data: Fa
           {barred && <div className="flex h-2 gap-0.5 overflow-hidden rounded-full" aria-hidden="true" data-expense-bar>
             {parts.filter(p => p.value > 0).map(p => <span key={p.key} className={`${p.tone} min-w-1 bg-(--tone)`} style={{ flexGrow: p.value / summary.total, flexBasis: 0 }} />)}
           </div>}
-          <dl className="grid min-w-0 gap-1">
-            {parts.map(p => <div key={p.key} className={`${p.tone} flex min-w-0 flex-wrap items-center justify-between gap-x-2`}>
+          <dl className="grid min-w-0 gap-1 @min-[30rem]:grid-flow-col @min-[30rem]:auto-cols-fr @min-[30rem]:gap-3">
+            {parts.map(p => <div key={p.key} className={`${p.tone} flex min-w-0 flex-wrap items-center justify-between gap-x-2 @min-[30rem]:grid @min-[30rem]:justify-start`}>
               <dt className="flex min-w-0 items-center gap-1.5 break-words text-xs font-semibold text-slate-600"><span className="size-2 shrink-0 rounded-full bg-(--tone)" aria-hidden="true" />{p.label}</dt>
               <dd className={`${MONEY} text-sm text-(--tone)`}>{formatVND(p.value)}</dd>
             </div>)}

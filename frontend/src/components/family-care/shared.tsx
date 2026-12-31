@@ -108,7 +108,7 @@ export function parseNumber(value: string, min: number, max: number) {
 export const CHILD_HEX: Record<ChildColor, string> = { mint: "#059669", pink: "#db2777", blue: "#3b82f6", violet: "#8b5cf6", amber: "#f59e0b", slate: "#64748b" };
 
 /** Icon + label tabs that scroll sideways on narrow screens instead of stretching. */
-export function TabBar<K extends string>({ tabs, value, onChange, label, tones = {} }: { tabs: readonly (readonly [K, string, LucideIcon])[]; value: K; onChange: (key: K) => void; label: string; tones?: Partial<Record<K, string>> }) {
+export function TabBar<K extends string>({ tabs, value, onChange, label }: { tabs: readonly (readonly [K, string, LucideIcon])[]; value: K; onChange: (key: K) => void; label: string }) {
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => {
     // Scrolls only this row, never the page.
@@ -117,7 +117,7 @@ export function TabBar<K extends string>({ tabs, value, onChange, label, tones =
   }, [value]);
   return <div ref={list} role="tablist" aria-label={label} className="relative flex w-full min-w-0 gap-1 overflow-x-auto overscroll-x-contain border-t border-slate-100 px-2 py-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
     {tabs.map(([key, name, Icon]) => <button key={key} type="button" role="tab" aria-selected={value === key} onClick={() => onChange(key)}
-      className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-inset ${value === key ? tones[key] ?? "fc-tone-blue bg-(--tone-soft) text-(--tone)" : "text-slate-600 hover:bg-slate-50"}`}>
+      className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-inset ${value === key ? "fc-tone-blue bg-(--tone-soft) text-(--tone)" : "text-slate-600 hover:bg-slate-50"}`}>
       <Icon size={16} className="shrink-0" aria-hidden="true" />{name}
     </button>)}
   </div>;
