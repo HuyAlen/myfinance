@@ -22,10 +22,10 @@ export const counts = (r: VaccineRecord, today: string, status: VaccineStatus) =
 /** The date a record is shown under: when it happened, otherwise when it is planned. */
 export const vaccineDate = (r: Pick<VaccineRecord, "dueDate" | "doneDate">) => r.doneDate || r.dueDate;
 export const vaccineTitle = (r: Pick<VaccineRecord, "name" | "dose">) => r.dose ? `${r.name} · ${r.dose}` : r.name;
-/** Newest date first, so planned shots sit above the history. */
+/** Newest date first. Children on the same day keep the order of `childIds`, so every card lists them alike. */
 export const vaccinesOf = (entries: readonly HealthEntry[], childIds: readonly string[]) =>
   ofKind(entries, "vaccine").filter(v => childIds.includes(v.childId))
-    .sort((a, b) => vaccineDate(b).localeCompare(vaccineDate(a)) || a.name.localeCompare(b.name, "vi"));
+    .sort((a, b) => vaccineDate(b).localeCompare(vaccineDate(a)) || sameText(a.name).localeCompare(sameText(b.name), "vi") || childIds.indexOf(a.childId) - childIds.indexOf(b.childId));
 
 
 /** One card for the children who share a vaccine, dose and appointment day. Each keeps its own record. */
@@ -41,7 +41,27 @@ export function groupShots(records: readonly VaccineRecord[]): ShotGroup[] {
     group.records.push(r);
     groups.set(key, group);
   }
-  return [...groups.values()].sort((a, b) => b.date.localeCompare(a.date));
+  return [...groups.values()];
+}
+
+/** The day every child in the card was done, or "" while anyone is still waiting. */
+export const completedOn = (group: ShotGroup) => group.records.every(r => r.doneDate) ? group.records.map(r => r.doneDate).sort().at(-1)! : "";
+
+/** Waiting cards from the oldest date, which puts overdue ones first, then today, then
+ * what is ahead. Finished cards sit apart, latest first. */
+export function orderGroups(groups: readonly ShotGroup[]) {
+  const name = (g: ShotGroup) => vaccineTitle(g.records[0]);
+  const time = (g: ShotGroup) => g.records.filter(r => !r.doneDate).map(r => r.time).sort()[0] ?? "";
+  return {
+    open: groups.filter(g => !completedOn(g)).sort((a, b) => a.date.localeCompare(b.date) || time(a).localeCompare(time(b)) || name(a).localeCompare(name(b), "vi")),
+    done: groups.filter(g => completedOn(g)).sort((a, b) => completedOn(b).localeCompare(completedOn(a)) || name(a).localeCompare(name(b), "vi")),
+  };
+}
+
+/** How far a date is from today, in words. */
+export function dueText(date: string, today: string): { days: number; text: string } {
+  const days = Math.round((Date.parse(date) - Date.parse(today)) / 86_400_000);
+  return { days, text: days < 0 ? `quá hẹn ${-days} ngày` : days ? `còn ${days} ngày` : "hôm nay" };
 }
 
 export type CareEvent = {
@@ -69,7 +89,7 @@ export function careEvents(entries: readonly HealthEntry[], childIds: readonly s
     ...vaccinesOf(entries, childIds).map(v => ({ kind: "vaccine" as const, id: v.id, childId: v.childId, date: vaccineDate(v), time: v.doneDate ? "" : v.time, title: isConsult(v) ? vaccineTitle(v) : `Tiêm ${vaccineTitle(v)}`, done: Boolean(v.doneDate), consult: isConsult(v) })),
     ...ofKind(entries, "visit").filter(v => childIds.includes(v.childId) && v.followUp).map(v => ({ kind: "visit" as const, id: v.id, childId: v.childId, date: v.followUp, time: "", title: `Tái khám · ${v.place || v.reason}`, done: false })),
   ];
-  return events.sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time) || a.id.localeCompare(b.id));
+  return events.sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time) || sameText(a.title).localeCompare(sameText(b.title), "vi") || childIds.indexOf(a.childId) - childIds.indexOf(b.childId) || a.id.localeCompare(b.id));
 }
 /** What still lies ahead, plus vaccinations whose date passed without being marked. */
 export const pendingEvents = (entries: readonly HealthEntry[], childIds: readonly string[], today: string) =>
