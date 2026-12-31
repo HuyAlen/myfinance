@@ -20,7 +20,7 @@ import { buildTransactionsHref } from "@/src/lib/navigation/financeNavigation";
 import { calculateBudgetSpending, calculateGoalFundingSnapshot, formatVND } from "@/src/services/finance/financeCalculations";
 import type { Transaction } from "@/src/types/finance";
 import type { RecordCost } from "./costContext";
-import { Avatar, CHILD_HEX, CHILD_TONES, chip, DateField, Empty, FIELD, ICON_BUTTON, PANEL, PRIMARY, SECONDARY } from "./shared";
+import { Avatar, CHILD_HEX, CHILD_TONES, DateField, Empty, FIELD, ICON_BUTTON, LINK, PANEL, PRIMARY, SECONDARY, Segmented } from "./shared";
 
 export type ExpenseDialog =
   | { type: "pick"; childId?: string; recordId?: string }
@@ -65,8 +65,9 @@ function Loading({ finance, data }: { finance: ChildFinance; data: FamilyCareDat
   </div>;
 }
 
+/** One cell of the summary strip; the strip's gap draws the separators. */
 function Kpi({ label, value, note, tone = "text-slate-900" }: { label: string; value: string; note?: string; tone?: string }) {
-  return <div className={PANEL + " grid content-start gap-0.5"} data-kpi={label}>
+  return <div className="grid min-w-0 flex-1 basis-[9.5rem] content-start gap-0.5 bg-white px-3 py-2" data-kpi={label}>
     <p className="break-words text-xs font-semibold text-slate-500">{label}</p>
     <p className={`${MONEY} text-lg ${tone}`}>{value}</p>
     {note && <p className="break-words text-[11px] text-slate-500">{note}</p>}
@@ -105,6 +106,8 @@ export function childBudgets(doc: ExpenseDoc, scope: string, data: ChildFinanceD
   });
 }
 
+const BUDGET_PERIODS = [["month", "Tháng"], ["year", "Năm"]] as const;
+
 function Budgets({ doc, scope, data, rows, to, open }: { doc: ExpenseDoc; scope: string; data: ChildFinanceData; rows: ExpenseRow[]; to: string; open: OpenExpense }) {
   const [yearly, setYearly] = useState(false);
   const year = to.slice(0, 4);
@@ -113,8 +116,9 @@ function Budgets({ doc, scope, data, rows, to, open }: { doc: ExpenseDoc; scope:
   return <section className={PANEL + " grid content-start gap-2"} data-child-budgets>
     <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
       <h3 className="text-sm font-bold text-slate-900">Ngân sách · {yearly ? `năm ${year}` : `tháng ${Number(to.slice(5, 7))}/${year}`}</h3>
-      <div className="flex gap-1.5" role="group" aria-label="Kỳ ngân sách">{([false, true] as const).map(v => <button key={String(v)} type="button" className={chip(yearly === v)} aria-pressed={yearly === v} onClick={() => setYearly(v)}>{v ? "Năm" : "Tháng"}</button>)}</div>
+      <Segmented label="Kỳ ngân sách" options={BUDGET_PERIODS} value={yearly ? "year" : "month"} onChange={v => setYearly(v === "year")} />
     </div>
+    {list.length > 0 && <p className="text-right text-[11px] font-semibold text-slate-500">Thực chi / Ngân sách</p>}
     {!list.length ? <p className="py-2 text-sm text-slate-500">Chưa có ngân sách cho danh mục nào được gắn với con.</p> : <ul className="grid gap-3">
       {list.map(b => <li key={b.categoryId} className="grid gap-1" data-budget={b.name}>
         <span className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-2 text-sm">
@@ -130,8 +134,8 @@ function Budgets({ doc, scope, data, rows, to, open }: { doc: ExpenseDoc; scope:
     </ul>}
     <p className="text-xs text-slate-500">Số đã chi là của cả danh mục theo trang Ngân sách, có thể gồm khoản không dành cho con.</p>
     <div className="flex flex-wrap gap-2">
-      <button type="button" className={SECONDARY} onClick={() => open({ type: "map" })}><Tags size={16} />Chọn danh mục</button>
-      <Link className={SECONDARY} href="/budgets?action=create"><Plus size={16} />Thêm ngân sách</Link>
+      <button type="button" className={LINK} onClick={() => open({ type: "map" })}><Tags size={16} />Chọn danh mục</button>
+      <Link className={LINK} href="/budgets?action=create"><Plus size={16} />Thêm ngân sách</Link>
     </div>
   </section>;
 }
@@ -148,10 +152,10 @@ export function fundView(fund: Fund, data: ChildFinanceData) {
 }
 
 export function FundList({ funds, data, kids, onRemove }: { funds: Fund[]; data: ChildFinanceData; kids: readonly Child[]; onRemove?: (fund: Fund) => void }) {
-  return <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{funds.map(fund => {
+  return <ul className="grid gap-x-6 gap-y-3 sm:grid-cols-2 xl:grid-cols-3">{funds.map(fund => {
     const view = fundView(fund, data);
     const percent = view && view.target > 0 ? Math.min(100, Math.floor(view.current / view.target * 100)) : null;
-    return <li key={fund.kind + fund.id} className="grid content-start gap-1 rounded-2xl border border-slate-200 p-3" data-fund={view?.name ?? "gone"}>
+    return <li key={fund.kind + fund.id} className="grid content-start gap-1 border-t border-slate-100 pt-2" data-fund={view?.name ?? "gone"}>
       <span className="text-xs font-semibold text-slate-500">{fund.childId ? childName(kids, fund.childId) : "Quỹ chung"} · {fund.kind === "goal" ? "Mục tiêu" : "Tiết kiệm"}</span>
       <span className="break-words text-sm font-bold text-slate-900">{view?.name ?? "Nguồn đã xóa hoặc không còn quyền xem"}</span>
       {view && <>
@@ -160,8 +164,8 @@ export function FundList({ funds, data, kids, onRemove }: { funds: Fund[]; data:
           <span className="text-xs text-slate-500">{percent}%</span></>}
       </>}
       <span className="flex flex-wrap gap-2">
-        {view && <Link className={SECONDARY} href={view.href}><ExternalLink size={15} />Mở</Link>}
-        {onRemove && <button type="button" className={SECONDARY} onClick={() => onRemove(fund)}>Bỏ liên kết</button>}
+        {view && <Link className={LINK} href={view.href}><ExternalLink size={15} />Mở</Link>}
+        {onRemove && <button type="button" className={LINK} onClick={() => onRemove(fund)}>Bỏ liên kết</button>}
       </span>
     </li>;
   })}</ul>;
@@ -185,7 +189,7 @@ function PlannerLinks({ userId, scope, year, doc, data }: { userId: string; scop
   return <div className="grid gap-1.5 text-sm" data-planner-links>
     {linked.map(k => <p key={k.sheet + k.source + k.refId} className="break-words text-slate-700">KPI {year} <b>{k.sheet}</b> đang theo dõi {source(k) ?? "nguồn liên kết"}.</p>)}
     <p className="text-xs text-slate-500">Gắn quỹ hoặc danh mục chi của con làm KPI tài chính ngay trong Kế hoạch năm. Ở đây không tạo mục tiêu hay công việc.</p>
-    <Link className={SECONDARY + " justify-self-start"} href="/annual-planner"><CalendarRange size={16} />Mở Kế hoạch năm</Link>
+    <Link className={LINK + " justify-self-start"} href="/annual-planner"><CalendarRange size={16} />Mở Kế hoạch năm</Link>
   </div>;
 }
 
@@ -247,7 +251,7 @@ function Transactions({ rows, range, childId, finance, data, kids, open }: {
           <td className="py-2 text-right"><RowMenu row={row} data={data} scope={scope} open={open} /></td>
         </tr>)}</tbody>
       </table>
-      <ul className="grid gap-2 md:hidden">{list.slice(0, limit).map(row => <li key={row.link.txId} className="grid gap-1.5 rounded-2xl border border-slate-200 p-2.5" data-expense-card={row.tx.note}>
+      <ul className="grid divide-y divide-slate-100 md:hidden">{list.slice(0, limit).map(row => <li key={row.link.txId} className="grid gap-1.5 py-2.5" data-expense-card={row.tx.note}>
         <div className="flex min-w-0 items-start gap-2">
           <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-700"><CategoryIcon category={category(row.tx.categoryId)} size="inline" /></span>
           <span className="min-w-0 flex-1"><span className="block break-words text-sm font-bold text-slate-900">{row.tx.note}</span><span className="block break-words text-xs text-slate-500">{category(row.tx.categoryId)?.name ?? "Danh mục"}</span></span>
@@ -293,24 +297,23 @@ export function ExpenseTab({ userId, data, finance, kids, images, today, filter,
   const trend = monthlyTrend(rows, range.to < today ? range.to : today, childId);
   const funds = doc.funds.filter(f => f.scope === scope && (!childId || f.childId === (childId === "shared" ? "" : childId)));
   const active = kids.filter(c => !c.archived || summary.perChild[c.id]);
+  const hasSpending = summary.total > 0 || trend.some(t => t.current || t.previous);
 
   return <div className="grid min-w-0 gap-3" data-expenses>
     <div className="grid gap-2">
-      <div className="flex min-w-0 gap-1.5 overflow-x-auto p-0.5 [scrollbar-width:none]" role="group" aria-label="Kỳ thống kê">
-        {PERIODS.map(([key, label]) => <button key={key} type="button" className={chip(filter.period === key)} aria-pressed={filter.period === key} onClick={() => onFilter({ ...filter, period: key })}>{label}</button>)}
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+        <Segmented label="Kỳ thống kê" options={PERIODS} value={filter.period} onChange={period => onFilter({ ...filter, period })} />
+        <Segmented label="Chi phí của" options={[["", "Tất cả các bé"], ...active.map(c => [c.id, c.nickname] as const), ["shared", "Chi phí chung"]]} value={childId} onChange={id => onFilter({ ...filter, childId: id })} />
       </div>
       {filter.period === "custom" && <div className="grid max-w-md grid-cols-1 gap-2 min-[460px]:grid-cols-2">
         <DateField id="expense-from" label="Từ ngày" value={filter.custom.from} onChange={v => { if (v) onFilter({ ...filter, custom: { ...filter.custom, from: v } }); }} onValid={() => undefined} />
         <DateField id="expense-to" label="Đến ngày" value={filter.custom.to} onChange={v => { if (v) onFilter({ ...filter, custom: { ...filter.custom, to: v } }); }} onValid={() => undefined} />
       </div>}
-      <div className="flex min-w-0 gap-1.5 overflow-x-auto p-0.5 [scrollbar-width:none]" role="group" aria-label="Chi phí của">
-        {[["", "Tất cả các bé"], ...active.map(c => [c.id, c.nickname]), ["shared", "Chi phí chung"]].map(([id, label]) => <button key={id} type="button" className={chip(childId === id)} aria-pressed={childId === id} onClick={() => onFilter({ ...filter, childId: id })}>{label}</button>)}
-      </div>
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
+      <div className="flex min-w-0 flex-wrap items-center gap-1">
         <button type="button" className={PRIMARY} onClick={() => open({ type: "pick" })}><Link2 size={16} />Liên kết giao dịch</button>
         <Link className={SECONDARY} href={createExpenseHref(childId && childId !== "shared" ? childId : undefined)}><Plus size={16} />Thêm khoản chi</Link>
-        <button type="button" className={SECONDARY} onClick={() => open({ type: "map" })}><Tags size={16} />Danh mục của con</button>
-        <span className="text-xs text-slate-500" data-range>{fullDate(range.from)} – {fullDate(range.to)}</span>
+        <button type="button" className={LINK} onClick={() => open({ type: "map" })}><Tags size={16} />Danh mục của con</button>
+        <span className="ml-auto text-xs text-slate-500" data-range>{fullDate(range.from)} – {fullDate(range.to)}</span>
       </div>
     </div>
     {finance.error && <SaveError message="Chưa đồng bộ được dữ liệu mới nhất. Số liệu có thể đã cũ." />}
@@ -326,7 +329,7 @@ export function ExpenseTab({ userId, data, finance, kids, images, today, filter,
     </section>}
     {elsewhere && <p className="text-xs text-slate-500">Một số liên kết thuộc không gian tài chính khác nên không hiển thị ở đây.</p>}
 
-    <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:[grid-template-columns:repeat(auto-fit,minmax(11rem,1fr))]">
+    <div className="flex min-w-0 flex-wrap gap-px overflow-hidden rounded-2xl border border-slate-200 bg-slate-200" data-kpis>
       <Kpi label="Tổng chi phí" value={formatVND(summary.total)} note={summary.refunded > 0 ? `Đã hoàn ${formatVND(summary.refunded)} · ròng ${formatVND(summary.net)}` : `${summary.count} giao dịch`} />
       {active.filter(c => !childId || c.id === childId).map(c => <Kpi key={c.id} label={c.nickname} value={formatVND(summary.perChild[c.id] ?? 0)} />)}
       {(!childId || childId === "shared") && <Kpi label="Chi phí chung" value={formatVND(summary.shared)} />}
@@ -337,11 +340,12 @@ export function ExpenseTab({ userId, data, finance, kids, images, today, filter,
       })()}
     </div>
 
-    <div className="grid min-w-0 gap-3 lg:grid-cols-2">
+    <div className={`grid min-w-0 gap-3 ${hasSpending ? "lg:grid-cols-2" : ""}`}>
+      {!hasSpending ? <Empty title="Chưa có khoản chi nào được gắn cho con"><p className="text-sm text-slate-500">Liên kết giao dịch hoặc thêm khoản chi để xem biểu đồ.</p></Empty> : <>
       <section className={PANEL + " grid content-start gap-2"} data-trend>
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-bold text-slate-900">Chi phí theo tháng</h3>
           <label className="flex min-h-11 items-center gap-2 text-sm font-semibold text-slate-700"><input type="checkbox" className="size-5" checked={compare} onChange={e => setCompare(e.target.checked)} />So với năm trước</label></div>
-        {!trend.some(t => t.current || (compare && t.previous)) ? <p className="py-6 text-center text-sm text-slate-500">Chưa có chi phí trong 12 tháng này.</p> : <div className="h-60 min-w-0 text-slate-500">
+        {!trend.some(t => t.current || (compare && t.previous)) ? <p className="py-6 text-center text-sm text-slate-500">Chưa có chi phí trong 12 tháng này.</p> : <div className="h-52 min-w-0 text-slate-500">
           <ResponsiveContainer width="100%" height="100%" minWidth={0}>
             <BarChart data={trend} accessibilityLayer margin={{ top: 8, right: 4, bottom: 0, left: -8 }} barGap={2}>
               <CartesianGrid vertical={false} stroke="currentColor" strokeOpacity={0.15} />
@@ -370,18 +374,19 @@ export function ExpenseTab({ userId, data, finance, kids, images, today, filter,
           ...(!childId || childId === "shared") ? [{ key: "shared", label: "Chung, chưa phân bổ", amount: summary.shared, color: "#94a3b8" }] : [],
         ]} />
       </section>
+      </>}
       <Budgets doc={doc} scope={scope} data={money} rows={rows} to={range.to} open={open} />
     </div>
 
     <section className={PANEL + " grid gap-2"} data-funds>
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-2"><h3 className="flex items-center gap-2 text-sm font-bold text-slate-900"><Target size={16} />Quỹ và mục tiêu cho con</h3>
-        <button type="button" className={SECONDARY} onClick={() => open({ type: "fund" })}><Link2 size={16} />Gắn quỹ</button></div>
+        <button type="button" className={LINK} onClick={() => open({ type: "fund" })}><Link2 size={16} />Gắn quỹ</button></div>
       {!funds.length ? <p className="text-sm text-slate-500">Gắn khoản tiết kiệm hoặc mục tiêu đã có, ví dụ quỹ giáo dục hay quỹ khám sức khỏe.</p>
         : <FundList funds={funds} data={money} kids={kids} onRemove={f => void data.updateExpenses(d => removeFund(d, scope, f.kind, f.id))} />}
       <PlannerLinks userId={userId} scope={scope} year={Number(today.slice(0, 4))} doc={doc} data={money} />
     </section>
 
-    <Transactions rows={rows} range={range} childId={childId} finance={money} data={data} kids={kids} open={open} />
+    {rows.length > 0 && <Transactions rows={rows} range={range} childId={childId} finance={money} data={data} kids={kids} open={open} />}
   </div>;
 }
 
@@ -394,13 +399,13 @@ export function TodayExpenses({ data, finance, kids, today, onMore }: { data: Fa
   return <section className={PANEL + " grid gap-2"} data-today-expenses>
     <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
       <h2 className="text-sm font-bold text-slate-900">Chi phí tháng này</h2>
-      <button type="button" className={SECONDARY} onClick={onMore}>Mở chi phí</button>
+      <button type="button" className={LINK} onClick={onMore}>Mở chi phí</button>
     </div>
     {!doc || (linked && !summary) ? <p className="text-sm text-slate-500">{data.expensesError || finance.error ? "Không tải được chi phí." : "Đang tải…"}</p>
       : !summary?.total ? <p className="text-sm text-slate-500">Chưa có khoản chi nào được gắn cho con trong tháng này.</p>
-        : <dl className="flex min-w-0 flex-wrap gap-x-6 gap-y-1">
+        : <dl className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(6.25rem,1fr))] gap-x-3 gap-y-1">
           {[["Tổng", summary.total], ...kids.map(c => [c.nickname, summary.perChild[c.id] ?? 0] as const), ["Chung", summary.shared]].map(([label, value]) =>
-            <div key={label} className="min-w-0"><dt className="text-xs font-semibold text-slate-500">{label}</dt><dd className={`${MONEY} text-base text-slate-900`}>{formatVND(Number(value))}</dd></div>)}
+            <div key={label} className="min-w-0 first:col-span-full first:[&>dd]:text-xl"><dt className="text-xs font-semibold text-slate-500">{label}</dt><dd className={`${MONEY} text-sm text-slate-900`}>{formatVND(Number(value))}</dd></div>)}
         </dl>}
   </section>;
 }
@@ -419,7 +424,7 @@ export function ProfileExpenses({ child, data, finance, today, onOpen }: { child
       const view = fundView(fund, money);
       return view && <p key={fund.kind + fund.id} className="break-words text-xs text-slate-600">{view.name}: {formatVND(view.current)}{view.target > 0 && ` / ${formatVND(view.target)}`}{!fund.childId && " (chung)"}</p>;
     })}
-    <button type="button" className={SECONDARY + " justify-self-start"} onClick={() => onOpen(child.id)}>Xem chi phí của {child.nickname}</button>
+    <button type="button" className={LINK + " -ml-2 justify-self-start"} onClick={() => onOpen(child.id)}>Xem chi phí của {child.nickname}</button>
   </div>;
 }
 

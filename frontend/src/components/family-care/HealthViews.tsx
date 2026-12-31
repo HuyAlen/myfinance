@@ -13,7 +13,7 @@ import {
 import { CostBadge } from "./costContext";
 import GrowthCharts from "./GrowthCharts";
 import type { HealthDraft } from "./HealthDialog";
-import { Avatar, CHILD_TONES, chip, Empty, FIELD, PANEL, PRIMARY, SECONDARY } from "./shared";
+import { Avatar, CHILD_TONES, chip, Empty, FIELD, Metrics, PANEL, PRIMARY, SECONDARY, Segmented } from "./shared";
 
 export const HEALTH_SECTIONS = [["growth", "Tăng trưởng"], ["journal", "Nhật ký sức khỏe"], ["visits", "Khám bệnh"], ["meds", "Thuốc"]] as const;
 export type HealthSection = typeof HEALTH_SECTIONS[number][0];
@@ -29,7 +29,7 @@ export function ChildBadge({ id, kids }: { id: string; kids: Child[] }) {
 }
 function Row({ entry, kids, title, lines, stamp, open }: { entry: HealthEntry; kids: Child[]; title: string; lines: ReactNode[]; stamp: string; open: Open }) {
   return <li className="min-w-0"><button type="button" data-health-row={entry.kind} onClick={() => edit(open, entry)}
-    className="grid w-full min-w-0 grid-cols-1 gap-1 rounded-2xl border border-slate-200 bg-white p-3 text-left hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-blue-500">
+    className="grid w-full min-w-0 grid-cols-1 gap-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-left hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-blue-500">
     <span className="flex min-w-0 flex-wrap items-center gap-2"><ChildBadge id={entry.childId} kids={kids} /><span className="text-xs font-semibold tabular-nums text-slate-500">{stamp}</span></span>
     <span className="break-words text-sm font-bold text-slate-900">{title}</span>
     {lines.filter(Boolean).map((line, i) => <span key={i} className="whitespace-pre-wrap break-words text-xs text-slate-600">{line}</span>)}
@@ -41,36 +41,31 @@ function Growth({ entries, kids, everyone, images, today, open }: Props) {
   const records = byNewest(ofKind(entries, "growth")).filter(r => kids.some(c => c.id === r.childId));
   const [limit, setLimit] = useState(12);
   return <div className="grid min-w-0 grid-cols-1 gap-3">
-    <button type="button" className={PRIMARY + " justify-self-start"} onClick={() => open("growth")}><Plus size={16} />Thêm lần đo</button>
     <div className="grid min-w-0 gap-3 [grid-template-columns:repeat(auto-fit,minmax(min(100%,26rem),1fr))]">
       {kids.map(child => {
         const last = records.find(r => r.childId === child.id);
-        return <article key={child.id} className={PANEL + " @container grid grid-cols-1 content-start gap-2"} data-growth-summary={child.id}>
+        return <article key={child.id} className={PANEL + " relative grid grid-cols-1 content-start gap-2 overflow-hidden pl-4!"} data-growth-summary={child.id}>
+          <div className={`absolute inset-y-0 left-0 w-1 ${CHILD_TONES[child.color].dot}`} aria-hidden="true" />
           <h3 className="flex min-w-0 flex-wrap items-center gap-2 text-base font-bold text-slate-900"><Avatar child={child} images={images} size="size-8" /><span className="min-w-0 break-words">{child.nickname}</span>
-            <span className="text-xs font-semibold text-slate-500">{ageText(child.birthDate, today) || "Chưa nhập ngày sinh"}</span></h3>
-          <dl className="grid min-w-0 grid-cols-2 gap-2 @min-[34rem]:grid-cols-4">
-            {METRICS.map(([key, label, unit]) => { const m = latestMetric(entries, child.id, key); return <div key={key} className="min-w-0 rounded-xl border border-slate-200 p-2" data-metric={key}>
-              <dt className="text-xs font-semibold text-slate-500">{label}</dt>
-              <dd className={m ? "text-lg font-extrabold tabular-nums text-slate-900" : "text-xs font-semibold text-slate-400"}>{m ? <>{formatNumber(m.value)} <span className="text-xs font-bold text-slate-500">{unit}</span></> : "Chưa ghi nhận"}</dd>
-              {m && <dd className="break-words text-[11px] text-slate-500">{m.delta === null ? "Lần đo đầu tiên" : `${formatDelta(m.delta)} ${unit} so với ${shortDate(m.previousDate)}`}</dd>}
-            </div>; })}
-            <div className="min-w-0 rounded-xl border border-slate-200 p-2" data-metric="last">
-              <dt className="text-xs font-semibold text-slate-500">Lần đo cuối</dt>
-              <dd className={last ? "text-sm font-extrabold tabular-nums text-slate-900" : "text-xs font-semibold text-slate-400"}>{last ? fullDate(dateOf(last.at)) : "Chưa ghi nhận"}</dd>
-            </div>
-          </dl>
+            <span className="text-xs font-semibold text-slate-500">{ageText(child.birthDate, today) || "Chưa nhập ngày sinh"}{last && ` · đo ${fullDate(dateOf(last.at))}`}</span></h3>
+          <Metrics items={METRICS.map(([key, label, unit]) => { const m = latestMetric(entries, child.id, key); return {
+            key, label, unit, value: m ? formatNumber(m.value) : "",
+            note: !m ? "" : m.delta === null ? "Lần đo đầu tiên" : `${formatDelta(m.delta)} ${unit} so với ${shortDate(m.previousDate)}`,
+          }; })} />
         </article>;
       })}
     </div>
+    {!records.length ? <Empty title="Chưa có lần đo nào"><p className="text-sm text-slate-500">Bấm “Thêm lần đo” để theo dõi tăng trưởng bằng biểu đồ.</p></Empty> : <>
     <GrowthCharts entries={entries} kids={kids} today={today} />
     <section className="grid min-w-0 grid-cols-1 gap-2">
       <h3 className="text-sm font-bold text-slate-900">Lịch sử đo</h3>
-      {!records.length ? <Empty title="Chưa có lần đo nào" /> : <ul className="grid min-w-0 grid-cols-1 gap-2 lg:grid-cols-2 2xl:grid-cols-3">
+      {<ul className="grid min-w-0 grid-cols-1 gap-2 lg:grid-cols-2 2xl:grid-cols-3">
         {records.slice(0, limit).map(r => <Row key={r.id} entry={r} kids={everyone} open={open} stamp={when(r.at)}
           title={METRICS.filter(([key]) => r[key] !== null).map(([key, label, unit]) => `${label} ${formatNumber(r[key]!)} ${unit}`).join(" · ")} lines={[r.note]} />)}
       </ul>}
       {records.length > limit && <button type="button" className={SECONDARY + " justify-self-center"} onClick={() => setLimit(n => n + 24)}>Xem thêm ({records.length - limit})</button>}
     </section>
+    </>}
   </div>;
 }
 
@@ -88,11 +83,7 @@ function Journal({ entries, kids, everyone, open, childId }: Props & { childId: 
     lines={[conditionLabel(log.condition), log.note, !grouped && episodes.find(e => e.id === log.episodeId)?.title && "Đợt: " + episodes.find(e => e.id === log.episodeId)!.title]} />;
   const visitRow = (visit: MedicalVisit) => <Row key={visit.id} entry={visit} kids={everyone} open={open} stamp={when(visit.at, false)} title={"Khám: " + (visit.place || visit.reason)} lines={[visit.conclusion]} />;
   return <div className="grid min-w-0 grid-cols-1 gap-3">
-    <div className="flex flex-wrap gap-2">
-      <button type="button" className={PRIMARY} onClick={() => open("log")}><Plus size={16} />Ghi nhận triệu chứng</button>
-      <button type="button" className={SECONDARY} onClick={() => open("episode")}><Plus size={16} />Đợt bệnh</button>
-      <button type="button" className={chip(grouped)} aria-pressed={grouped} onClick={() => setGrouped(v => !v)}>Xem theo đợt bệnh</button>
-    </div>
+    <div><button type="button" className={chip(grouped)} aria-pressed={grouped} onClick={() => setGrouped(v => !v)}>Xem theo đợt bệnh</button></div>
     {!grouped && <>
       <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
         <input type="search" className={FIELD} aria-label="Tìm trong nhật ký sức khỏe" placeholder="Tìm triệu chứng, ghi chú…" value={query} onChange={e => setQuery(e.target.value)} />
@@ -128,7 +119,6 @@ function Visits({ entries, kids, everyone, open }: Props) {
   const visits = byNewest(ofKind(entries, "visit")).filter(v => kids.some(c => c.id === v.childId));
   const episodes = ofKind(entries, "episode");
   return <div className="grid min-w-0 grid-cols-1 gap-3">
-    <button type="button" className={PRIMARY + " justify-self-start"} onClick={() => open("visit")}><Plus size={16} />Thêm lần khám</button>
     {!visits.length ? <Empty title="Chưa có lịch sử khám" /> : <ul className="grid min-w-0 grid-cols-1 gap-2 lg:grid-cols-2">{visits.map(v => <Row key={v.id} entry={v} kids={everyone} open={open} stamp={when(v.at, false)}
       title={v.place || v.reason} lines={[v.doctor && "Bác sĩ: " + v.doctor, v.place && v.reason && "Lý do: " + v.reason, v.conclusion && "Kết luận của bác sĩ: " + v.conclusion,
         v.advice && "Dặn dò: " + v.advice, v.followUp && "Tái khám: " + fullDate(v.followUp), episodes.find(e => e.id === v.episodeId)?.title && "Đợt: " + episodes.find(e => e.id === v.episodeId)!.title, v.note]} />)}</ul>}
@@ -162,8 +152,14 @@ function Medications({ entries, kids, everyone, open }: Props) {
 
 export function HealthTab({ section, onSection, childId, ...props }: Props & { section: HealthSection; onSection: (s: HealthSection) => void; childId: string }) {
   return <div className="grid min-w-0 grid-cols-1 gap-3" data-health={section}>
-    <div className="flex min-w-0 flex-wrap gap-2" role="group" aria-label="Phân mục sức khỏe">
-      {HEALTH_SECTIONS.map(([key, label]) => <button key={key} type="button" aria-pressed={section === key} onClick={() => onSection(key)} className={chip(section === key)}>{label}</button>)}
+    <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+      <Segmented label="Phân mục sức khỏe" options={HEALTH_SECTIONS} value={section} onChange={onSection} />
+      <div className="flex min-w-0 flex-wrap gap-1">
+        {section === "growth" && <button type="button" className={PRIMARY} onClick={() => props.open("growth")}><Plus size={16} />Thêm lần đo</button>}
+        {section === "journal" && <><button type="button" className={PRIMARY} onClick={() => props.open("log")}><Plus size={16} />Ghi nhận triệu chứng</button>
+          <button type="button" className={SECONDARY} onClick={() => props.open("episode")}><Plus size={16} />Đợt bệnh</button></>}
+        {section === "visits" && <button type="button" className={PRIMARY} onClick={() => props.open("visit")}><Plus size={16} />Thêm lần khám</button>}
+      </div>
     </div>
     {section === "growth" ? <Growth {...props} /> : section === "journal" ? <Journal {...props} childId={childId} />
       : section === "visits" ? <Visits {...props} /> : <Medications {...props} />}

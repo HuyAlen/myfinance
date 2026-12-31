@@ -89,9 +89,9 @@ export default function FoodLibrary({ data }: { data: FamilyCareData }) {
   }
   const unused = library.categories.filter(c => !library.foods.some(f => f.category === c));
   return <div className="grid min-w-0 gap-3">
-    <div className="flex min-w-0 flex-wrap gap-2">
-      <input type="search" className={FIELD + " sm:w-auto! sm:min-w-48! sm:max-w-md sm:flex-1"} aria-label="Tìm món ăn" placeholder="Tìm theo tên hoặc nguyên liệu…" value={query} onChange={e => setQuery(e.target.value)} />
-      <button type="button" className={PRIMARY} disabled={library.foods.length >= LIMITS.foods} onClick={() => setEditing(newFood("", category || library.categories[0] || "Khác"))}><Plus size={16} />Thêm món mới</button>
+    <div className="flex min-w-0 gap-2">
+      <input type="search" className={FIELD + " flex-1 sm:max-w-md"} aria-label="Tìm món ăn" placeholder="Tìm món, nguyên liệu…" value={query} onChange={e => setQuery(e.target.value)} />
+      <button type="button" className={PRIMARY + " shrink-0 whitespace-nowrap"} aria-label="Thêm món mới" disabled={library.foods.length >= LIMITS.foods} onClick={() => setEditing(newFood("", category || library.categories[0] || "Khác"))}><Plus size={16} /><span className="max-sm:hidden">Thêm món mới</span><span className="sm:hidden">Thêm</span></button>
     </div>
     <div className="flex min-w-0 gap-2 overflow-x-auto overscroll-x-contain p-0.5 [scrollbar-width:none] sm:flex-wrap [&::-webkit-scrollbar]:hidden" role="group" aria-label="Lọc món ăn">
       <button type="button" className={chip(!category)} aria-pressed={!category} onClick={() => setCategory("")}>Tất cả nhóm</button>
@@ -99,8 +99,8 @@ export default function FoodLibrary({ data }: { data: FamilyCareData }) {
       <button type="button" className={chip(favorite)} aria-pressed={favorite} onClick={() => setFavorite(v => !v)}><Star size={15} />Yêu thích</button>
       <button type="button" className={chip(archived)} aria-pressed={archived} onClick={() => setArchived(v => !v)}><Archive size={15} />Đã lưu trữ</button>
     </div>
-    <details className="rounded-xl border border-slate-200 bg-white px-3 py-1">
-      <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-slate-700">Quản lý nhóm món</summary>
+    <details className="min-w-0">
+      <summary className="flex min-h-11 w-fit cursor-pointer items-center gap-1 text-sm font-semibold text-blue-700">Quản lý nhóm món</summary>
       <form className="flex min-w-0 gap-2 pb-2" onSubmit={addCategory}>
         <input className={FIELD} aria-label="Tên nhóm món mới" placeholder="Nhóm mới" maxLength={40} value={newCategory} onChange={e => setNewCategory(e.target.value)} />
         <button type="submit" className={SECONDARY} disabled={data.saving || !newCategory.trim()}>Thêm nhóm</button>
@@ -119,7 +119,7 @@ export default function FoodLibrary({ data }: { data: FamilyCareData }) {
             {food.ingredients.length > 0 && <span className="line-clamp-2 break-words text-xs text-slate-500">{food.ingredients.join(", ")}</span>}
           </button>
           <AllergyWarning food={food} kids={library.children.filter(c => !c.archived)} />
-          <div className="mt-auto flex justify-end">
+          <div className="mt-auto -mr-1.5 -mb-1.5 flex justify-end">
             <button type="button" className={ICON_BUTTON} aria-pressed={food.favorite} aria-label={`${food.favorite ? "Bỏ yêu thích" : "Yêu thích"} ${food.name}`} disabled={data.saving} onClick={() => { void patch(food.id, { favorite: !food.favorite }); }}><Star size={17} className={food.favorite ? "fill-amber-400 text-amber-500" : ""} /></button>
             <button type="button" className={ICON_BUTTON} aria-label={`${food.archived ? "Khôi phục" : "Lưu trữ"} ${food.name}`} disabled={data.saving} onClick={() => { void patch(food.id, { archived: !food.archived }); }}>{food.archived ? <ArchiveRestore size={17} /> : <Archive size={17} />}</button>
           </div>

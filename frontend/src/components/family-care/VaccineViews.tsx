@@ -8,7 +8,7 @@ import { statusLabel, VACCINE_STATUSES, vaccineDate, vaccinesOf, vaccineStatus, 
 import { ChildBadge, edit, type Open } from "./HealthViews";
 import { Appointments } from "./TodayViews";
 import { CostBadge } from "./costContext";
-import { chip, Empty, PRIMARY, SECONDARY } from "./shared";
+import { Empty, LINK, PRIMARY, SECONDARY } from "./shared";
 
 export const STATUS_TONES: Record<VaccineStatus, { badge: string; dot: string; count: string }> = {
   overdue: { badge: "bg-rose-100 text-rose-700", dot: "bg-rose-500", count: "text-rose-700" },
@@ -20,7 +20,7 @@ export const STATUS_TONES: Record<VaccineStatus, { badge: string; dot: string; c
 function Item({ record, status, kids, open }: { record: VaccineRecord; status: VaccineStatus; kids: Child[]; open: Open }) {
   return <li className="relative min-w-0 pl-5" data-vaccine={status}>
     <span className={`absolute top-5 left-0 size-2.5 rounded-full ${STATUS_TONES[status].dot}`} aria-hidden="true" />
-    <div className="grid min-w-0 grid-cols-1 gap-2 rounded-2xl border border-slate-200 bg-white p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+    <div className="grid min-w-0 grid-cols-1 gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
       <button type="button" className="grid min-w-0 gap-1 rounded-lg text-left focus-visible:ring-2 focus-visible:ring-blue-500" onClick={() => edit(open, record)} data-health-row="vaccine">
         <span className="flex min-w-0 flex-wrap items-center gap-2"><ChildBadge id={record.childId} kids={kids} />
           <span className={`rounded-md px-1.5 py-0.5 text-xs font-semibold ${STATUS_TONES[status].badge}`}>{statusLabel(status)}</span>
@@ -41,10 +41,10 @@ export default function VaccineTab({ entries, kids, everyone, today, open }: { e
   const shown = records.filter(r => !filter || r.status === filter);
   const years = [...new Set(shown.slice(0, limit).map(r => vaccineDate(r.record).slice(0, 4)))];
   return <div className="grid min-w-0 grid-cols-1 gap-3" data-vaccines>
-    <div className="grid min-w-0 grid-cols-4 gap-2" role="group" aria-label="Lọc theo trạng thái">
+    <div className="grid min-w-0 grid-cols-4 gap-px overflow-hidden rounded-2xl border border-slate-200 bg-slate-200" role="group" aria-label="Lọc theo trạng thái">
       {VACCINE_STATUSES.map(([key, label]) => <button key={key} type="button" aria-pressed={filter === key} onClick={() => setFilter(v => v === key ? "" : key)}
-        className={`grid min-h-16 min-w-0 content-center rounded-2xl border bg-white px-2 py-1 text-center focus-visible:ring-2 focus-visible:ring-blue-500 ${filter === key ? "border-blue-600 ring-1 ring-blue-600" : "border-slate-200"}`}>
-        <span className={`text-2xl font-extrabold tabular-nums ${STATUS_TONES[key].count}`} data-count={key}>{records.filter(r => r.status === key).length}</span>
+        className={`flex min-h-12 min-w-0 flex-col items-center justify-center bg-white px-1 py-1 text-center focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 sm:flex-row sm:gap-2 ${filter === key ? "ring-2 ring-inset ring-blue-600" : ""}`}>
+        <span className={`text-xl font-extrabold tabular-nums ${STATUS_TONES[key].count}`} data-count={key}>{records.filter(r => r.status === key).length}</span>
         <span className="text-xs font-semibold text-slate-500">{label}</span>
       </button>)}
     </div>
@@ -53,7 +53,7 @@ export default function VaccineTab({ entries, kids, everyone, today, open }: { e
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-bold text-slate-900">Sổ tiêm chủng</h2>
           <div className="flex flex-wrap gap-2">
-            {filter && <button type="button" className={chip(false)} onClick={() => setFilter("")}>Bỏ lọc</button>}
+            {filter && <button type="button" className={LINK} onClick={() => setFilter("")}>Bỏ lọc</button>}
             <button type="button" className={PRIMARY} onClick={() => open("vaccine")}><Plus size={16} />Thêm mũi / lịch tiêm</button>
           </div>
         </div>

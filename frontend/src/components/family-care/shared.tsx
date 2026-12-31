@@ -16,6 +16,7 @@ export const BUTTON = "inline-flex min-h-11 min-w-0 items-center justify-center 
 export const PRIMARY = BUTTON + " bg-blue-600 text-white hover:bg-blue-700";
 export const SECONDARY = BUTTON + " border border-slate-200 bg-white text-slate-700 hover:bg-slate-50";
 export const DANGER = BUTTON + " border border-rose-200 bg-white text-rose-700 hover:bg-rose-50";
+export const LINK = BUTTON + " px-2 text-blue-700 hover:bg-blue-50";
 export const ICON_BUTTON = "inline-flex size-11 shrink-0 items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-40";
 export const FIELD = "min-h-11 w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2 text-base! text-slate-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100";
 export const chip = (on: boolean) => `${BUTTON} shrink-0 whitespace-nowrap border ${on ? "border-blue-600 bg-blue-600 text-white" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"}`;
@@ -55,7 +56,7 @@ export function parseNumber(value: string, min: number, max: number) {
 }
 export const CHILD_HEX: Record<ChildColor, string> = { mint: "#10b981", pink: "#ec4899", blue: "#3b82f6", violet: "#8b5cf6", amber: "#f59e0b", slate: "#64748b" };
 
-/** Compact icon + label tabs that scroll sideways on narrow screens instead of stretching. */
+/** Icon + label tabs that scroll sideways on narrow screens instead of stretching. */
 export function TabBar<K extends string>({ tabs, value, onChange, label }: { tabs: readonly (readonly [K, string, LucideIcon])[]; value: K; onChange: (key: K) => void; label: string }) {
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -63,12 +64,31 @@ export function TabBar<K extends string>({ tabs, value, onChange, label }: { tab
     const row = list.current, on = row?.querySelector<HTMLElement>("[aria-selected=true]");
     if (row && on) row.scrollLeft = on.offsetLeft - (row.clientWidth - on.offsetWidth) / 2;
   }, [value]);
-  return <div ref={list} role="tablist" aria-label={label} className="relative flex w-full min-w-0 gap-1 overflow-x-auto overscroll-x-contain rounded-2xl border border-slate-200 bg-white p-1 [scrollbar-width:none] sm:w-fit sm:max-w-full [&::-webkit-scrollbar]:hidden">
+  return <div ref={list} role="tablist" aria-label={label} className="relative flex w-full min-w-0 gap-0.5 overflow-x-auto overscroll-x-contain border-t border-slate-100 px-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
     {tabs.map(([key, name, Icon]) => <button key={key} type="button" role="tab" aria-selected={value === key} onClick={() => onChange(key)}
-      className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-inset ${value === key ? "bg-blue-600 text-white" : "text-slate-600 hover:bg-slate-100"}`}>
+      className={`inline-flex min-h-12 shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-2.5 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-inset ${value === key ? "border-blue-600 text-blue-700" : "border-transparent text-slate-600 hover:text-slate-900"}`}>
       <Icon size={16} className="shrink-0" aria-hidden="true" />{name}
     </button>)}
   </div>;
+}
+
+/** The one look for sub-navigation and view switches. */
+export function Segmented<K extends string>({ options, value, onChange, label }: { options: readonly (readonly [K, string])[]; value: K; onChange: (key: K) => void; label: string }) {
+  return <div role="group" aria-label={label} className="flex w-fit min-w-0 max-w-full flex-wrap gap-0.5 rounded-xl bg-slate-100 p-0.5 max-sm:w-full">
+    {options.map(([key, name]) => <button key={key} type="button" aria-pressed={value === key} onClick={() => onChange(key)}
+      className={`min-h-11 shrink-0 whitespace-nowrap rounded-[10px] max-sm:flex-1 px-2.5 text-sm sm:px-3 font-semibold focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-inset ${value === key ? "bg-white text-blue-700 shadow-sm" : "text-slate-600 hover:text-slate-900"}`}>{name}</button>)}
+  </div>;
+}
+
+/** Measurements as plain columns; a dash stands in for anything not recorded. */
+export function Metrics({ items, className = "" }: { items: { key: string; label: string; value: string; unit?: string; note?: string }[]; className?: string }) {
+  return <dl className={`grid min-w-0 grid-flow-col auto-cols-fr divide-x divide-slate-100 ${className}`}>
+    {items.map(item => <div key={item.key} className="min-w-0 px-2.5 first:pl-0 last:pr-0" data-metric={item.key}>
+      <dt className="break-words text-xs font-semibold text-slate-500">{item.label}</dt>
+      <dd className="break-words text-lg font-extrabold leading-7 tabular-nums text-slate-900">{item.value || <span className="text-slate-400">—</span>}{item.value && item.unit && <span className="text-xs font-bold text-slate-500"> {item.unit}</span>}</dd>
+      {item.note && <dd className="break-words text-[11px] text-slate-500">{item.note}</dd>}
+    </div>)}
+  </dl>;
 }
 
 export function DateField({ id, label, value, onChange, onValid, max }: { id: string; label: string; value: string; onChange: (v: string) => void; onValid: (ok: boolean) => void; max?: string }) {

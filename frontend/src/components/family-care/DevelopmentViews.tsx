@@ -13,7 +13,7 @@ import { AGE_GROUPS, MILESTONE_TEMPLATES, TEMPLATE_SOURCE, type AgeGroup } from 
 import type { FamilyCareData } from "@/src/lib/family-care/useFamilyCare";
 import { useThumbs, type DevDraft, type ViewerItem } from "./DevelopmentDialogs";
 import { ChildBadge } from "./HealthViews";
-import { Avatar, CHILD_TONES, chip, Empty, Field, FIELD, PANEL, PRIMARY, SECONDARY } from "./shared";
+import { Avatar, CHILD_TONES, chip, Empty, Field, FIELD, ICON_BUTTON, LINK, PANEL, PRIMARY, SECONDARY, Segmented } from "./shared";
 
 export const DEV_SECTIONS = [["overview", "Tổng quan"], ["timeline", "Dòng thời gian"], ["album", "Album"], ["ideas", "Gợi ý quan sát"]] as const;
 export type DevSection = typeof DEV_SECTIONS[number][0];
@@ -39,18 +39,18 @@ export function AgeLines({ child, today, onEditChild }: { child: Child; today: s
     {corrected.kind === "before-due" && <p className="break-words"><span className="font-semibold">Tuổi hiệu chỉnh:</span> chưa đến ngày dự sinh (còn {corrected.weeksLeft} tuần)</p>}
     {corrected.kind === "missing" && <>
       {child.birthDate && <p className="break-words text-slate-500">Nếu bé sinh non, bổ sung tuổi thai lúc sinh để xem tuổi hiệu chỉnh.</p>}
-      <button type="button" className={SECONDARY + " relative justify-self-start"} onClick={() => onEditChild(child)}>Cập nhật hồ sơ {child.nickname}</button>
+      <button type="button" className={LINK + " relative justify-self-start px-0!"} onClick={() => onEditChild(child)}>Cập nhật hồ sơ {child.nickname}</button>
     </>}
   </div>;
 }
 
-function MilestoneRow({ item, kids, data, onOpen, onPhotos, withChild = true }: {
-  item: Milestone; kids: readonly Child[]; data: FamilyCareData; onOpen: () => void; onPhotos: () => void; withChild?: boolean;
+function MilestoneRow({ item, kids, data, onOpen, onPhotos, withChild = true, flat = false, brief = false }: {
+  item: Milestone; kids: readonly Child[]; data: FamilyCareData; onOpen: () => void; onPhotos: () => void; withChild?: boolean; flat?: boolean; brief?: boolean;
 }) {
   const child = kids.find(c => c.id === item.childId);
   const photo = data.images[item.photoIds[0]];
   const date = milestoneDate(item);
-  return <li className="flex min-w-0 items-stretch gap-2 rounded-xl border border-slate-200 bg-white p-2" data-milestone={item.status}>
+  return <li className={`flex min-w-0 items-stretch gap-2 ${flat ? "py-2" : "rounded-xl border border-slate-200 bg-white p-2"}`} data-milestone={item.status}>
     <button type="button" className="flex min-h-11 min-w-0 flex-1 items-start gap-2 rounded-lg text-left focus-visible:ring-2 focus-visible:ring-blue-500" onClick={onOpen}>
       {withChild && child ? <Avatar child={child} images={data.images} size="size-8" /> : <CategoryIcon category={item.category} />}
       <span className="grid min-w-0 flex-1 gap-0.5">
@@ -59,12 +59,12 @@ function MilestoneRow({ item, kids, data, onOpen, onPhotos, withChild = true }: 
           {withChild && <ChildBadge id={item.childId} kids={[...kids]} />}
           <span className={`rounded-md px-1.5 py-0.5 font-semibold ${look(item.category).tone}`}>{categoryLabel(item.category)}</span>
           <span className="tabular-nums">{date ? fullDate(date) : ""}</span>
-          <span>{statusName(item.status)}</span>
+          {!brief && <span>{statusName(item.status)}</span>}
         </span>
-        {item.note && <span className="whitespace-pre-wrap break-words text-xs text-slate-600">{item.note}</span>}
+        {item.note && !brief && <span className={`break-words text-xs text-slate-600 ${flat ? "line-clamp-1" : "whitespace-pre-wrap"}`}>{item.note}</span>}
       </span>
     </button>
-    {item.photoIds.length > 0 && <button type="button" className="size-14 shrink-0 self-start overflow-hidden rounded-lg bg-slate-100" aria-label={`Xem ảnh ${item.name}`} onClick={onPhotos}>
+    {item.photoIds.length > 0 && <button type="button" className={`${brief ? "size-11" : "size-14"} shrink-0 self-start overflow-hidden rounded-lg bg-slate-100`} aria-label={`Xem ảnh ${item.name}`} onClick={onPhotos}>
       {photo && <img src={photo} alt="" loading="lazy" decoding="async" className="size-full object-cover" />}
     </button>}
   </li>;
@@ -111,7 +111,9 @@ function Overview({ data, entries, kids, everyone, today, open, view, onSection,
       {kids.map(child => {
         const own = milestonesOf(entries, [child.id]);
         const recent = recentAchieved(entries, [child.id], 3);
-        const categories = [...DEV_CATEGORIES.map(([key]) => key as string), ...new Set(own.map(m => m.category).filter(c => !DEV_CATEGORIES.some(([key]) => key === c)))];
+        // Only the areas with something recorded; the standard ones keep their order.
+        const order = DEV_CATEGORIES.map(([key]) => key as string);
+        const categories = [...order.filter(c => own.some(m => m.category === c)), ...new Set(own.map(m => m.category).filter(c => !order.includes(c)))];
         return <article key={child.id} className="grid min-w-0 grid-cols-1 content-start overflow-hidden rounded-2xl border border-slate-200 bg-white" data-development-child={child.id}>
           <div className={`h-1 ${CHILD_TONES[child.color].dot}`} aria-hidden="true" />
           <div className="grid min-w-0 grid-cols-1 gap-3 p-3 sm:p-4">
@@ -121,25 +123,25 @@ function Overview({ data, entries, kids, everyone, today, open, view, onSection,
             </div>
             {recent.length > 0 ? <div className="grid min-w-0 grid-cols-1 gap-2">
               <h4 className="text-xs font-bold text-slate-800">Cột mốc mới nhất</h4>
-              <ul className="grid min-w-0 grid-cols-1 gap-2">{recent.map(m => <MilestoneRow key={m.id} item={m} kids={everyone} data={data} withChild={false} onOpen={() => openers.editMilestone(m)} onPhotos={() => openers.milestonePhotos(m)} />)}</ul>
+              <ul className="grid min-w-0 grid-cols-1 divide-y divide-slate-100">{recent.map(m => <MilestoneRow flat key={m.id} item={m} kids={everyone} data={data} withChild={false} onOpen={() => openers.editMilestone(m)} onPhotos={() => openers.milestonePhotos(m)} />)}</ul>
             </div> : <p className="text-xs text-slate-500">Chưa ghi nhận cột mốc thành thạo nào.</p>}
-            <div className="grid min-w-0 grid-cols-1 gap-2 min-[360px]:grid-cols-2">
+            {categories.length > 0 && <div className="grid min-w-0 grid-cols-1 items-start gap-x-3 border-t border-slate-100 pt-1 min-[360px]:grid-cols-2">
               {categories.map(category => {
                 const rows = own.filter(m => m.category === category);
-                return <details key={category} className="min-w-0 rounded-xl border border-slate-200" data-category={category}>
-                  <summary className="flex min-h-12 min-w-0 cursor-pointer list-none items-center gap-2 p-2 [&::-webkit-details-marker]:hidden">
+                return <details key={category} className="min-w-0" data-category={category}>
+                  <summary className="flex min-h-11 min-w-0 cursor-pointer list-none items-center gap-2 py-1 [&::-webkit-details-marker]:hidden">
                     <CategoryIcon category={category} />
                     <span className="min-w-0"><span className="block break-words text-xs font-bold text-slate-800">{categoryLabel(category)}</span>
-                      <span className="block text-xs text-slate-500">{rows.length ? `${rows.length} ghi nhận` : "Chưa có"}</span></span>
+                      <span className="block text-xs text-slate-500">{rows.length} ghi nhận</span></span>
                   </summary>
-                  {rows.length > 0 && <ul className="grid gap-1 px-2 pb-2">{rows.map(m => <li key={m.id}>
+                  <ul className="grid gap-1 pb-2">{rows.map(m => <li key={m.id}>
                     <button type="button" className="min-h-11 w-full break-words rounded-lg bg-slate-50 px-2 py-1 text-left text-xs text-slate-700 hover:bg-slate-100" onClick={() => openers.editMilestone(m)}>
                       <span className="block font-semibold">{m.name}</span><span className="text-slate-500">{statusName(m.status)}{milestoneDate(m) && " · " + shortDate(milestoneDate(m))}</span>
-                    </button></li>)}</ul>}
+                    </button></li>)}</ul>
                 </details>;
               })}
-            </div>
-            <button type="button" className={SECONDARY} onClick={() => open({ kind: "milestone", childIds: [child.id] })}><Plus size={16} />Cột mốc cho {child.nickname}</button>
+            </div>}
+            <button type="button" className={LINK + " -ml-2 justify-self-start"} onClick={() => open({ kind: "milestone", childIds: [child.id] })}><Plus size={16} />Cột mốc cho {child.nickname}</button>
           </div>
         </article>;
       })}
@@ -228,12 +230,10 @@ export default function DevelopmentTab({ section, onSection, onEditChild, ...sha
   const ids = shared.kids.map(c => c.id);
   return <div className="grid min-w-0 grid-cols-1 gap-3" data-development>
     <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-      <div className="flex min-w-0 flex-wrap gap-2" role="group" aria-label="Phân mục phát triển">
-        {DEV_SECTIONS.map(([key, label]) => <button key={key} type="button" aria-pressed={section === key} onClick={() => onSection(key)} className={chip(section === key)}>{label}</button>)}
-      </div>
+      <Segmented label="Phân mục phát triển" options={DEV_SECTIONS} value={section} onChange={onSection} />
       <div className="flex min-w-0 flex-wrap gap-2">
         <button type="button" className={PRIMARY} onClick={() => shared.open({ kind: "milestone", childIds: ids.length === 1 ? ids : [] })}><Plus size={16} />Thêm cột mốc</button>
-        <button type="button" className={SECONDARY} onClick={() => shared.open({ kind: "memory", childIds: ids })}><BookImage size={16} />Thêm kỷ niệm</button>
+        <button type="button" className={LINK} onClick={() => shared.open({ kind: "memory", childIds: ids })}><BookImage size={16} />Thêm kỷ niệm</button>
       </div>
     </div>
     {section === "overview" ? <Overview {...shared} onSection={onSection} onEditChild={onEditChild} />
@@ -245,24 +245,24 @@ export default function DevelopmentTab({ section, onSection, onEditChild, ...sha
 export function TodayMilestones({ data, entries, kids, everyone, open, view, onMore }: Omit<Shared, "today"> & { onMore: () => void }) {
   const openers = useOpeners({ entries, open, view });
   const ids = kids.map(c => c.id);
-  const recent = recentAchieved(entries, ids, 3);
-  const memory = memoriesOf(entries, ids).find(m => m.photoIds.length);
+  const recent = recentAchieved(entries, ids, 2);
+  const memory = recent.length < 2 ? memoriesOf(entries, ids).find(m => m.photoIds.length) : undefined;
   useThumbs(data, [...recent.map(m => m.photoIds[0] ?? ""), memory?.photoIds[0] ?? ""]);
   const photo = memory && data.images[memory.photoIds[0]];
-  return <section className="grid min-w-0 grid-cols-1 gap-2" data-today-milestones>
-    <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+  return <section className={PANEL + " grid grid-cols-1 content-start gap-1"} data-today-milestones>
+    <div className="flex min-w-0 flex-wrap items-center justify-between gap-1">
       <h2 className="text-sm font-bold text-slate-900">Cột mốc gần đây</h2>
-      <div className="flex flex-wrap gap-2">
-        {recent.length > 0 && <button type="button" className={SECONDARY} onClick={onMore}>Xem tất cả</button>}
-        <button type="button" className={SECONDARY} onClick={() => open({ kind: "milestone", childIds: ids.length === 1 ? ids : [] })}><Plus size={16} />Thêm cột mốc</button>
+      <div className="flex flex-wrap">
+        {recent.length > 0 && <button type="button" className={LINK} onClick={onMore}>Xem tất cả</button>}
+        <button type="button" className={ICON_BUTTON} aria-label="Thêm cột mốc" title="Thêm cột mốc" onClick={() => open({ kind: "milestone", childIds: ids.length === 1 ? ids : [] })}><Plus size={18} /></button>
       </div>
     </div>
-    {(recent.length > 0 || memory) && <ul className="grid min-w-0 grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-4">
-      {recent.map(m => <MilestoneRow key={m.id} item={m} kids={everyone} data={data} onOpen={() => openers.editMilestone(m)} onPhotos={() => openers.milestonePhotos(m)} />)}
-      {memory && <li className="min-w-0"><button type="button" className="flex min-h-11 w-full min-w-0 items-center gap-2 rounded-xl border border-slate-200 bg-white p-2 text-left" onClick={() => openers.memory(memory)} data-today-memory>
-        <span className="size-14 shrink-0 overflow-hidden rounded-lg bg-slate-100">{photo && <img src={photo} alt="" loading="lazy" className="size-full object-cover" />}</span>
+    {recent.length > 0 || memory ? <ul className="grid min-w-0 grid-cols-1 divide-y divide-slate-100">
+      {recent.map(m => <MilestoneRow flat brief key={m.id} item={m} kids={everyone} data={data} onOpen={() => openers.editMilestone(m)} onPhotos={() => openers.milestonePhotos(m)} />)}
+      {memory && <li className="min-w-0 py-2"><button type="button" className="flex min-h-11 w-full min-w-0 items-center gap-2 rounded-lg text-left" onClick={() => openers.memory(memory)} data-today-memory>
+        <span className="size-11 shrink-0 overflow-hidden rounded-lg bg-slate-100">{photo && <img src={photo} alt="" loading="lazy" className="size-full object-cover" />}</span>
         <span className="min-w-0"><span className="block break-words text-sm font-bold text-slate-900">{memory.title}</span><span className="text-xs text-slate-500">Kỷ niệm · {fullDate(memory.date)}</span></span>
       </button></li>}
-    </ul>}
+    </ul> : <p className="text-xs text-slate-500">Chưa ghi nhận cột mốc nào.</p>}
   </section>;
 }
