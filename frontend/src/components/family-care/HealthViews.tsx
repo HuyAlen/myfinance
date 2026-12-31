@@ -44,7 +44,7 @@ function Growth({ entries, kids, everyone, images, today, open }: Props) {
     <div className="grid min-w-0 gap-3 [grid-template-columns:repeat(auto-fit,minmax(min(100%,26rem),1fr))]">
       {kids.map(child => {
         const last = records.find(r => r.childId === child.id);
-        return <article key={child.id} className={`fc-tint ${CHILD_TONES[child.color].tone} grid min-w-0 grid-cols-1 content-start gap-2 rounded-3xl border border-(--tone)/20 bg-(--tone-soft) p-3.5 sm:p-4`} data-growth-summary={child.id}>
+        return <article key={child.id} className={`fc-tint ${CHILD_TONES[child.color].tone} grid min-w-0 grid-cols-1 content-start gap-2 rounded-3xl border border-(--tone-line) bg-(--tone-soft) p-3.5 sm:p-4`} data-growth-summary={child.id}>
           <h3 className="flex min-w-0 flex-wrap items-center gap-2 text-base font-bold text-slate-900"><Avatar child={child} images={images} size="size-8" /><span className="min-w-0 break-words">{child.nickname}</span>
             <span className="text-xs font-semibold text-slate-500">{ageText(child.birthDate, today) || "Chưa nhập ngày sinh"}{last && ` · đo ${fullDate(dateOf(last.at))}`}</span></h3>
           <Metrics items={METRICS.map(([key, label, unit]) => { const m = latestMetric(entries, child.id, key); return {

@@ -1,5 +1,7 @@
 "use client";
 
+import "./family-care.css";
+
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
@@ -42,12 +44,6 @@ const BackupDialog = dynamic(() => import("./BackupDialog"), { ssr: false });
 
 const TABS = [["today", "Hôm nay", CalendarCheck], ["plan", "Thực đơn", CalendarDays], ["health", "Sức khỏe", HeartPulse], ["vaccines", "Tiêm chủng", Syringe], ["development", "Phát triển", Sprout], ["expenses", "Chi phí", ReceiptText], ["foods", "Kho món ăn", UtensilsCrossed], ["profiles", "Hồ sơ", UserRound]] as const;
 type Tab = typeof TABS[number][0];
-const TAB_TONES: Partial<Record<Tab, string>> = {
-  plan: "fc-tone-amber bg-(--tone-soft) text-(--tone)",
-  health: "bg-cyan-50 text-(--fc-health)",
-  vaccines: "bg-cyan-50 text-(--fc-health)",
-  development: "fc-tone-violet bg-(--tone-soft) text-(--tone)",
-};
 const REPORT_BUTTON = BUTTON + " rounded-full! bg-blue-50 text-blue-700 hover:bg-blue-100";
 const MODES = [["day", "Ngày"], ["week", "Tuần"], ["month", "Tháng"]] as const;
 const pill = (on: boolean) => `inline-flex min-h-11 min-w-0 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-1.5 text-sm sm:gap-1.5 sm:px-3 font-semibold focus-visible:ring-2 focus-visible:ring-blue-500 ${on ? "border-blue-600 bg-blue-50 text-blue-700" : "border-transparent text-slate-600 hover:bg-slate-100"}`;
@@ -214,7 +210,7 @@ function Workspace({ userId }: { userId: string }) {
           <button type="button" className={ICON_BUTTON + " border border-dashed border-slate-300"} aria-label="Thêm bé" title="Thêm bé" disabled={library.children.length >= LIMITS.children} onClick={() => setChildDraft(newChild())}><UserRoundPlus size={18} /></button>
         </div>
       </div>
-      <TabBar tabs={TABS} tones={TAB_TONES} value={tab} onChange={setTab} label="Chăm sóc con cái" />
+      <TabBar tabs={TABS} value={tab} onChange={setTab} label="Chăm sóc con cái" />
     </header>
     {!entryDraft && !childDraft && !dialog && !healthDraft && !devDraft && !expenseDialog && tab !== "foods" && <SaveError message={data.error} onDismiss={data.clearError} />}
     {data.saving && <p role="status" className="text-xs font-semibold text-blue-700">Đang lưu…</p>}
@@ -227,7 +223,7 @@ function Workspace({ userId }: { userId: string }) {
       </>}
       {/* Phones read one column by `order`; wide screens split into main and supporting columns. */}
       <div className="grid min-w-0 grid-cols-1 gap-3 @min-[58rem]:grid-cols-12 @min-[58rem]:items-start">
-        <div className="contents @min-[58rem]:col-span-8 @min-[58rem]:grid @min-[58rem]:min-w-0 @min-[58rem]:grid-cols-1 @min-[58rem]:gap-3">
+        <div className="contents @min-[58rem]:col-span-7 @min-[58rem]:grid @min-[58rem]:min-w-0 @min-[58rem]:grid-cols-1 @min-[58rem]:gap-3">
         <section className="order-2 @min-[58rem]:order-none grid min-w-0 grid-cols-1 content-start overflow-hidden rounded-2xl border border-slate-200 bg-white" data-today-menu>
           <div className="border-b border-slate-100 px-3 sm:px-4">
             <CardTitle icon={UtensilsCrossed} tone="text-(--fc-meals)" title="Thực đơn hôm nay">
@@ -236,12 +232,12 @@ function Workspace({ userId }: { userId: string }) {
           </div>
           {!data.meals[yearOf(today)] ? <Skeleton /> : <DayMeals bare date={today} {...viewProps} />}
         </section>
-        {data.development && <div className="order-4 grid min-w-0 grid-cols-1 @min-[58rem]:order-none"><TodayMilestones data={data} entries={data.development} kids={shownKids} everyone={library.children} open={openDev} view={setViewer}
-          onMore={() => { setDevSection("timeline"); setTab("development"); }} /></div>}
+        <div className="order-3 grid min-w-0 grid-cols-1 @min-[58rem]:order-none"><TodayExpenses data={data} finance={finance} kids={shownKids} today={today} onMore={() => { setExpenseFilter(f => ({ ...f, period: "month", childId: selectedChild })); setTab("expenses"); }} /></div>
         </div>
-        <div className="contents @min-[58rem]:col-span-4 @min-[58rem]:grid @min-[58rem]:min-w-0 @min-[58rem]:grid-cols-1 @min-[58rem]:gap-3">
+        <div className="contents @min-[58rem]:col-span-5 @min-[58rem]:grid @min-[58rem]:min-w-0 @min-[58rem]:grid-cols-1 @min-[58rem]:gap-3">
           {data.healthLoaded && <div className="order-1 grid min-w-0 grid-cols-1 @min-[58rem]:order-none"><Appointments entries={healthEntries} kids={shownKids} today={today} open={openHealth} limit={3} onMore={() => setTab("vaccines")} /></div>}
-          <div className="order-3 grid min-w-0 grid-cols-1 @min-[58rem]:order-none"><TodayExpenses data={data} finance={finance} kids={shownKids} today={today} onMore={() => { setExpenseFilter(f => ({ ...f, period: "month", childId: selectedChild })); setTab("expenses"); }} /></div>
+          {data.development && <div className="order-4 grid min-w-0 grid-cols-1 @min-[58rem]:order-none"><TodayMilestones data={data} entries={data.development} kids={shownKids} everyone={library.children} open={openDev} view={setViewer}
+          onMore={() => { setDevSection("timeline"); setTab("development"); }} /></div>}
         </div>
       </div>
     </div>)}

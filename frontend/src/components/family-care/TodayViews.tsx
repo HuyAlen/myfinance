@@ -20,10 +20,10 @@ export function ChildOverview({ entries, kids, images, today, onProfile, onMeasu
         const m = latestMetric(entries, child.id, key);
         return { key: key as string, label, unit, value: m ? formatNumber(m.value) : "", note: m && m.delta !== null ? `${formatDelta(m.delta)} ${unit} so với ${shortDate(m.previousDate)}` : "" };
       });
-      return <article key={child.id} className={`fc-tint ${CHILD_TONES[child.color].tone} relative grid min-w-0 grid-cols-1 content-start gap-2.5 rounded-3xl border border-(--tone)/20 bg-(--tone-soft) p-3.5 sm:p-4`} data-child-overview={child.id}>
+      return <article key={child.id} className={`fc-tint ${CHILD_TONES[child.color].tone} relative grid min-w-0 grid-cols-1 content-start gap-2 rounded-3xl border border-(--tone-line) bg-(--tone-soft) p-3 sm:px-4`} data-child-overview={child.id}>
         {/* The overlay makes the whole card open this child's profile. */}
         <button type="button" className="flex min-h-11 min-w-0 items-center gap-3 text-left after:absolute after:inset-0 after:rounded-3xl focus-visible:after:ring-2 focus-visible:after:ring-blue-500 focus-visible:outline-none" onClick={() => onProfile(child.id)} aria-label={`Mở hồ sơ ${child.nickname}`}>
-          <Avatar child={child} images={images} size="size-16" />
+          <Avatar child={child} images={images} size="size-14" />
           <span className="min-w-0 flex-1">
             <span className="block break-words text-xl font-extrabold leading-tight text-(--tone)">{child.nickname}</span>
             <span className="block break-words text-xs text-slate-500">{child.birthDate ? `${ageText(child.birthDate, today)} · sinh ${fullDate(child.birthDate)}` : "Chưa nhập ngày sinh"}</span>
@@ -38,7 +38,7 @@ export function ChildOverview({ entries, kids, images, today, onProfile, onMeasu
           </div>)}
         </dl>
         {!measured && <button type="button" className={LINK + " relative -my-1 -ml-2 justify-self-start"} aria-label={`Thêm số đo đầu tiên cho ${child.nickname}`} onClick={() => onMeasure(child.id)}><Plus size={15} />Thêm số đo đầu tiên</button>}
-        {(measured || log) && <p className="break-words border-t border-(--tone)/15 pt-2 text-xs text-slate-500" data-overview-footer>
+        {(measured || log) && <p className="break-words border-t border-(--tone-line) pt-1.5 text-xs text-slate-500" data-overview-footer>
           {[measured && `Đo ngày ${fullDate(dateOf(measured.at))}`, log && `Sức khỏe ${shortDate(dateOf(log.at))}: ${logTitle(log)}`].filter(Boolean).join(" · ")}
         </p>}
       </article>;
@@ -48,7 +48,7 @@ export function ChildOverview({ entries, kids, images, today, onProfile, onMeasu
 
 export function HealthShortcuts({ open }: { open: Open }) {
   const actions = [
-    ["growth", "Đo số đo", "Đo số đo", Ruler, "fc-tone-blue"], ["log", "Triệu chứng", "Ghi nhận triệu chứng", Thermometer, "fc-tone-pink"],
+    ["growth", "Đo số đo", "Đo số đo", Ruler, "fc-tone-blue"], ["log", "Triệu chứng", "Ghi nhận triệu chứng", Thermometer, "fc-tone-rose"],
     ["intake", "Thuốc", "Ghi nhận thuốc", Pill, "fc-tone-violet"], ["vaccine", "Lịch hẹn", "Tiêm chủng / lịch hẹn", Syringe, "fc-tone-mint"],
   ] as const;
   return <section className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Ghi nhận sức khỏe" data-health-shortcuts>
@@ -64,7 +64,7 @@ export function Appointments({ entries, kids, today, open, limit = 6, onMore }: 
   const events = pendingEvents(entries, kids.map(c => c.id), today);
   const openEvent = (event: CareEvent) => { const source = entries.find(e => e.id === event.id); if (source) edit(open, source); };
   return <section className={PANEL + " grid grid-cols-1 content-start gap-1 self-start py-1.5! sm:py-2!"} data-appointments>
-    <CardTitle icon={CalendarClock} tone="text-(--fc-health)" title="Lịch tiêm và tái khám">
+    <CardTitle icon={CalendarClock} tone="text-(--fc-appointment)" title="Lịch tiêm và tái khám">
       {onMore && events.length > limit && <button type="button" className={LINK + " -mr-2"} aria-label={`Xem tất cả ${events.length} lịch hẹn`} onClick={onMore}>Xem tất cả ({events.length})</button>}
     </CardTitle>
     {!events.length ? <p className="text-xs text-slate-500">Chưa có lịch hẹn. Thêm ngày hẹn tiêm hoặc ngày tái khám để theo dõi tại đây.</p>
@@ -73,7 +73,7 @@ export function Appointments({ entries, kids, today, open, limit = 6, onMore }: 
         const Icon = event.kind === "vaccine" ? Syringe : Thermometer;
         return <li key={event.kind + event.id} className="min-w-0"><button type="button" onClick={() => openEvent(event)} data-appointment={event.kind}
           className="flex min-h-11 w-full min-w-0 items-start gap-2 rounded-lg px-1 py-2 text-left hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-blue-500">
-          <Icon size={16} className={`mt-0.5 shrink-0 ${days < 0 ? "text-rose-600" : "text-emerald-600"}`} aria-hidden="true" />
+          <Icon size={16} className={`mt-0.5 shrink-0 ${days < 0 ? "text-rose-600" : "text-(--fc-appointment)"}`} aria-hidden="true" />
           <span className="grid min-w-0 flex-1 gap-1">
             <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1"><ChildBadge id={event.childId} kids={kids} /><span className="text-xs font-bold tabular-nums text-slate-900">{fullDate(event.date)}{event.time && " · " + event.time}</span>
               <span className={`text-xs font-semibold ${days < 0 ? "text-rose-700" : "text-amber-700"}`}>{days < 0 ? `quá hẹn ${-days} ngày` : days ? `còn ${days} ngày` : "hôm nay"}</span></span>
