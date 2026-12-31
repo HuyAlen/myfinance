@@ -26,6 +26,7 @@ import {
   normalizeTransactionNote,
 } from "@/src/lib/transactions/transactionClassification";
 import { resolveTransactionsEffectiveRange } from "@/src/lib/transactions/transactionsPeriod";
+import { familyReturnHref, readFamilyReturn, type FamilyReturn } from "@/src/lib/family-care/expenseReturn";
 import { getBudgetPeriodEvidence } from "@/src/lib/transactions/budgetSpendingEvidence";
 import { BudgetSpendingEvidence } from "./BudgetSpendingEvidence";
 import {
@@ -697,6 +698,7 @@ export default function TransactionsPage() {
   const formSessionRef = useRef(0);
   const [formSessionState, setFormSessionState] = useState(0);
   const submittingSessionRef = useRef<number | null>(null);
+  const familyReturnRef = useRef<FamilyReturn | null>(null);
   const [submittingSessionState, setSubmittingSessionState] = useState<
     number | null
   >(null);
@@ -1542,6 +1544,7 @@ export default function TransactionsPage() {
       transferToWalletId: defaults.transferToWalletId,
     });
     setSaveError(null);
+    familyReturnRef.current = null;
     beginNewFormSession();
     setIsFormOpen(true);
   }
@@ -1552,6 +1555,8 @@ export default function TransactionsPage() {
 
   function openQuickActionCreateForm(mode?: QuickActionCreateMode) {
     openCreateFormWithMode(mode === "transfer" ? "transfer" : "expense");
+    // Family Care sends people here to record a child expense, then allocates it.
+    familyReturnRef.current = readFamilyReturn(searchParams);
   }
 
   useQuickActionCreateIntent(openQuickActionCreateForm);
@@ -2182,6 +2187,10 @@ export default function TransactionsPage() {
       });
       setIsFormOpen(false);
       setForm(createEmptyForm());
+      if (!form.id && familyReturnRef.current && transaction.type === "expense") {
+        router.push(familyReturnHref(familyReturnRef.current, transaction.id));
+        familyReturnRef.current = null;
+      }
     } finally {
       // Only release the in-flight flag if it's still ours — a stale
       // completion must never clear a NEWER session's own legitimately

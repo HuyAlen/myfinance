@@ -144,7 +144,8 @@ function HealthSummary({ child, entries, today, onOpen }: { child: Child; entrie
   </Group>;
 }
 
-export default function ChildProfiles({ data, childId, entries, today, onOpen, onEdit, development, onDevelopment }: {
+export default function ChildProfiles({ data, childId, entries, today, onOpen, onEdit, development, onDevelopment, expenses }: {
+  expenses?: (child: Child) => ReactNode;
   data: FamilyCareData; childId: string; entries: HealthEntry[] | null; today: string; onOpen: (tab: "health" | "vaccines") => void; onEdit: (child: Child) => void;
   development: DevEntry[] | null; onDevelopment: (childId: string, section: DevSection) => void;
 }) {
@@ -192,6 +193,7 @@ export default function ChildProfiles({ data, childId, entries, today, onOpen, o
             </Group>}
             {entries && !child.archived && <HealthSummary child={child} entries={entries} today={today} onOpen={onOpen} />}
             {development && !child.archived && <DevelopmentSummary child={child} entries={development} onOpen={onDevelopment} />}
+            {!child.archived && expenses?.(child)}
           </div>
         </article>)}
       </div>}
