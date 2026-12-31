@@ -5,7 +5,7 @@ import { X } from "lucide-react";
 import { useSuppressGlobalFabsWhileOpen } from "@/src/components/layout/FabVisibilityProvider";
 import { containFinanceDialogTab, isTopFinanceDialog, registerFinanceDialog } from "@/src/lib/ui/dialogInteraction";
 
-export type AppModalSize = "sm" | "md" | "lg" | "xl" | "2xl";
+export type AppModalSize = "sm" | "md" | "lg" | "xl" | "2xl" | "3xl";
 type AppModalProps = {
   open: boolean;
   onClose: () => void;
@@ -18,7 +18,7 @@ type AppModalProps = {
   children: ReactNode;
 };
 const SIZE_CLASS: Record<AppModalSize, string> = {
-  sm: "max-w-sm", md: "max-w-lg", lg: "max-w-xl", xl: "max-w-2xl", "2xl": "max-w-3xl",
+  sm: "max-w-sm", md: "max-w-lg", lg: "max-w-xl", xl: "max-w-2xl", "2xl": "max-w-3xl", "3xl": "max-w-6xl",
 };
 
 export default function AppModal({ open, onClose, title, description, icon, size = "md", compact = false, children }: AppModalProps) {
