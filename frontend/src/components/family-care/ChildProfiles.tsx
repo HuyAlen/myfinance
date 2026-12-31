@@ -156,12 +156,11 @@ export default function ChildProfiles({ data, childId, entries, today, onOpen, o
     {!shown.length ? <Empty title={showArchived ? "Không có hồ sơ lưu trữ" : "Chưa có hồ sơ bé"} />
       : <div className="grid min-w-0 items-start gap-3 [grid-template-columns:repeat(auto-fit,minmax(min(100%,21rem),1fr))]">
         {shown.map(child => <article key={child.id} className="grid min-w-0 grid-cols-1 content-start overflow-hidden rounded-2xl border border-slate-200 bg-white" data-child-card={child.id}>
-          <div className={`h-1 ${CHILD_TONES[child.color].dot}`} aria-hidden="true" />
           <div className="grid min-w-0 grid-cols-1 gap-2 p-3 sm:p-4">
-            <div className="flex min-w-0 items-start gap-3">
-              <Avatar child={child} images={data.images} size="size-14" />
+            <div className={`fc-tint ${CHILD_TONES[child.color].tone} -m-3 mb-0 flex min-w-0 items-start gap-3 bg-(--tone-soft) p-3 sm:-m-4 sm:mb-0 sm:p-4`}>
+              <Avatar child={child} images={data.images} size="size-16" />
               <div className="min-w-0 flex-1">
-                <h3 className="break-words text-lg font-extrabold leading-tight text-slate-900">{child.nickname}</h3>
+                <h3 className="break-words text-xl font-extrabold leading-tight text-(--tone)">{child.nickname}</h3>
                 <AgeLines child={child} today={today} onEditChild={onEdit} />
               </div>
               <div className="flex shrink-0">

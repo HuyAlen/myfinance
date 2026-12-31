@@ -8,6 +8,14 @@ import { cellText, type Block, type ReportDoc } from "./model";
 export const wrappable = (text: string) => text.replace(/\S{24}(?=\S)/g, "$&\u200B");
 const usable = (src: string) => /^data:image\/(jpeg|png);base64,/.test(src);
 
+/** Soft rules under the header and between rows; pdfmake's presets draw them black. */
+const LINES = {
+  hLineWidth: (i: number, node: { table: { body: unknown[] } }) => i === 0 || i === node.table.body.length ? 0 : i === 1 ? 1 : 0.5,
+  vLineWidth: () => 0,
+  hLineColor: (i: number) => i === 1 ? "#94a3b8" : "#e2e8f0",
+  paddingLeft: (i: number) => i ? 4 : 0,
+};
+
 function content(block: Block, index: number): Content {
   switch (block.type) {
     case "heading": return { text: wrappable(block.text), style: block.level === 1 ? "h1" : "h2", headlineLevel: block.level, ...block.newPage && index ? { pageBreak: "before" as const } : {} };
@@ -20,7 +28,7 @@ function content(block: Block, index: number): Content {
         body: [block.columns.map(c => ({ text: c.label, style: "label" })),
           ...block.rows.map(row => row.map((value, i) => ({ text: wrappable(cellText(value, block.columns[i].kind)), alignment: block.columns[i].kind === "money" || block.columns[i].kind === "number" ? "right" as const : "left" as const })))],
       },
-      layout: "lightHorizontalLines", fontSize: block.columns.length > 6 ? 8 : 9,
+      layout: LINES, fontSize: block.columns.length > 6 ? 8 : 9,
     };
     case "chart": return { unbreakable: true, margin: [0, 6, 0, 0], stack: [{ text: block.title, style: "label" }, { svg: chartSvg(block), width: 500 }] };
     case "images": {
@@ -41,7 +49,7 @@ export function pdfDefinition(report: ReportDoc): TDocumentDefinitions {
     footer: (page, count) => ({ text: `${report.title} · Trang ${page}/${count}`, alignment: "center", fontSize: 8, color: "#64748b", margin: [0, 12, 0, 0] }),
     // A heading is not left alone at the foot of a page.
     pageBreakBefore: (node, nodes) => Boolean(node.headlineLevel) && (node.startPosition.verticalRatio > 0.88 || nodes.getFollowingNodesOnPage().length === 0),
-    defaultStyle: { fontSize: 9, color: "#0f172a", lineHeight: 1.15 },
+    defaultStyle: { fontSize: 9, color: "#334155", lineHeight: 1.15 },
     styles: {
       title: { fontSize: 17, bold: true }, h1: { fontSize: 13, bold: true, margin: [0, 12, 0, 4] }, h2: { fontSize: 10.5, bold: true, margin: [0, 8, 0, 3] },
       label: { bold: true, color: "#334155" }, note: { fontSize: 8, color: "#475569", margin: [0, 2, 0, 0] },

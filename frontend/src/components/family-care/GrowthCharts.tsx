@@ -24,8 +24,8 @@ function MetricChart({ entries, kids, metric, label, unit, months, today }: {
             {/* A time axis, so the spacing between measurements is real. */}
             <XAxis dataKey="t" type="number" scale="time" domain={["dataMin", "dataMax"]} tickFormatter={t => shortDate(dayOf(t))} tick={{ fontSize: 11, fill: "currentColor" }} tickLine={false} axisLine={false} minTickGap={28} />
             <YAxis domain={["auto", "auto"]} tick={{ fontSize: 11, fill: "currentColor" }} tickLine={false} axisLine={false} width={52} />
-            <Tooltip labelFormatter={t => "Đo ngày " + fullDate(dayOf(Number(t)))} formatter={value => `${formatNumber(Number(value))} ${unit}`} contentStyle={{ borderRadius: 12, fontSize: 12, color: "#0f172a" }} />
-            {kids.length > 1 && <Legend wrapperStyle={{ fontSize: 12 }} />}
+            <Tooltip labelFormatter={t => "Đo ngày " + fullDate(dayOf(Number(t)))} formatter={value => `${formatNumber(Number(value))} ${unit}`} contentStyle={{ borderRadius: 12, fontSize: 12, color: "#334155" }} />
+            {kids.length > 1 && <Legend wrapperStyle={{ fontSize: 12 }} formatter={name => <span className="text-slate-600">{name}</span>} />}
             {kids.map(child => <Line key={child.id} dataKey={child.id} name={child.nickname} stroke={CHILD_HEX[child.color]} strokeWidth={2} dot={{ r: 4, fill: CHILD_HEX[child.color] }} connectNulls isAnimationActive={false} />)}
           </LineChart>
         </ResponsiveContainer>

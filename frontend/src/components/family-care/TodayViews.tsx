@@ -6,7 +6,7 @@ import { ageText, byNewest, formatDelta, formatNumber, latestMetric, logTitle, M
 import { dateOf } from "@/src/lib/family-care/stamp";
 import { pendingEvents, type CareEvent } from "@/src/lib/family-care/vaccination";
 import { ChildBadge, edit, type Open } from "./HealthViews";
-import { Avatar, CardTitle, CHILD_TONES, LINK, Metrics, PANEL } from "./shared";
+import { Avatar, CardTitle, CHILD_TONES, LINK, PANEL } from "./shared";
 
 /** One card per child: identity, latest measurements and latest health note. */
 export function ChildOverview({ entries, kids, images, today, onProfile, onMeasure }: {
@@ -20,22 +20,27 @@ export function ChildOverview({ entries, kids, images, today, onProfile, onMeasu
         const m = latestMetric(entries, child.id, key);
         return { key: key as string, label, unit, value: m ? formatNumber(m.value) : "", note: m && m.delta !== null ? `${formatDelta(m.delta)} ${unit} so với ${shortDate(m.previousDate)}` : "" };
       });
-      return <article key={child.id} className="relative grid min-w-0 grid-cols-1 content-start overflow-hidden rounded-2xl border border-slate-200 bg-white" data-child-overview={child.id}>
-        <div className={`absolute inset-y-0 left-0 w-1 ${CHILD_TONES[child.color].dot}`} aria-hidden="true" />
-        <div className="grid min-w-0 gap-2 py-3 pr-3 pl-4 sm:pr-4 sm:pl-5">
-          {/* The overlay makes the whole card open this child's profile. */}
-          <button type="button" className="flex min-h-11 min-w-0 items-center gap-3 text-left after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-blue-500 focus-visible:after:ring-inset focus-visible:outline-none" onClick={() => onProfile(child.id)} aria-label={`Mở hồ sơ ${child.nickname}`}>
-            <Avatar child={child} images={images} size="size-12" />
-            <span className="min-w-0 flex-1">
-              <span className="block break-words text-lg font-extrabold leading-tight text-slate-900">{child.nickname}</span>
-              <span className="block break-words text-xs text-slate-500">{child.birthDate ? `${ageText(child.birthDate, today)} · sinh ${fullDate(child.birthDate)}` : "Chưa nhập ngày sinh"}</span>
-            </span>
-            <ChevronRight size={18} className="shrink-0 text-slate-400" aria-hidden="true" />
-          </button>
-          <Metrics large items={[...metrics, { key: "last", label: "Ngày đo", value: measured ? shortDate(dateOf(measured.at)) : "", note: measured ? dateOf(measured.at).slice(0, 4) : "" }]} />
-          {!measured && <button type="button" className={LINK + " relative -my-1 -ml-2 justify-self-start"} aria-label={`Thêm số đo đầu tiên cho ${child.nickname}`} onClick={() => onMeasure(child.id)}><Plus size={15} />Thêm số đo đầu tiên</button>}
-          {log && <p className="break-words border-t border-slate-100 pt-2 text-xs text-slate-600">{`Sức khỏe ${shortDate(dateOf(log.at))}: ${logTitle(log)}`}</p>}
-        </div>
+      return <article key={child.id} className={`fc-tint ${CHILD_TONES[child.color].tone} relative grid min-w-0 grid-cols-1 content-start gap-2.5 rounded-3xl border border-(--tone)/20 bg-(--tone-soft) p-3.5 sm:p-4`} data-child-overview={child.id}>
+        {/* The overlay makes the whole card open this child's profile. */}
+        <button type="button" className="flex min-h-11 min-w-0 items-center gap-3 text-left after:absolute after:inset-0 after:rounded-3xl focus-visible:after:ring-2 focus-visible:after:ring-blue-500 focus-visible:outline-none" onClick={() => onProfile(child.id)} aria-label={`Mở hồ sơ ${child.nickname}`}>
+          <Avatar child={child} images={images} size="size-16" />
+          <span className="min-w-0 flex-1">
+            <span className="block break-words text-xl font-extrabold leading-tight text-(--tone)">{child.nickname}</span>
+            <span className="block break-words text-xs text-slate-500">{child.birthDate ? `${ageText(child.birthDate, today)} · sinh ${fullDate(child.birthDate)}` : "Chưa nhập ngày sinh"}</span>
+          </span>
+          <ChevronRight size={18} className="shrink-0 text-(--tone)" aria-hidden="true" />
+        </button>
+        <dl className="grid min-w-0 grid-cols-2 gap-3">
+          {metrics.map(item => <div key={item.key} className="min-w-0" data-metric={item.key}>
+            <dt className="break-words text-xs font-semibold text-slate-500">{item.label}</dt>
+            <dd className="break-words text-2xl font-extrabold leading-8 tabular-nums text-(--tone)">{item.value || <span className="text-slate-500">—</span>}{item.value && <span className="text-sm font-bold"> {item.unit}</span>}</dd>
+            {item.note && <dd className="break-words text-[11px] text-slate-500">{item.note}</dd>}
+          </div>)}
+        </dl>
+        {!measured && <button type="button" className={LINK + " relative -my-1 -ml-2 justify-self-start"} aria-label={`Thêm số đo đầu tiên cho ${child.nickname}`} onClick={() => onMeasure(child.id)}><Plus size={15} />Thêm số đo đầu tiên</button>}
+        {(measured || log) && <p className="break-words border-t border-(--tone)/15 pt-2 text-xs text-slate-500" data-overview-footer>
+          {[measured && `Đo ngày ${fullDate(dateOf(measured.at))}`, log && `Sức khỏe ${shortDate(dateOf(log.at))}: ${logTitle(log)}`].filter(Boolean).join(" · ")}
+        </p>}
       </article>;
     })}
   </section>;
@@ -43,13 +48,13 @@ export function ChildOverview({ entries, kids, images, today, onProfile, onMeasu
 
 export function HealthShortcuts({ open }: { open: Open }) {
   const actions = [
-    ["growth", "Đo số đo", "Đo số đo", Ruler, "text-blue-600"], ["log", "Triệu chứng", "Ghi nhận triệu chứng", Thermometer, "text-rose-600"],
-    ["intake", "Thuốc", "Ghi nhận thuốc", Pill, "text-violet-600"], ["vaccine", "Lịch hẹn", "Tiêm chủng / lịch hẹn", Syringe, "text-emerald-600"],
+    ["growth", "Đo số đo", "Đo số đo", Ruler, "fc-tone-blue"], ["log", "Triệu chứng", "Ghi nhận triệu chứng", Thermometer, "fc-tone-pink"],
+    ["intake", "Thuốc", "Ghi nhận thuốc", Pill, "fc-tone-violet"], ["vaccine", "Lịch hẹn", "Tiêm chủng / lịch hẹn", Syringe, "fc-tone-mint"],
   ] as const;
-  return <section className="grid min-w-0 grid-cols-2 gap-1 rounded-xl border border-slate-200 bg-white p-0.5 sm:flex sm:w-fit" aria-label="Ghi nhận sức khỏe" data-health-shortcuts>
+  return <section className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Ghi nhận sức khỏe" data-health-shortcuts>
     {actions.map(([kind, label, name, Icon, tone]) => <button key={kind} type="button" aria-label={name} onClick={() => open(kind)}
-      className="flex min-h-11 min-w-0 items-center justify-center gap-2 rounded-lg px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-blue-500 sm:px-4">
-      <Icon size={17} className={`shrink-0 ${tone}`} aria-hidden="true" /><span className="min-w-0 break-words">{label}</span>
+      className="flex min-h-12 min-w-0 items-center gap-2.5 rounded-2xl border border-slate-200 bg-white px-3 py-1.5 text-left text-sm font-semibold text-slate-700 hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-blue-500">
+      <span className={`${tone} flex size-9 shrink-0 items-center justify-center rounded-xl bg-(--tone-soft) text-(--tone)`}><Icon size={17} aria-hidden="true" /></span><span className="min-w-0 break-words">{label}</span>
     </button>)}
   </section>;
 }
@@ -59,7 +64,7 @@ export function Appointments({ entries, kids, today, open, limit = 6, onMore }: 
   const events = pendingEvents(entries, kids.map(c => c.id), today);
   const openEvent = (event: CareEvent) => { const source = entries.find(e => e.id === event.id); if (source) edit(open, source); };
   return <section className={PANEL + " grid grid-cols-1 content-start gap-1 self-start py-1.5! sm:py-2!"} data-appointments>
-    <CardTitle icon={CalendarClock} title="Lịch tiêm và tái khám">
+    <CardTitle icon={CalendarClock} tone="text-(--fc-health)" title="Lịch tiêm và tái khám">
       {onMore && events.length > limit && <button type="button" className={LINK + " -mr-2"} aria-label={`Xem tất cả ${events.length} lịch hẹn`} onClick={onMore}>Xem tất cả ({events.length})</button>}
     </CardTitle>
     {!events.length ? <p className="text-xs text-slate-500">Chưa có lịch hẹn. Thêm ngày hẹn tiêm hoặc ngày tái khám để theo dõi tại đây.</p>

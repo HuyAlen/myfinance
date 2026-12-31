@@ -115,11 +115,10 @@ function Overview({ data, entries, kids, everyone, today, open, view, onSection,
         const order = DEV_CATEGORIES.map(([key]) => key as string);
         const categories = [...order.filter(c => own.some(m => m.category === c)), ...new Set(own.map(m => m.category).filter(c => !order.includes(c)))];
         return <article key={child.id} className="grid min-w-0 grid-cols-1 content-start overflow-hidden rounded-2xl border border-slate-200 bg-white" data-development-child={child.id}>
-          <div className={`h-1 ${CHILD_TONES[child.color].dot}`} aria-hidden="true" />
           <div className="grid min-w-0 grid-cols-1 gap-3 p-3 sm:p-4">
-            <div className="flex min-w-0 items-start gap-3">
-              <Avatar child={child} images={data.images} size="size-12" />
-              <div className="min-w-0 flex-1"><h3 className="break-words text-lg font-extrabold text-slate-900">{child.nickname}</h3><AgeLines child={child} today={today} onEditChild={onEditChild} /></div>
+            <div className={`fc-tint ${CHILD_TONES[child.color].tone} -m-3 mb-0 flex min-w-0 items-start gap-3 bg-(--tone-soft) p-3 sm:-m-4 sm:mb-0 sm:p-4`}>
+              <Avatar child={child} images={data.images} size="size-14" />
+              <div className="min-w-0 flex-1"><h3 className="break-words text-xl font-extrabold text-(--tone)">{child.nickname}</h3><AgeLines child={child} today={today} onEditChild={onEditChild} /></div>
             </div>
             {recent.length > 0 ? <div className="grid min-w-0 grid-cols-1 gap-2">
               <h4 className="text-xs font-bold text-slate-800">Cột mốc mới nhất</h4>
@@ -250,7 +249,7 @@ export function TodayMilestones({ data, entries, kids, everyone, open, view, onM
   useThumbs(data, [...recent.map(m => m.photoIds[0] ?? ""), memory?.photoIds[0] ?? ""]);
   const photo = memory && data.images[memory.photoIds[0]];
   return <section className={PANEL + " grid grid-cols-1 content-start gap-1 py-1.5! sm:py-2!"} data-today-milestones>
-    <CardTitle icon={Sprout} title="Cột mốc gần đây">
+    <CardTitle icon={Sprout} tone="text-(--fc-development)" title="Cột mốc gần đây">
       {recent.length > 0 && <button type="button" className={LINK} aria-label="Xem tất cả cột mốc" onClick={onMore}>Xem tất cả</button>}
       <button type="button" className={ICON_BUTTON + " -mr-2"} aria-label="Thêm cột mốc" title="Thêm cột mốc" onClick={() => open({ kind: "milestone", childIds: ids.length === 1 ? ids : [] })}><Plus size={18} /></button>
     </CardTitle>

@@ -29,3 +29,12 @@ export function fundView(fund: Fund, data: ChildFinanceData) {
   const saving = data.savings.find(s => s.id === fund.id);
   return saving ? { name: saving.name, current: saving.balance, target: saving.targetAmount ?? 0, href: "/savings" } : null;
 }
+
+/** How the Today card presents a period's split. A proportional bar is only honest
+ *  when every part is zero or more and together they make up a positive total;
+ *  refunds can break either, and then only the figures are shown. */
+export function expenseSplit(total: number, parts: readonly number[]) {
+  const empty = !total && parts.every(v => !v);
+  const barred = total > 0 && parts.every(v => v >= 0) && Math.abs(parts.reduce((n, v) => n + v, 0) - total) < 1;
+  return { empty, barred };
+}

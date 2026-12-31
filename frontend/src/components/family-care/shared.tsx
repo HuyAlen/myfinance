@@ -22,13 +22,13 @@ export const ICON_BUTTON = "inline-flex size-11 shrink-0 items-center justify-ce
 export const FIELD = "min-h-11 w-full min-w-0 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-base! text-slate-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100";
 export const chip = (on: boolean) => `${BUTTON} shrink-0 whitespace-nowrap border ${on ? "border-blue-600 bg-blue-600 text-white" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"}`;
 
-export const CHILD_TONES: Record<ChildColor, { label: string; dot: string; badge: string; ring: string; accent: string }> = {
-  mint: { label: "Xanh mint", dot: "bg-emerald-400", badge: "bg-emerald-50 text-emerald-700", ring: "border-emerald-500", accent: "border-t-emerald-400!" },
-  pink: { label: "Hồng pastel", dot: "bg-pink-400", badge: "bg-pink-50 text-pink-700", ring: "border-pink-500", accent: "border-t-pink-400!" },
-  blue: { label: "Xanh dương", dot: "bg-blue-400", badge: "bg-blue-50 text-blue-700", ring: "border-blue-500", accent: "border-t-blue-400!" },
-  violet: { label: "Tím", dot: "bg-violet-400", badge: "bg-violet-50 text-violet-700", ring: "border-violet-500", accent: "border-t-violet-400!" },
-  amber: { label: "Vàng cam", dot: "bg-amber-400", badge: "bg-amber-50 text-amber-700", ring: "border-amber-500", accent: "border-t-amber-400!" },
-  slate: { label: "Xám", dot: "bg-slate-400", badge: "bg-slate-100 text-slate-700", ring: "border-slate-500", accent: "border-t-slate-400!" },
+export const CHILD_TONES: Record<ChildColor, { label: string; dot: string; badge: string; ring: string; accent: string; tone: string }> = {
+  mint: { label: "Xanh mint", dot: "bg-emerald-400", badge: "bg-emerald-50 text-emerald-700", ring: "border-emerald-500", accent: "border-t-emerald-400!", tone: "fc-tone-mint" },
+  pink: { label: "Hồng pastel", dot: "bg-pink-400", badge: "bg-pink-50 text-pink-700", ring: "border-pink-500", accent: "border-t-pink-400!", tone: "fc-tone-pink" },
+  blue: { label: "Xanh dương", dot: "bg-blue-400", badge: "bg-blue-50 text-blue-700", ring: "border-blue-500", accent: "border-t-blue-400!", tone: "fc-tone-blue" },
+  violet: { label: "Tím", dot: "bg-violet-400", badge: "bg-violet-50 text-violet-700", ring: "border-violet-500", accent: "border-t-violet-400!", tone: "fc-tone-violet" },
+  amber: { label: "Vàng cam", dot: "bg-amber-400", badge: "bg-amber-50 text-amber-700", ring: "border-amber-500", accent: "border-t-amber-400!", tone: "fc-tone-amber" },
+  slate: { label: "Xám", dot: "bg-slate-400", badge: "bg-slate-100 text-slate-700", ring: "border-slate-500", accent: "border-t-slate-400!", tone: "fc-tone-slate" },
 };
 
 /** One-of chip row used by the record forms. */
@@ -91,9 +91,9 @@ export function UnitInput({ unit, label, value, onChange }: { unit: string; labe
 }
 
 /** Heading of a dashboard card: icon, title and its way onwards. */
-export function CardTitle({ icon: Icon, title, children }: { icon: LucideIcon; title: string; children?: ReactNode }) {
+export function CardTitle({ icon: Icon, title, children, tone = "text-blue-600" }: { icon: LucideIcon; title: string; children?: ReactNode; tone?: string }) {
   return <div className="flex min-h-11 min-w-0 flex-wrap items-center justify-between gap-x-2">
-    <h2 className="flex min-w-0 items-center gap-2 text-sm font-bold text-slate-900"><Icon size={16} className="shrink-0 text-blue-600" aria-hidden="true" />{title}</h2>
+    <h2 className="flex min-w-0 items-center gap-2 text-sm font-bold text-slate-900"><Icon size={16} className={`shrink-0 ${tone}`} aria-hidden="true" />{title}</h2>
     <div className="flex flex-wrap items-center">{children}</div>
   </div>;
 }
@@ -105,19 +105,19 @@ export function parseNumber(value: string, min: number, max: number) {
   if (!Number.isFinite(n) || n < min || n > max) throw new Error(`Nhập số từ ${min} đến ${max}.`);
   return n;
 }
-export const CHILD_HEX: Record<ChildColor, string> = { mint: "#10b981", pink: "#ec4899", blue: "#3b82f6", violet: "#8b5cf6", amber: "#f59e0b", slate: "#64748b" };
+export const CHILD_HEX: Record<ChildColor, string> = { mint: "#059669", pink: "#db2777", blue: "#3b82f6", violet: "#8b5cf6", amber: "#f59e0b", slate: "#64748b" };
 
 /** Icon + label tabs that scroll sideways on narrow screens instead of stretching. */
-export function TabBar<K extends string>({ tabs, value, onChange, label }: { tabs: readonly (readonly [K, string, LucideIcon])[]; value: K; onChange: (key: K) => void; label: string }) {
+export function TabBar<K extends string>({ tabs, value, onChange, label, tones = {} }: { tabs: readonly (readonly [K, string, LucideIcon])[]; value: K; onChange: (key: K) => void; label: string; tones?: Partial<Record<K, string>> }) {
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => {
     // Scrolls only this row, never the page.
     const row = list.current, on = row?.querySelector<HTMLElement>("[aria-selected=true]");
     if (row && on) row.scrollLeft = on.offsetLeft - (row.clientWidth - on.offsetWidth) / 2;
   }, [value]);
-  return <div ref={list} role="tablist" aria-label={label} className="relative flex w-full min-w-0 gap-0.5 overflow-x-auto overscroll-x-contain border-t border-slate-100 px-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+  return <div ref={list} role="tablist" aria-label={label} className="relative flex w-full min-w-0 gap-1 overflow-x-auto overscroll-x-contain border-t border-slate-100 px-2 py-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
     {tabs.map(([key, name, Icon]) => <button key={key} type="button" role="tab" aria-selected={value === key} onClick={() => onChange(key)}
-      className={`inline-flex min-h-12 shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-2.5 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-inset ${value === key ? "border-blue-600 text-blue-700" : "border-transparent text-slate-600 hover:text-slate-900"}`}>
+      className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-inset ${value === key ? tones[key] ?? "fc-tone-blue bg-(--tone-soft) text-(--tone)" : "text-slate-600 hover:bg-slate-50"}`}>
       <Icon size={16} className="shrink-0" aria-hidden="true" />{name}
     </button>)}
   </div>;
@@ -162,7 +162,7 @@ export function Empty({ title, children }: { title: string; children?: ReactNode
 }
 export function Avatar({ child, images, size = "size-10" }: { child: Child; images: Record<string, string>; size?: string }) {
   const photo = images[child.photoId];
-  return <span className={`flex ${size} shrink-0 items-center justify-center overflow-hidden rounded-full text-base font-bold ${CHILD_TONES[child.color].badge}`} aria-hidden="true">
+  return <span data-avatar className={`flex ${size} shrink-0 items-center justify-center overflow-hidden rounded-full text-base font-bold ${CHILD_TONES[child.color].badge}`} aria-hidden="true">
     {photo ? <img src={photo} alt="" className="size-full object-cover" /> : child.avatar || child.nickname.trim().charAt(0).toUpperCase()}
   </span>;
 }
