@@ -272,7 +272,7 @@ function Workspace({ userId }: { userId: string }) {
       : <HealthTab section={section} onSection={setSection} childId={selectedChild} entries={healthEntries} kids={shownKids} everyone={library.children} images={data.images} today={today} open={openHealth} />)}
 
     {tab === "vaccines" && (!active.length ? needChild : !data.healthLoaded ? <Skeleton />
-      : <VaccineTab entries={healthEntries} kids={shownKids} everyone={library.children} today={today} open={openHealth} />)}
+      : <VaccineTab entries={healthEntries} kids={shownKids} everyone={library.children} images={data.images} today={today} open={openHealth} />)}
 
     {tab === "development" && (!active.length ? needChild : !data.development ? <Skeleton />
       : <DevelopmentTab data={data} entries={data.development} kids={shownKids} everyone={library.children} today={today} section={devSection} onSection={setDevSection} open={openDev} view={setViewer} onEditChild={editChild} />)}

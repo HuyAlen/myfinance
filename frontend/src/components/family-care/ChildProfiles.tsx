@@ -9,7 +9,7 @@ import { milestoneDate, recentAchieved, type DevEntry } from "@/src/lib/family-c
 import { AgeLines, type DevSection } from "./DevelopmentViews";
 import { byNewest, formatNumber, latestMetric, logTitle, METRICS, ofKind, type HealthEntry } from "@/src/lib/family-care/healthLog";
 import { dateOf } from "@/src/lib/family-care/stamp";
-import { VACCINE_STATUSES, vaccinesOf, vaccineStatus, type VaccineStatus } from "@/src/lib/family-care/vaccination";
+import { counts, VACCINE_STATUSES, vaccinesOf, type VaccineStatus } from "@/src/lib/family-care/vaccination";
 import type { FamilyCareData } from "@/src/lib/family-care/useFamilyCare";
 import { Avatar, CHILD_TONES, DateField, Empty, FamilyModal, Field, FIELD, FORM, FormFooter, ICON_BUTTON, LINK, parseNumber, PhotoField, SECONDARY } from "./shared";
 
@@ -123,8 +123,8 @@ function DevelopmentSummary({ child, entries, onOpen }: { child: Child; entries:
 function HealthSummary({ child, entries, today, onOpen }: { child: Child; entries: HealthEntry[]; today: string; onOpen: (tab: "health" | "vaccines") => void }) {
   const measured = METRICS.flatMap(([key, label, unit]) => { const m = latestMetric(entries, child.id, key); return m ? [`${label} ${formatNumber(m.value)} ${unit}`] : []; });
   const log = byNewest(ofKind(entries, "log")).find(l => l.childId === child.id);
-  const statuses = vaccinesOf(entries, [child.id]).map(v => vaccineStatus(v, today));
-  const count = (status: VaccineStatus) => statuses.filter(s => s === status).length;
+  const shots = vaccinesOf(entries, [child.id]);
+  const count = (status: VaccineStatus) => shots.filter(v => counts(v, today, status)).length;
   const facts = [
     measured.join(" · "),
     log ? `Sức khỏe ${shortDate(dateOf(log.at))}: ${logTitle(log)}` : "",

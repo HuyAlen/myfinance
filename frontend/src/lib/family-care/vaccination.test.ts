@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { healthKey, healthProblem, validateHealth, type HealthEntry, type MedicalVisit, type VaccineRecord } from "./healthLog";
-import { careEvents, familyReminders, pendingEvents, vaccinesOf, vaccineStatus } from "./vaccination";
+import { careEvents, counts, familyReminders, groupEvents, groupShots, isConsult, pendingEvents, vaccinesOf, vaccineStatus } from "./vaccination";
 import { loadFamily, familySnapshot, publishFamily } from "./reminderStore";
 
 const today = "2027-01-06";
@@ -60,6 +60,48 @@ describe("appointments and reminders", () => {
     expect(familyReminders([shot("v1", { dueDate: "2027-01-09" })], ["matcha"], today, 7)[0].key)
       .not.toBe(familyReminders([shot("v1", { dueDate: "2027-01-11" })], ["matcha"], today, 7)[0].key);
     expect(familyReminders(entries, ["matcha"], today, 3).map(r => r.id)).toEqual(["late", "today"]);
+  });
+});
+
+describe("shared cards for several children", () => {
+  const pair = [shot("a"), shot("b", { childId: "mochi", name: " vắc xin a " })];
+  it("groups existing records without changing them", () => {
+    const copy = structuredClone(pair), groups = groupShots(pair);
+    expect(groups).toHaveLength(1);
+    expect(groups[0].records.map(r => r.id)).toEqual(["a", "b"]);
+    expect(pair).toEqual(copy);
+  });
+  it("keeps another dose, another day and a consultation apart", () => {
+    expect(groupShots([...pair, shot("c", { childId: "mochi", dose: "Mũi 2" }), shot("d", { childId: "mochi", dueDate: "2027-01-11" }), shot("e", { childId: "mochi", consult: true })])).toHaveLength(4);
+    expect(groupShots([shot("a"), shot("f")])).toHaveLength(2);
+  });
+  it("stays one card when one child is vaccinated, and only the other stays pending", () => {
+    const mixed = [pair[0], { ...pair[1], doneDate: today }];
+    expect(groupShots(mixed)).toHaveLength(1);
+    expect(groupEvents(pendingEvents(mixed, ["matcha", "mochi"], today))[0].childIds).toEqual(["matcha"]);
+  });
+  it("announces a shared appointment once, naming both", () => {
+    const reminders = familyReminders(pair, ["matcha", "mochi"], today, 7);
+    expect(reminders.map(r => [r.childIds, r.key])).toEqual([[["matcha", "mochi"], "family:vaccine:a+b:2027-01-10:soon"]]);
+  });
+  it("never counts a consultation as a shot, including ones saved before the field", () => {
+    const ask = shot("q", { name: "Tư vấn vắc xin thương hàn", dose: "", doneDate: today });
+    expect(isConsult(ask)).toBe(true);
+    expect(counts(ask, today, "done")).toBe(false);
+    expect(careEvents([ask], ["matcha"])[0].title).not.toContain("Tiêm ");
+    expect(validateHealth({ version: 1, entries: [{ ...ask, consult: true }] }, "vaccines").entries).toHaveLength(1);
+  });
+});
+
+describe("duplicate doses", () => {
+  it("gives a numbered dose once per child, on any day", () => {
+    expect(healthProblem([shot("a")], [shot("b", { name: "vắc  xin a", dueDate: "2027-03-01" })], now)).toContain("đã có");
+    expect(healthProblem([shot("a", { dose: "" })], [shot("b", { dose: "", dueDate: "2028-01-10" })], now)).toBeNull();
+  });
+  it("still lets a record saved twice earlier be marked done", () => {
+    const old = [shot("a"), shot("b", { dueDate: "2027-03-01" })];
+    expect(healthProblem(old, [shot("a", { doneDate: today })], now)).toBeNull();
+    expect(healthProblem(old, [shot("b", { dueDate: "2027-04-01" })], now)).toBeNull();
   });
 });
 

@@ -4,7 +4,7 @@ import { CalendarClock, ChevronRight, Pill, Plus, Ruler, Syringe, Thermometer } 
 import { fullDate, shortDate, type Child } from "@/src/lib/family-care/familyCare";
 import { ageText, byNewest, formatDelta, formatNumber, latestMetric, logTitle, METRICS, ofKind, type HealthEntry } from "@/src/lib/family-care/healthLog";
 import { dateOf } from "@/src/lib/family-care/stamp";
-import { pendingEvents, type CareEvent } from "@/src/lib/family-care/vaccination";
+import { groupEvents, groupShots, pendingEvents, vaccinesOf } from "@/src/lib/family-care/vaccination";
 import { ChildBadge, edit, type Open } from "./HealthViews";
 import { Avatar, CardTitle, CHILD_TONES, LINK, PANEL } from "./shared";
 
@@ -61,8 +61,9 @@ export function HealthShortcuts({ open }: { open: Open }) {
 
 /** Planned vaccinations and follow-up visits, soonest first; passed vaccinations stay until marked. */
 export function Appointments({ entries, kids, today, open, limit = 6, onMore }: { entries: HealthEntry[]; kids: Child[]; today: string; open: Open; limit?: number; onMore?: () => void }) {
-  const events = pendingEvents(entries, kids.map(c => c.id), today);
-  const openEvent = (event: CareEvent) => { const source = entries.find(e => e.id === event.id); if (source) edit(open, source); };
+  const events = groupEvents(pendingEvents(entries, kids.map(c => c.id), today));
+  const shots = groupShots(vaccinesOf(entries, kids.map(c => c.id)));
+  const openEvent = (id: string) => { const source = entries.find(e => e.id === id); if (source) edit(open, source); };
   return <section className={PANEL + " grid grid-cols-1 content-start gap-1 self-start py-1.5! sm:py-2!"} data-appointments>
     <CardTitle icon={CalendarClock} tone="text-(--fc-appointment)" title="Lịch tiêm và tái khám">
       {onMore && events.length > limit && <button type="button" className={LINK + " -mr-2"} aria-label={`Xem tất cả ${events.length} lịch hẹn`} onClick={onMore}>Xem tất cả ({events.length})</button>}
@@ -71,15 +72,23 @@ export function Appointments({ entries, kids, today, open, limit = 6, onMore }: 
       : <ul className="grid min-w-0 grid-cols-1 divide-y divide-slate-100">{events.slice(0, limit).map(event => {
         const days = Math.round((Date.parse(event.date) - Date.parse(today)) / 86_400_000);
         const Icon = event.kind === "vaccine" ? Syringe : Thermometer;
-        return <li key={event.kind + event.id} className="min-w-0"><button type="button" onClick={() => openEvent(event)} data-appointment={event.kind}
-          className="flex min-h-11 w-full min-w-0 items-start gap-2 rounded-lg px-1 py-2 text-left hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-blue-500">
+        const shot = shots.find(g => g.records.some(r => r.id === event.id));
+        const many = event.members.length > 1;
+        const body = <>
           <Icon size={16} className={`mt-0.5 shrink-0 ${days < 0 ? "text-rose-600" : "text-(--fc-appointment)"}`} aria-hidden="true" />
           <span className="grid min-w-0 flex-1 gap-1">
-            <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1"><ChildBadge id={event.childId} kids={kids} /><span className="text-xs font-bold tabular-nums text-slate-900">{fullDate(event.date)}{event.time && " · " + event.time}</span>
+            <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">{!many && <ChildBadge id={event.childId} kids={kids} />}<span className="text-xs font-bold tabular-nums text-slate-900">{fullDate(event.date)}{event.time && " · " + event.time}</span>
               <span className={`text-xs font-semibold ${days < 0 ? "text-rose-700" : "text-amber-700"}`}>{days < 0 ? `quá hẹn ${-days} ngày` : days ? `còn ${days} ngày` : "hôm nay"}</span></span>
-            <span className="break-words text-xs text-slate-600">{event.title}</span>
+            <span className="break-words text-xs text-slate-600">{event.title}{shot && shot.records.length > 1 && ` · ${shot.records.filter(r => r.doneDate).length}/${shot.records.length} bé ${shot.consult ? "đã tư vấn" : "đã tiêm"}`}</span>
           </span>
-        </button></li>;
+        </>;
+        if (!many) return <li key={event.kind + event.id} className="min-w-0"><button type="button" onClick={() => openEvent(event.id)} data-appointment={event.kind}
+          className="flex min-h-11 w-full min-w-0 items-start gap-2 rounded-lg px-1 py-2 text-left hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-blue-500">{body}</button></li>;
+        return <li key={event.kind + event.id} className="grid min-w-0 gap-1 px-1 py-2" data-appointment={event.kind}>
+          <div className="flex min-w-0 items-start gap-2">{body}</div>
+          <div className="flex min-w-0 flex-wrap gap-2 pl-6">{event.members.map(member => { const child = kids.find(c => c.id === member.childId); return <button key={member.id} type="button" onClick={() => openEvent(member.id)}
+            className={`${child ? CHILD_TONES[child.color].tone : "fc-tone-slate"} inline-flex min-h-11 items-center gap-1 rounded-full border border-(--tone-line) bg-(--tone-soft) px-3 text-xs font-bold text-(--tone) focus-visible:ring-2 focus-visible:ring-blue-500`}>{child?.nickname ?? "Bé"}<ChevronRight size={14} aria-hidden="true" /></button>; })}</div>
+        </li>;
       })}</ul>}
   </section>;
 }

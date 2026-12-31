@@ -11,8 +11,9 @@ import {
   CONDITIONS, HEALTH_LIMITS, healthKey, healthProblem, METRICS, ofKind, SYMPTOMS, upsertHealth,
   type HealthEntry, type HealthKind, type Metric,
 } from "@/src/lib/family-care/healthLog";
+import { isConsult } from "@/src/lib/family-care/vaccination";
 import type { FamilyCareData } from "@/src/lib/family-care/useFamilyCare";
-import { CHILD_TONES, ChildPicker, Choice, DANGER, DateField, FamilyModal, Field, FIELD, FORM, FormFooter, LABEL, LINK, parseNumber, UnitInput } from "./shared";
+import { CHILD_TONES, ChildPicker, Choice, DANGER, DateField, FamilyModal, Field, FIELD, FORM, FormFooter, LABEL, LINK, parseNumber, SECONDARY, UnitInput } from "./shared";
 
 export type HealthDraft = { kind: HealthKind; childIds: string[]; entry?: HealthEntry; episodeId?: string; medicationId?: string; markDone?: boolean };
 
@@ -44,6 +45,7 @@ export default function HealthDialog({ draft, data, entries, onClose }: { draft:
   }));
   const [perChild, setPerChild] = useState<Record<string, Fields>>(() => entry?.kind === "growth" ? { [entry.childId]: initial(entry) } : {});
   const [separate, setSeparate] = useState(false);
+  const [ownNotes, setOwnNotes] = useState(false);
   const [noted, setNoted] = useState<string[]>([]);
   const [symptoms, setSymptoms] = useState<string[]>(entry?.kind === "log" ? entry.symptoms : []);
   const [invalid, setInvalid] = useState<Record<string, boolean>>({});
@@ -60,6 +62,8 @@ export default function HealthDialog({ draft, data, entries, onClose }: { draft:
   const children = library.children.filter(c => !c.archived || draft.childIds.includes(c.id));
   const chosen = children.filter(c => childIds.includes(c.id));
   const childId = childIds[0] ?? "";
+  const consult = fields.consult ? fields.consult === "true" : isConsult({ name: fields.name ?? "" });
+  const notesPerChild = ownNotes && several && chosen.length > 1;
   const episodes = ofKind(entries, "episode").filter(e => e.childId === childId && (!e.closed || e.id === fields.episodeId));
   const medications = ofKind(entries, "medication").filter(m => m.childId === childId);
   const value = (name: string) => fields[name] ?? "";
@@ -90,14 +94,14 @@ export default function HealthDialog({ draft, data, entries, onClose }: { draft:
     const base = { id: entry?.id ?? idFor(childId), childId, at, note: trimmed("note") };
 
     if (kind === "vaccine") {
-      if (!trimmed("name")) throw new Error("Nhập tên vắc xin.");
+      if (!trimmed("name")) throw new Error(consult ? "Nhập nội dung tư vấn." : "Nhập tên vắc xin.");
       return childIds.map(id => {
         const own = separate && childIds.length > 1 ? perChild[id] ?? {} : fields;
         const dueDate = own.dueDate ?? "", doneDate = own.doneDate ?? "";
         const name = library.children.find(c => c.id === id)?.nickname ?? "bé";
         if (!dueDate && !doneDate) throw new Error(`Nhập ngày hẹn hoặc ngày đã tiêm cho ${name}.`);
-        if (doneDate > today) throw new Error("Ngày đã tiêm không thể ở tương lai.");
-        return { id: entry?.id ?? idFor(id), childId: id, at: entry?.at ?? nowStamp, note: trimmed("note"), kind, name: trimmed("name"), dose: trimmed("dose"), place: trimmed("place"), dueDate, time: dueDate ? value("time") : "", doneDate, ...cost };
+        if (doneDate > today) throw new Error(`Ngày đã ${consult ? "tư vấn" : "tiêm"} không thể ở tương lai.`);
+        return { id: entry?.id ?? idFor(id), childId: id, at: entry?.at ?? nowStamp, note: notesPerChild ? (perChild[id]?.note ?? "").trim() : trimmed("note"), kind, consult, name: trimmed("name"), dose: trimmed("dose"), place: trimmed("place"), dueDate, time: dueDate ? value("time") : "", doneDate, ...cost };
       });
     }
     if (kind === "growth") {
@@ -184,6 +188,7 @@ export default function HealthDialog({ draft, data, entries, onClose }: { draft:
     <FamilyModal size={kind === "growth" ? "2xl" : "lg"} title={`${entry ? "Sửa" : "Thêm"}: ${TITLES[kind]}`} onClose={onClose} icon={<HeartPulse size={18} />}>
       <form className={FORM} onSubmit={submit} noValidate data-health-form={kind}>
         <ChildPicker kids={children} selected={childIds} onToggle={toggleChild}
+          leading={several && kind === "vaccine" && children.length > 1 ? <button type="button" className={SECONDARY} aria-pressed={chosen.length === children.length} onClick={() => { setProblem(null); setChildIds(children.map(c => c.id)); }}>Tất cả các bé</button> : undefined}
           hint={several && kind === "growth" && chosen.length > 1 ? <p className="text-xs text-slate-500">Mỗi bé ghi riêng; bé để trống sẽ không được ghi nhận.</p> : undefined} />
 
         {kind === "intake" && <>
@@ -210,17 +215,20 @@ export default function HealthDialog({ draft, data, entries, onClose }: { draft:
         </>}
 
         {kind === "vaccine" && <>
-          {text("name", "Tên vắc xin", 80, 0, "required")}
+          <div className="grid min-w-0 gap-1.5"><p className={LABEL}>Loại lịch</p>
+            <Choice label="Loại lịch" options={[["false", "Mũi tiêm"], ["true", "Lịch tư vấn"]]} selected={String(consult)} onPick={key => set("consult", key)} />
+          </div>
+          {text("name", consult ? "Nội dung tư vấn" : "Tên vắc xin", 80, 0, "required")}
           <div className="grid min-w-0 grid-cols-1 gap-3 min-[380px]:grid-cols-2">{text("dose", "Mũi số", 40, 0, "optional")}{text("place", "Cơ sở tiêm", 120, 0, "optional")}</div>
           {several && chosen.length > 1 && <label className="flex min-h-11 items-center gap-2 text-sm font-semibold text-slate-700"><input type="checkbox" className="size-5" checked={separate}
-            onChange={e => { setSeparate(e.target.checked); if (e.target.checked) setPerChild(Object.fromEntries(chosen.map(c => [c.id, { dueDate: value("dueDate"), doneDate: value("doneDate") }]))); }} />Ngày khác nhau cho từng bé</label>}
+            onChange={e => { setSeparate(e.target.checked); if (e.target.checked) setPerChild(prev => Object.fromEntries(chosen.map(c => [c.id, { ...prev[c.id], dueDate: value("dueDate"), doneDate: value("doneDate") }]))); }} />Ngày khác nhau cho từng bé</label>}
           {separate && chosen.length > 1 ? chosen.map(child => <fieldset key={child.id} className="grid min-w-0 grid-cols-1 gap-3 rounded-2xl border border-slate-200 p-3 min-[460px]:grid-cols-2" data-vaccine-child={child.id}>
             <legend className="px-1 text-sm font-bold text-slate-900">{child.nickname}</legend>
-            {([["dueDate", "Ngày hẹn", undefined], ["doneDate", "Ngày đã tiêm", today]] as const).map(([name, label, max]) => <DateField key={name} id={`health-${name}-${child.id}`} label={label} max={max} value={perChild[child.id]?.[name] ?? ""}
+            {([["dueDate", "Ngày hẹn", undefined], ["doneDate", consult ? "Ngày đã tư vấn" : "Ngày đã tiêm", today]] as const).map(([name, label, max]) => <DateField key={name} id={`health-${name}-${child.id}`} label={label} max={max} value={perChild[child.id]?.[name] ?? ""}
               onChange={v => { setPerChild(prev => ({ ...prev, [child.id]: { ...prev[child.id], [name]: v } })); setProblem(null); }} onValid={setValid(name + child.id)} />)}
           </fieldset>) : <div className="grid min-w-0 grid-cols-1 gap-3 min-[460px]:grid-cols-2">
             <DateField id="health-due" label="Ngày hẹn" value={value("dueDate")} onChange={v => set("dueDate", v)} onValid={setValid("dueDate")} />
-            <DateField id="health-done" label="Ngày đã tiêm" value={value("doneDate")} onChange={v => set("doneDate", v)} onValid={setValid("doneDate")} max={today} />
+            <DateField id="health-done" label={consult ? "Ngày đã tư vấn" : "Ngày đã tiêm"} value={value("doneDate")} onChange={v => set("doneDate", v)} onValid={setValid("doneDate")} max={today} />
           </div>}
           {timeField("Giờ hẹn")}
           <p className="text-xs text-slate-500">Chỉ ghi theo lịch của bác sĩ hoặc cơ sở tiêm. Ứng dụng không tự đánh dấu đã tiêm và không gợi ý lịch hay loại vắc xin.</p>
@@ -262,7 +270,10 @@ export default function HealthDialog({ draft, data, entries, onClose }: { draft:
           <DateField id="health-follow" optional label="Ngày tái khám" value={value("followUp")} onChange={v => set("followUp", v)} onValid={setValid("followUp")} />
         </>}
         {episodePicker}
-        {kind !== "growth" && text("note", kind === "log" ? "Ghi chú diễn biến" : kind === "vaccine" ? "Ghi chú, phản ứng bạn quan sát" : "Ghi chú", 2000, 2)}
+        {several && kind === "vaccine" && chosen.length > 1 && <label className="flex min-h-11 items-center gap-2 text-sm font-semibold text-slate-700"><input type="checkbox" className="size-5" checked={ownNotes}
+          onChange={e => { setOwnNotes(e.target.checked); if (e.target.checked) setPerChild(prev => Object.fromEntries(chosen.map(c => [c.id, { ...prev[c.id], note: prev[c.id]?.note ?? value("note") }]))); }} />Ghi chú riêng cho từng bé</label>}
+        {notesPerChild ? chosen.map(child => <Field key={child.id} label={`Ghi chú cho ${child.nickname}`}><textarea className={FIELD} rows={2} maxLength={2000} value={perChild[child.id]?.note ?? ""} onChange={e => setOwn(child.id, "note", e.target.value)} /></Field>)
+          : kind !== "growth" && text("note", kind === "log" ? "Ghi chú diễn biến" : kind === "vaccine" ? "Ghi chú, phản ứng bạn quan sát" : "Ghi chú", 2000, 2)}
 
         {hasCost && <CurrencyInput label={kind === "vaccine" && !value("doneDate") ? "Chi phí dự kiến · tùy chọn" : "Chi phí ghi tay · tùy chọn"} value={value("cost")} onChange={v => set("cost", v.slice(0, 12))} />}
         {hasCost && <p className="-mt-2 text-xs text-slate-500">Số ghi tay không được tính vào chi phí thực tế cho đến khi liên kết với giao dịch.</p>}
