@@ -1151,3 +1151,18 @@ body.finance-app-shell-active {
     padding: 12px 16px;
   }
 }
+
+/* Family Care reports: print only the report, on white paper. */
+[data-print-root] { display: none; }
+@page fc-report { size: A4 portrait; margin: 12mm; }
+@page fc-report-wide { size: A4 landscape; margin: 10mm; }
+@media print {
+  html:has(body.fc-printing),
+  body.fc-printing { height: auto !important; overflow: visible !important; background: #fff !important; }
+  body.fc-printing > *:not([data-print-root]) { display: none !important; }
+  body.fc-printing > [data-print-root] { display: block; page: fc-report; }
+  body.fc-printing > [data-print-root][data-wide] { page: fc-report-wide; }
+  body.fc-printing [data-print-root] tr { break-inside: avoid; }
+  body.fc-printing [data-print-root] thead { display: table-header-group; }
+  body.fc-printing [data-print-root] [data-new-page] { break-before: page; }
+}

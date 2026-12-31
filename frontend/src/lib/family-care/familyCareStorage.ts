@@ -158,3 +158,25 @@ export async function deletePictures(userId: string, ids: readonly string[]) {
   const { error } = await supabase.from(TABLE).delete().eq("user_id", userId).in("doc", docs);
   if (error) throw new Error("Chưa xóa được ảnh không còn dùng.");
 }
+
+/** Names of every record this account owns, for backup. */
+export async function listFamilyDocs(userId: string): Promise<string[]> {
+  await verifyOwner(userId);
+  if (LOCAL_UI_MODE) {
+    const prefix = demoKey(userId, "");
+    return Object.keys(localStorage).filter(key => key.startsWith(prefix)).map(key => key.slice(prefix.length));
+  }
+  const names: string[] = [];
+  // Read in pages: the server caps one response.
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await supabase.from(TABLE).select("doc").eq("user_id", userId).order("doc").range(from, from + 999);
+    await verifyOwner(userId);
+    if (missingTable(error?.code)) throw new SetupError();
+    if (error) throw new Error("Không tải được dữ liệu. Kiểm tra kết nối rồi thử lại.");
+    names.push(...(data ?? []).map(row => row.doc as string));
+    if ((data?.length ?? 0) < 1000) return names;
+  }
+}
+/** One stored document exactly as saved. */
+export const readFamilyDoc = async (userId: string, doc: string) =>
+  (await loadDoc<unknown>(userId, doc, () => null, raw => raw)).document;

@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
-import { CalendarCheck, CalendarDays, ChevronLeft, ChevronRight, Copy, HeartPulse, LayoutTemplate, Plus, ReceiptText, RefreshCw, Sprout, Syringe, UserRound, UserRoundPlus, UtensilsCrossed } from "lucide-react";
+import { CalendarCheck, CalendarDays, ChevronLeft, ChevronRight, Copy, DatabaseBackup, FileText, HeartPulse, LayoutTemplate, Plus, ReceiptText, RefreshCw, Sprout, Syringe, UserRound, UserRoundPlus, UtensilsCrossed } from "lucide-react";
 import { useAuth } from "@/src/components/auth/AuthProvider";
 import { useSuppressGlobalFabsWhileOpen } from "@/src/components/layout/FabVisibilityProvider";
 import FormattedDateInput from "@/src/components/ui/FormattedDateInput";
@@ -28,11 +29,16 @@ import { CopyDialog, EntryDialog, newEntry, TemplateDialog, type EntryDraft } fr
 import { DayMeals, MonthGrid, WeekGrid, WeekStrip, type MealActions } from "./MealViews";
 import { Avatar, CardTitle, Empty, ICON_BUTTON, LINK, PANEL, PRIMARY, SECONDARY, Segmented, TabBar } from "./shared";
 import { publishFamily } from "@/src/lib/family-care/reminderStore";
+import type { ReportRequest } from "./ReportCenter";
 import { childCategory, periodRange, setChildCategory } from "@/src/lib/family-care/expenses";
 import { useChildFinance } from "@/src/lib/family-care/useChildFinance";
 import { RecordCostProvider } from "./costContext";
 import ExpenseDialogs from "./ExpenseDialogs";
 import { ExpenseTab, ProfileExpenses, recordCost, TodayExpenses, type ExpenseDialog, type ExpenseFilter } from "./ExpenseViews";
+
+// Report and export code is downloaded only when asked for.
+const ReportCenter = dynamic(() => import("./ReportCenter"), { ssr: false });
+const BackupDialog = dynamic(() => import("./BackupDialog"), { ssr: false });
 
 const TABS = [["today", "Hôm nay", CalendarCheck], ["plan", "Thực đơn", CalendarDays], ["health", "Sức khỏe", HeartPulse], ["vaccines", "Tiêm chủng", Syringe], ["development", "Phát triển", Sprout], ["expenses", "Chi phí", ReceiptText], ["foods", "Kho món ăn", UtensilsCrossed], ["profiles", "Hồ sơ", UserRound]] as const;
 type Tab = typeof TABS[number][0];
@@ -88,6 +94,8 @@ function Workspace({ userId }: { userId: string }) {
   const [devSection, setDevSection] = useState<DevSection>("overview");
   const [devDraft, setDevDraft] = useState<DevDraft | null>(null);
   const [viewer, setViewer] = useState<ViewerItem | null>(null);
+  const [report, setReport] = useState<ReportRequest | null>(null);
+  const [backup, setBackup] = useState(false);
 
   // Coming back from "new expense" on Transactions opens its allocation once.
   const [expenseDialog, setExpenseDialog] = useState<ExpenseDialog | null>(() => {
@@ -151,6 +159,22 @@ function Workspace({ userId }: { userId: string }) {
   useEffect(() => {
     if (data.library && data.healthLoaded) publishFamily(userId, data.library.children, Object.values(data.health).flatMap(row => row.document.entries));
   }, [userId, data.library, data.health, data.healthLoaded]);
+  /** Report actions for what is on screen; each only preselects the report center. */
+  const reportActions = (): [string, ReportRequest][] => {
+    const childId = selectedChild;
+    switch (tab) {
+      case "plan": return [["Xuất thực đơn", { type: "meals", childId, anchor: date, preset: mode === "month" ? "month" : mode === "day" ? "day" : "week" }]];
+      case "health": return section === "growth"
+        ? [["Xuất biểu đồ tăng trưởng", { type: "health", childId, sections: ["measurements", "charts"] }], ["Xuất hồ sơ sức khỏe", { type: "health", childId }]]
+        : [["Xuất hồ sơ sức khỏe", { type: "health", childId }]];
+      case "vaccines": return [["Xuất lịch sử tiêm chủng", { type: "vaccine", childId }]];
+      case "development": return [["Xuất cột mốc", { type: "development", childId, sections: ["milestones"] }], ["Tổng kết kỷ niệm", { type: "development", childId, sections: ["memories", "photos"] }]];
+      case "expenses": return [["Xuất báo cáo chi phí", { type: "expense", childId: expenseFilter.childId === "shared" ? "" : expenseFilter.childId, preset: expenseFilter.period === "quarter" || expenseFilter.period === "year" ? expenseFilter.period : "month" }]];
+      case "profiles": return [["Xuất hồ sơ bé", { type: "profile", childId }]];
+      case "foods": return [];
+      default: return [["Báo cáo", { type: "profile", childId }]];
+    }
+  };
   const openDay = (day: string) => { setDate(day); setMode("day"); setTab("plan"); };
 
   if (data.loadError) return <section className={PANEL + " grid gap-3"} data-family-care={data.notReady ? "not-ready" : "error"}>
@@ -170,6 +194,10 @@ function Workspace({ userId }: { userId: string }) {
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 px-2 py-2 sm:px-4">
         <div className="min-w-0">
           <p className="break-words text-base font-extrabold text-slate-900">{WEEKDAY_LONG[weekdayOf(today)]}, {fullDate(today)}</p>
+          <div className="-ml-2 flex min-w-0 flex-wrap" data-report-actions-bar>
+            {active.length > 0 && reportActions().map(([label, request]) => <button key={label} type="button" className={LINK} onClick={() => setReport(request)}><FileText size={16} />{label}</button>)}
+            {tab === "profiles" && <button type="button" className={LINK} onClick={() => setBackup(true)}><DatabaseBackup size={16} />Sao lưu dữ liệu</button>}
+          </div>
         </div>
         <div className="flex min-w-0 max-w-full items-center gap-1">
           {tab !== "expenses" && <div className="flex min-w-0 gap-0 overflow-x-auto overscroll-x-contain p-0.5 sm:gap-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="group" aria-label="Chọn bé">
@@ -258,6 +286,8 @@ function Workspace({ userId }: { userId: string }) {
     {devDraft && data.development && <DevelopmentDialog key={devDraft.entry?.id ?? devDraft.kind} draft={devDraft} data={data} entries={data.development} onClose={() => { setDevDraft(null); data.clearError(); }} />}
     {expenseDialog && <ExpenseDialogs dialog={expenseDialog} data={data} finance={finance} kids={library.children} entries={healthEntries} open={openExpense} onClose={closeExpense} />}
     {viewer && <PhotoViewer item={viewer} data={data} onClose={() => setViewer(null)} />}
+    {report && <ReportCenter request={report} data={data} kids={library.children} today={today} onClose={() => setReport(null)} />}
+    {backup && <BackupDialog userId={userId} today={today} onClose={() => setBackup(false)} />}
     {dialog === "copy" && <CopyDialog data={data} date={date} onClose={() => { setDialog(null); data.clearError(); }} />}
     {dialog === "template" && <TemplateDialog data={data} date={date} onClose={() => { setDialog(null); data.clearError(); }} />}
   </div></RecordCostProvider>;

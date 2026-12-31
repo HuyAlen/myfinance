@@ -13,11 +13,12 @@ import {
   amountFor, changePercent, childCategory, countedRows, expenseRows, groupLabel, monthlyTrend, periodRange, PERIODS, previousRange, removeFund,
   removeLink, resetAllocation, summarize, unlinkRecord, type ExpenseDoc, type ExpenseRow, type Fund, type Period, type Range,
 } from "@/src/lib/family-care/expenses";
+import { childBudgets, fundView } from "@/src/lib/family-care/childMoney";
 import type { ChildFinance, ChildFinanceData } from "@/src/lib/family-care/useChildFinance";
 import type { HealthEntry } from "@/src/lib/family-care/healthLog";
 import type { FamilyCareData } from "@/src/lib/family-care/useFamilyCare";
 import { buildTransactionsHref } from "@/src/lib/navigation/financeNavigation";
-import { calculateBudgetSpending, calculateGoalFundingSnapshot, formatVND } from "@/src/services/finance/financeCalculations";
+import { formatVND } from "@/src/services/finance/financeCalculations";
 import type { Transaction } from "@/src/types/finance";
 import type { RecordCost } from "./costContext";
 import { CardTitle, Avatar, CHILD_HEX, CHILD_TONES, DateField, Empty, FIELD, ICON_BUTTON, LINK, PANEL, PRIMARY, SECONDARY, Segmented } from "./shared";
@@ -91,23 +92,6 @@ function Bars({ items }: { items: { key: string; label: ReactNode; amount: numbe
 }
 
 /* ---------- budgets ---------- */
-export type BudgetRow = { categoryId: string; name: string; limit: number; spent: number; childPart: number; remaining: number; percent: number; over: boolean; near: boolean };
-/** Budgets of the child category (of the mapped categories while none is chosen),
- * with the finance pages' own spend calculation. */
-export function childBudgets(doc: ExpenseDoc, scope: string, data: ChildFinanceData, rows: readonly ExpenseRow[], months: readonly string[]): BudgetRow[] {
-  const root = childCategory(doc, scope, data.categories);
-  return (root ? [root] : doc.categories.filter(c => c.scope === scope)).flatMap(({ id }) => {
-    const category = data.categories.find(c => c.id === id);
-    const budgets = data.budgets.filter(b => b.categoryId === id && months.includes(b.month));
-    if (!category || !budgets.length) return [];
-    const readings = budgets.map(budget => calculateBudgetSpending({ budget, transactions: data.transactions, categories: data.categories }));
-    const limit = readings.reduce((s, r) => s + r.limit, 0), spent = readings.reduce((s, r) => s + r.spent, 0);
-    const childPart = rows.filter(r => r.status === "ok" && r.tx!.categoryId === id && budgets.some(b => r.tx!.date.startsWith(b.month))).reduce((s, r) => s + r.link.portion, 0);
-    const near = readings.length === 1 && (readings[0].status === "near" || readings[0].status === "at-limit");
-    return [{ categoryId: id, name: category.name, limit, spent, childPart, remaining: limit - spent, percent: limit > 0 ? Math.round(spent / limit * 100) : 0, over: spent > limit, near }];
-  });
-}
-
 const BUDGET_PERIODS = [["month", "Tháng"], ["year", "Năm"]] as const;
 
 function Budgets({ doc, scope, data, rows, to }: { doc: ExpenseDoc; scope: string; data: ChildFinanceData; rows: ExpenseRow[]; to: string }) {
@@ -143,16 +127,6 @@ function Budgets({ doc, scope, data, rows, to }: { doc: ExpenseDoc; scope: strin
 }
 
 /* ---------- savings, goals and planner ---------- */
-export function fundView(fund: Fund, data: ChildFinanceData) {
-  if (fund.kind === "goal") {
-    const goal = data.goals.find(g => g.id === fund.id);
-    if (!goal) return null;
-    return { name: goal.name, current: calculateGoalFundingSnapshot({ goal, transactions: data.transactions, savings: data.savings }).effectiveCurrentAmount, target: goal.targetAmount, href: "/goals" };
-  }
-  const saving = data.savings.find(s => s.id === fund.id);
-  return saving ? { name: saving.name, current: saving.balance, target: saving.targetAmount ?? 0, href: "/savings" } : null;
-}
-
 export function FundList({ funds, data, kids, onRemove }: { funds: Fund[]; data: ChildFinanceData; kids: readonly Child[]; onRemove?: (fund: Fund) => void }) {
   return <ul className="grid gap-x-6 gap-y-3 sm:grid-cols-2 xl:grid-cols-3">{funds.map(fund => {
     const view = fundView(fund, data);
