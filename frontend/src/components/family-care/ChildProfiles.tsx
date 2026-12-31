@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent, type ReactNode } from "react";
-import { Archive, ArchiveRestore, Baby, HeartPulse, Pencil, Plus, Syringe } from "lucide-react";
+import { Archive, ArchiveRestore, Baby, BookImage, HeartPulse, Pencil, Plus, Sprout, Syringe } from "lucide-react";
 import AppModal from "@/src/components/ui/AppModal";
 import FormattedDateInput from "@/src/components/ui/FormattedDateInput";
 import { SaveError } from "@/src/components/ui/SaveError";
@@ -9,7 +9,9 @@ import { useToast } from "@/src/components/ui/ToastProvider";
 import { formatLocalISODate } from "@/src/lib/date/calendarDate";
 import { DEFAULT_DATE_DISPLAY_FORMAT } from "@/src/lib/date/dateDisplay";
 import { CHILD_COLORS, fullDate, LIMITS, shortDate, splitWords, type Child, type ChildColor } from "@/src/lib/family-care/familyCare";
-import { ageText, byNewest, formatNumber, latestMetric, logTitle, METRICS, ofKind, type HealthEntry } from "@/src/lib/family-care/healthLog";
+import { milestoneDate, recentAchieved, type DevEntry } from "@/src/lib/family-care/development";
+import { AgeLines, type DevSection } from "./DevelopmentViews";
+import { byNewest, formatNumber, latestMetric, logTitle, METRICS, ofKind, type HealthEntry } from "@/src/lib/family-care/healthLog";
 import { dateOf } from "@/src/lib/family-care/stamp";
 import { VACCINE_STATUSES, vaccinesOf, vaccineStatus, type VaccineStatus } from "@/src/lib/family-care/vaccination";
 import type { FamilyCareData } from "@/src/lib/family-care/useFamilyCare";
@@ -114,6 +116,18 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
 const line = (label: string, value: string) => value && <p className="whitespace-pre-wrap break-words text-xs text-slate-600"><span className="font-semibold">{label}:</span> {value}</p>;
 
 /** Latest measurements, health note and vaccination counts, with a way into each tab. */
+/** Latest achievements and the way into this child's timeline and album. */
+function DevelopmentSummary({ child, entries, onOpen }: { child: Child; entries: DevEntry[]; onOpen: (childId: string, section: DevSection) => void }) {
+  const recent = recentAchieved(entries, [child.id], 3);
+  return <Group title="Phát triển">
+    <p className="break-words text-xs text-slate-600">{recent.length ? recent.map(m => `${m.name} (${shortDate(milestoneDate(m))})`).join(" · ") : "Chưa ghi nhận cột mốc thành thạo"}</p>
+    <div className="flex flex-wrap gap-2 pt-1">
+      <button type="button" className={SECONDARY} onClick={() => onOpen(child.id, "timeline")}><Sprout size={15} />Dòng thời gian</button>
+      <button type="button" className={SECONDARY} onClick={() => onOpen(child.id, "album")}><BookImage size={15} />Album</button>
+    </div>
+  </Group>;
+}
+
 function HealthSummary({ child, entries, today, onOpen }: { child: Child; entries: HealthEntry[]; today: string; onOpen: (tab: "health" | "vaccines") => void }) {
   const measured = METRICS.flatMap(([key, label, unit]) => { const m = latestMetric(entries, child.id, key); return m ? [`${label} ${formatNumber(m.value)} ${unit}`] : []; });
   const log = byNewest(ofKind(entries, "log")).find(l => l.childId === child.id);
@@ -130,8 +144,9 @@ function HealthSummary({ child, entries, today, onOpen }: { child: Child; entrie
   </Group>;
 }
 
-export default function ChildProfiles({ data, childId, entries, today, onOpen, onEdit }: {
+export default function ChildProfiles({ data, childId, entries, today, onOpen, onEdit, development, onDevelopment }: {
   data: FamilyCareData; childId: string; entries: HealthEntry[] | null; today: string; onOpen: (tab: "health" | "vaccines") => void; onEdit: (child: Child) => void;
+  development: DevEntry[] | null; onDevelopment: (childId: string, section: DevSection) => void;
 }) {
   const [showArchived, setShowArchived] = useState(false);
   const children = data.library!.children;
@@ -154,7 +169,7 @@ export default function ChildProfiles({ data, childId, entries, today, onOpen, o
               <Avatar child={child} images={data.images} size="size-16" />
               <div className="min-w-0 flex-1">
                 <h3 className="break-words text-xl font-extrabold leading-tight text-slate-900">{child.nickname}</h3>
-                <p className="break-words text-xs text-slate-500">{child.birthDate ? ageText(child.birthDate, today) || "Sắp chào đời" : "Chưa nhập ngày sinh"}</p>
+                <AgeLines child={child} today={today} onEditChild={onEdit} />
               </div>
               <button type="button" className={ICON_BUTTON} aria-label={`Sửa hồ sơ ${child.nickname}`} onClick={() => onEdit(child)}><Pencil size={16} /></button>
               <button type="button" className={ICON_BUTTON} aria-label={`${child.archived ? "Khôi phục" : "Lưu trữ"} hồ sơ ${child.nickname}`} disabled={data.saving} onClick={() => { void setArchived(child, !child.archived); }}>{child.archived ? <ArchiveRestore size={16} /> : <Archive size={16} />}</button>
@@ -176,6 +191,7 @@ export default function ChildProfiles({ data, childId, entries, today, onOpen, o
               {line("Tiền sử", child.history ?? "")}
             </Group>}
             {entries && !child.archived && <HealthSummary child={child} entries={entries} today={today} onOpen={onOpen} />}
+            {development && !child.archived && <DevelopmentSummary child={child} entries={development} onOpen={onDevelopment} />}
           </div>
         </article>)}
       </div>}

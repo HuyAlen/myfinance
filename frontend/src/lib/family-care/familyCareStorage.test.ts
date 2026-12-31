@@ -10,7 +10,7 @@ vi.mock("@/src/lib/supabase", () => {
   return { supabase: { from: () => query, auth: { getSession: async () => ({ data: { session: { user: { id: db.session } } }, error: null }) } } };
 });
 
-import { ConflictError, loadHealth, loadLibrary, loadMeals, saveHealth, saveImage, saveLibrary, SetupError } from "./familyCareStorage";
+import { ConflictError, loadHealth, loadLibrary, loadMeals, saveHealth, saveImage, saveLibrary, SetupError, saveDevelopment, savePhoto } from "./familyCareStorage";
 import { emptyLibrary } from "./familyCare";
 
 beforeEach(() => { db.session = "user-a"; db.result = { data: null, error: null }; db.filters = []; });
@@ -40,6 +40,15 @@ describe("family care storage", () => {
   it("says when the P4 migration is missing", async () => {
     db.result = { data: null, error: { code: "23514" } };
     await expect(saveHealth("user-a", "vaccines", { version: 1, entries: [] }, null)).rejects.toThrow("migration Family Care P4");
+  });
+  it("says when the P5 migration is missing", async () => {
+    db.result = { data: null, error: { code: "23514" } };
+    await expect(saveDevelopment("user-a", { version: 1, entries: [] }, null)).rejects.toThrow("migration Family Care P5");
+  });
+  it("treats a picture that is already stored as saved, so a retry goes through", async () => {
+    db.result = { data: null, error: { code: "23505" } };
+    await expect(savePhoto("user-a", "abc", "data:image/jpeg;base64,AAAA")).resolves.toBeUndefined();
+    await expect(savePhoto("user-a", "abc", "https://example.com/x.jpg")).rejects.toThrow("không hợp lệ");
   });
   it("accepts only small embedded images", async () => {
     await expect(saveImage("user-a", "a", "https://example.com/x.jpg")).rejects.toThrow();

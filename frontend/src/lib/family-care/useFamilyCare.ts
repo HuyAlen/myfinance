@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { healthKey, type HealthEntry } from "./healthLog";
 import { yearOf, type Library, type MealEntry } from "./familyCare";
-import { ConflictError, listHealthKeys, loadHealth, loadImages, loadLibrary, loadMeals, saveHealth, saveImage, saveLibrary, saveMeals, SetupError, type Stored } from "./familyCareStorage";
+import { orphanedPhotos, type DevEntry } from "./development";
+import { ConflictError, deletePictures, listHealthKeys, loadDevelopment, loadHealth, loadImages, loadLibrary, loadMeals, loadPhoto, saveDevelopment, saveHealth, saveImage, saveLibrary, saveMeals, savePhoto, SetupError, type Stored } from "./familyCareStorage";
 
 const message = (e: unknown) => e instanceof Error ? e.message : "Đã xảy ra lỗi. Vui lòng thử lại.";
 
@@ -14,6 +15,8 @@ type Source<K extends string | number, E> = {
 };
 const MEALS: Source<number, MealEntry> = { load: loadMeals, save: saveMeals, keyOf: e => yearOf(e.date) };
 const HEALTH: Source<string, HealthEntry> = { load: loadHealth, save: saveHealth, keyOf: healthKey };
+
+const DEVELOPMENT: Source<"development", DevEntry> = { load: userId => loadDevelopment(userId), save: (userId, _key, document, revision) => saveDevelopment(userId, document, revision), keyOf: () => "development" };
 
 type Run = (work: () => Promise<void>) => Promise<boolean>;
 
@@ -110,6 +113,37 @@ export function useFamilyCare(userId: string, years: readonly number[]) {
   const wantedHealth = healthKeys ? [...new Set([...healthKeys, "growth", "plans", "vaccines", String(new Date().getFullYear())])] : [];
   const health = usePartitions(HEALTH, userId, wantedHealth, retry, fail, run);
 
+  const development = usePartitions(DEVELOPMENT, userId, ["development"], retry, fail, run);
+  /** Album thumbnails are fetched only for what is on screen. */
+  const requestImages = useCallback((ids: readonly string[]) => {
+    const missing = ids.filter(id => id && !requestedImages.current.has(id));
+    if (!missing.length) return;
+    for (const id of missing) requestedImages.current.add(id);
+    loadImages(userId, missing).then(found => setImages(prev => ({ ...prev, ...found })))
+      .catch(() => { for (const id of missing) requestedImages.current.delete(id); });
+  }, [userId]);
+  const readPhoto = useCallback((id: string) => loadPhoto(userId, id), [userId]);
+  const updateDevelopment = development.update;
+  /** Saves new pictures, then the records, then drops pictures nothing shows any more. */
+  const saveRecords = useCallback(async (change: (entries: DevEntry[]) => DevEntry[], pictures: readonly { id: string; thumb: string; full: string }[] = []) => {
+    let before: DevEntry[] = [], after: DevEntry[] = [];
+    const saved = await run(async () => {
+      for (const picture of pictures) {
+        await savePhoto(userId, picture.id, picture.full);
+        await saveImage(userId, picture.id, picture.thumb);
+        requestedImages.current.add(picture.id);
+        setImages(prev => ({ ...prev, [picture.id]: picture.thumb }));
+      }
+    }) && await updateDevelopment(["development"], current => { before = current; after = change(current); return after; });
+    if (saved) {
+      const library = libraryRef.current?.document;
+      const used = library ? [...library.children, ...library.foods].map(i => i.photoId) : [];
+      // A leftover picture is harmless; the records are already saved.
+      void deletePictures(userId, orphanedPhotos(before, after, used)).catch(() => undefined);
+    }
+    return saved;
+  }, [userId, run, updateDevelopment]);
+
   const photoKey = library ? [...library.document.children, ...library.document.foods].map(i => i.photoId).filter(Boolean).join(",") : "";
   useEffect(() => {
     const missing = photoKey.split(",").filter(id => id && !requestedImages.current.has(id));
@@ -138,7 +172,7 @@ export function useFamilyCare(userId: string, years: readonly number[]) {
 
   function reload() {
     requestedImages.current.clear();
-    meals.clear(); health.clear(); setHealthKeys(null);
+    meals.clear(); health.clear(); development.clear(); setHealthKeys(null);
     libraryRef.current = null; setLibrary(null);
     setLoadError(null); setNotReady(false); setError(null);
     setRetry(n => n + 1);
@@ -146,6 +180,7 @@ export function useFamilyCare(userId: string, years: readonly number[]) {
 
   return {
     library: library?.document ?? null, meals: meals.docs, health: health.docs, images,
+    development: development.docs.development?.document.entries ?? null, saveRecords, requestImages, readPhoto,
     healthLoaded: Boolean(healthKeys) && wantedHealth.every(key => health.docs[key]), loadError, notReady, error, saving,
     clearError: () => setError(null), updateLibrary, updateEntries: meals.update, readYear: meals.read, updateHealth: health.update, addImage, reload,
   };
