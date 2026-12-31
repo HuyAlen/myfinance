@@ -35,9 +35,11 @@ export type ExpenseLink = {
 };
 export type CategoryMap = { scope: string; id: string; group: Group };
 export type Fund = { scope: string; kind: "goal" | "saving"; id: string; childId: string };
-export type ExpenseDoc = { version: 1; links: ExpenseLink[]; categories: CategoryMap[]; funds: Fund[] };
+/** The finance category whose transactions are the children's expenses, per workspace. */
+export type ChildRoot = { scope: string; id: string };
+export type ExpenseDoc = { version: 1; links: ExpenseLink[]; categories: CategoryMap[]; funds: Fund[]; roots?: ChildRoot[] };
 export const emptyExpenses = (): ExpenseDoc => ({ version: 1, links: [], categories: [], funds: [] });
-export const EXPENSE_LIMITS = { links: 5000, categories: 500, funds: 200, kids: 12, records: 60, refunds: 30, amount: 1e13 } as const;
+export const EXPENSE_LIMITS = { links: 5000, categories: 500, funds: 200, roots: 50, kids: 12, records: 60, refunds: 30, amount: 1e13 } as const;
 
 /* ---------- validation ---------- */
 const object = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -73,7 +75,8 @@ export function validateExpenses(raw: unknown): ExpenseDoc {
       !list<CategoryMap>(raw.categories, EXPENSE_LIMITS.categories, c => ref(c.scope) && ref(c.id) && isGroup(c.group)) ||
       !unique(raw.categories.map(c => `${c.scope}|${c.id}`)) ||
       !list<Fund>(raw.funds, EXPENSE_LIMITS.funds, f => ref(f.scope) && ref(f.id) && (f.kind === "goal" || f.kind === "saving") && (f.childId === "" || isId(f.childId))) ||
-      !unique(raw.funds.map(f => `${f.scope}|${f.kind}|${f.id}`))) {
+      !unique(raw.funds.map(f => `${f.scope}|${f.kind}|${f.id}`)) ||
+      (raw.roots !== undefined && (!list<ChildRoot>(raw.roots, EXPENSE_LIMITS.roots, c => ref(c.scope) && ref(c.id)) || !unique(raw.roots.map(c => c.scope))))) {
     throw new Error("Dữ liệu chi phí của bé không hợp lệ hoặc vượt giới hạn.");
   }
   return raw as ExpenseDoc;
@@ -120,6 +123,20 @@ export const isLinkable = (t: Transaction, categories: readonly Category[]) =>
 /** Allocations are whole dong, so a fractional ledger amount is compared rounded. */
 export const wholeDong = (t: Pick<Transaction, "amount">) => Math.round(t.amount);
 
+/* ---------- child category ---------- */
+const plain = (name: string) => name.normalize("NFD").replace(/\p{M}/gu, "").replace(/\s+/g, " ").trim().toLowerCase();
+/** The chosen category (kept by id, so renaming it changes nothing), otherwise the
+ * only expense category named "Con cái". Null means the parent has to choose. */
+export function childCategory(doc: ExpenseDoc, scope: string, categories: readonly Category[]): Category | null {
+  const chosen = doc.roots?.find(r => r.scope === scope)?.id;
+  const kept = categories.find(c => c.id === chosen && c.type === "expense");
+  if (kept) return kept;
+  const named = categories.filter(c => c.type === "expense" && plain(c.name) === "con cai");
+  return named.length === 1 ? named[0] : null;
+}
+export const setChildCategory = (doc: ExpenseDoc, scope: string, id: string): ExpenseDoc =>
+  ({ ...doc, roots: [...(doc.roots ?? []).filter(r => r.scope !== scope), { scope, id }] });
+
 /* ---------- changes ---------- */
 const same = (a: { scope: string }, b: { scope: string }) => a.scope === b.scope;
 /** Adds or replaces the one link of a transaction. A health record moves to the newest invoice. */
@@ -139,6 +156,14 @@ export const putFund = (doc: ExpenseDoc, fund: Fund): ExpenseDoc =>
   ({ ...doc, funds: [...doc.funds.filter(f => !(f.scope === fund.scope && f.kind === fund.kind && f.id === fund.id)), fund] });
 export const removeFund = (doc: ExpenseDoc, scope: string, kind: Fund["kind"], id: string): ExpenseDoc =>
   ({ ...doc, funds: doc.funds.filter(f => !(f.scope === scope && f.kind === kind && f.id === id)) });
+
+/** Back to a shared expense. Paid health records and refunds stay on the link. */
+export function resetAllocation(doc: ExpenseDoc, scope: string, txId: string): ExpenseDoc {
+  const link = doc.links.find(l => l.scope === scope && l.txId === txId);
+  if (!link) return doc;
+  if (!link.records.length && !link.refunds.length) return removeLink(doc, scope, txId);
+  return putLink(doc, { ...link, mode: "shared", kids: [], values: [] });
+}
 
 /** Why this link cannot be saved against today's finance data, or null. */
 export function linkProblem(doc: ExpenseDoc, link: ExpenseLink, transactions: readonly Transaction[], categories: readonly Category[]): string | null {
@@ -168,34 +193,67 @@ export function linkProblem(doc: ExpenseDoc, link: ExpenseLink, transactions: re
 }
 
 /* ---------- reading ---------- */
-/** `changed` = the transaction amount differs from the allocated one; it stays out
- * of every total until reviewed, as do missing and non-expense transactions. */
-export type RowStatus = "ok" | "changed" | "missing" | "ineligible";
+/** `changed` = the transaction amount differs from the allocated one; `outside` =
+ * the transaction is not in the child category. Only `ok` rows are in the totals. */
+export type RowStatus = "ok" | "changed" | "missing" | "ineligible" | "outside";
 export type ExpenseRow = {
   link: ExpenseLink; tx: Transaction | null; status: RowStatus; group: Group;
   shares: Share[]; shared: number; refunded: number; refundShares: Share[]; refundShared: number;
   /** A linked refund no longer matches any income transaction. */
   refundBroken: boolean;
+  /** An allocation is stored; false for a transaction counted only because of its category. */
+  saved: boolean;
+  /** Counted at today's amount, but the split was made for a different one. */
+  stale: boolean;
 };
 
+/** A stored split applied to today's amount of a child-category transaction: the
+ * whole amount counts, and whatever was not given to a child is shared. */
+function follow(link: ExpenseLink, amount: number): { link: ExpenseLink; shares: Share[]; shared: number; stale: boolean } {
+  const part = link.portion === link.base ? amount : Math.min(link.portion, amount);
+  const fits = link.mode !== "amount" || link.values.reduce((a, b) => a + b, 0) <= part;
+  const shares = fits ? computeShares({ ...link, portion: part }).shares : [];
+  return {
+    link: { ...link, base: amount, portion: amount }, shares,
+    shared: amount - shares.reduce((sum, s) => sum + s.amount, 0),
+    stale: link.mode !== "shared" && link.base !== amount,
+  };
+}
+
+/** Every transaction of the child category, merged with the stored allocations by
+ * transaction id so nothing counts twice. Without a child category, only links. */
 export function expenseRows(doc: ExpenseDoc, scope: string, transactions: readonly Transaction[], categories: readonly Category[]): ExpenseRow[] {
+  const root = childCategory(doc, scope, categories)?.id;
   const byId = new Map(transactions.map(t => [t.id, t]));
+  const categoryById = new Map(categories.map(c => [c.id, c]));
+  const eligible = (t: Transaction) => t.amount > 0 && isRealExpenseTransaction(t, categoryById);
   const mapped = new Map(doc.categories.filter(c => c.scope === scope).map(c => [c.id, c.group]));
   const refundLeft = new Map(transactions.filter(t => t.type === "income").map(t => [t.id, t.amount]));
-  return doc.links.filter(l => l.scope === scope).map(link => {
-    const tx = byId.get(link.txId) ?? null;
-    const status: RowStatus = !tx ? "missing" : !isLinkable(tx, categories) ? "ineligible" : wholeDong(tx) !== link.base ? "changed" : "ok";
-    const { shares, shared } = computeShares(link);
+
+  const links = doc.links.filter(l => l.scope === scope);
+  const linked = new Set(links.map(l => l.txId));
+  const automatic: ExpenseLink[] = !root ? [] : transactions.filter(t => t.categoryId === root && !linked.has(t.id) && eligible(t))
+    .map(t => ({ scope, txId: t.id, base: wholeDong(t), portion: wholeDong(t), mode: "shared", kids: [], values: [], group: "", records: [], refunds: [] }));
+
+  return [...links, ...automatic].map(stored => {
+    const tx = byId.get(stored.txId) ?? null;
+    let status: RowStatus = !tx ? "missing" : !eligible(tx) ? "ineligible" : "ok";
+    let applied = { link: stored, ...computeShares(stored), stale: false };
+    if (status === "ok" && root) {
+      if (tx!.categoryId !== root) status = "outside";
+      else applied = follow(stored, wholeDong(tx!));
+    } else if (status === "ok" && wholeDong(tx!) !== stored.base) status = "changed";
+    const { link, shares, shared, stale } = applied;
     let refunded = 0, refundBroken = false;
     for (const refund of link.refunds) {
       const left = refundLeft.get(refund.txId) ?? 0;
-      if (refund.amount > left) { refundBroken = true; continue; }
+      if (refund.amount > left || refunded + refund.amount > link.portion) { refundBroken = true; continue; }
       refundLeft.set(refund.txId, left - refund.amount);
       refunded += refund.amount;
     }
     const back = splitAmount(refunded, [...shares.map(s => s.amount), shared]);
     return {
-      link, tx, status, shares, shared, refunded, refundBroken,
+      link, tx, status, shares, shared, refunded, refundBroken, stale, saved: linked.has(link.txId),
       refundShares: shares.map((s, i) => ({ childId: s.childId, amount: back[i] })), refundShared: back[shares.length],
       group: link.group || mapped.get(tx?.categoryId ?? "") || "other",
     };

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useSearchParams } from "next/navigation";
 import { CalendarCheck, CalendarDays, ChevronLeft, ChevronRight, Copy, HeartPulse, LayoutTemplate, Plus, ReceiptText, RefreshCw, Sprout, Syringe, UserRound, UserRoundPlus, UtensilsCrossed } from "lucide-react";
 import { useAuth } from "@/src/components/auth/AuthProvider";
@@ -28,7 +28,7 @@ import { CopyDialog, EntryDialog, newEntry, TemplateDialog, type EntryDraft } fr
 import { DayMeals, MonthGrid, WeekGrid, WeekStrip, type MealActions } from "./MealViews";
 import { Avatar, CardTitle, Empty, ICON_BUTTON, LINK, PANEL, PRIMARY, SECONDARY, Segmented, TabBar } from "./shared";
 import { publishFamily } from "@/src/lib/family-care/reminderStore";
-import { periodRange } from "@/src/lib/family-care/expenses";
+import { childCategory, periodRange, setChildCategory } from "@/src/lib/family-care/expenses";
 import { useChildFinance } from "@/src/lib/family-care/useChildFinance";
 import { RecordCostProvider } from "./costContext";
 import ExpenseDialogs from "./ExpenseDialogs";
@@ -131,7 +131,17 @@ function Workspace({ userId }: { userId: string }) {
   };
   const editChild = (child: Child) => { data.clearError(); setChildDraft(child); };
   // Finance rows are read only where something shows money.
-  const finance = useChildFinance(tab === "expenses" || Boolean(expenseDialog || data.expenses?.links.length || data.expenses?.funds.length));
+  const finance = useChildFinance(tab === "today" || tab === "profiles" || tab === "expenses" || Boolean(expenseDialog || data.expenses?.links.length || data.expenses?.funds.length));
+  // Remember the child category found by name, so renaming it later changes nothing.
+  const expenseDoc = data.expenses, financeScope = finance.scope, updateExpenses = data.updateExpenses;
+  const rootId = expenseDoc && finance.data && financeScope ? childCategory(expenseDoc, financeScope, finance.data.categories)?.id : undefined;
+  const unsavedRoot = rootId && !expenseDoc?.roots?.some(r => r.scope === financeScope && r.id === rootId) ? `${financeScope}|${rootId}` : "";
+  const savedRoot = useRef("");
+  useEffect(() => {
+    if (!unsavedRoot || savedRoot.current === unsavedRoot) return;
+    savedRoot.current = unsavedRoot;
+    void updateExpenses(d => setChildCategory(d, financeScope!, rootId!));
+  }, [unsavedRoot, financeScope, rootId, updateExpenses]);
   const openExpense = (dialog: ExpenseDialog) => { data.clearError(); setExpenseDialog(dialog); };
   const closeExpense = () => {
     if (params.get("link")) window.history.replaceState(null, "", `${window.location.pathname}?tab=expenses`);
@@ -162,12 +172,12 @@ function Workspace({ userId }: { userId: string }) {
           <p className="break-words text-base font-extrabold text-slate-900">{WEEKDAY_LONG[weekdayOf(today)]}, {fullDate(today)}</p>
         </div>
         <div className="flex min-w-0 max-w-full items-center gap-1">
-          <div className="flex min-w-0 gap-0 overflow-x-auto overscroll-x-contain p-0.5 sm:gap-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="group" aria-label="Chọn bé">
+          {tab !== "expenses" && <div className="flex min-w-0 gap-0 overflow-x-auto overscroll-x-contain p-0.5 sm:gap-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="group" aria-label="Chọn bé">
             <button type="button" className={pill(!selectedChild)} aria-pressed={!selectedChild} aria-label="Tất cả các bé" onClick={() => setChildId("")}>Tất cả</button>
             {active.map(child => <button key={child.id} type="button" className={pill(selectedChild === child.id)} aria-pressed={selectedChild === child.id} onClick={() => setChildId(child.id)}>
               <Avatar child={child} images={data.images} size="size-6" />{child.nickname}
             </button>)}
-          </div>
+          </div>}
           <button type="button" className={ICON_BUTTON + " border border-dashed border-slate-300"} aria-label="Thêm bé" title="Thêm bé" disabled={library.children.length >= LIMITS.children} onClick={() => setChildDraft(newChild())}><UserRoundPlus size={18} /></button>
         </div>
       </div>
