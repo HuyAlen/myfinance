@@ -5,7 +5,7 @@ import { X } from "lucide-react";
 import { useSuppressGlobalFabsWhileOpen } from "@/src/components/layout/FabVisibilityProvider";
 import { containFinanceDialogTab, isTopFinanceDialog, registerFinanceDialog } from "@/src/lib/ui/dialogInteraction";
 
-export type AppModalSize = "sm" | "md" | "lg" | "xl";
+export type AppModalSize = "sm" | "md" | "lg" | "xl" | "2xl";
 type AppModalProps = {
   open: boolean;
   onClose: () => void;
@@ -13,13 +13,15 @@ type AppModalProps = {
   description?: string;
   icon?: ReactNode;
   size?: AppModalSize;
+  /** Tighter header, and a bottom sheet on phones. Opt-in. */
+  compact?: boolean;
   children: ReactNode;
 };
 const SIZE_CLASS: Record<AppModalSize, string> = {
-  sm: "max-w-sm", md: "max-w-lg", lg: "max-w-xl", xl: "max-w-2xl",
+  sm: "max-w-sm", md: "max-w-lg", lg: "max-w-xl", xl: "max-w-2xl", "2xl": "max-w-3xl",
 };
 
-export default function AppModal({ open, onClose, title, description, icon, size = "md", children }: AppModalProps) {
+export default function AppModal({ open, onClose, title, description, icon, size = "md", compact = false, children }: AppModalProps) {
   const titleId = useId();
   const descriptionId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
@@ -49,20 +51,20 @@ export default function AppModal({ open, onClose, title, description, icon, size
 
   if (!open) return null;
   return (
-    <div data-finance-dialog-layer="true"
-      className="fixed inset-x-0 top-0 z-100 flex h-(--app-height) items-end justify-center overflow-x-hidden overflow-y-hidden bg-slate-950/35 px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:items-center sm:p-4 sm:backdrop-blur-sm"
+    <div data-finance-dialog-layer="true" data-compact={compact || undefined}
+      className="fixed inset-x-0 top-0 z-100 flex h-(--app-height) items-end justify-center overflow-x-hidden overflow-y-hidden bg-slate-950/35 px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:items-center sm:p-4 sm:backdrop-blur-sm data-[compact=true]:max-sm:px-0 data-[compact=true]:max-sm:pb-0"
     >
       <div className="absolute inset-0" aria-hidden="true" onClick={onClose} />
       <div ref={panelRef} role="dialog" aria-modal="true" aria-labelledby={titleId}
         aria-describedby={description ? descriptionId : undefined} tabIndex={-1}
         data-finance-premium-modal="true"
-        className={["relative flex max-h-full w-full min-w-0 flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl outline-none sm:rounded-4xl", SIZE_CLASS[size]].join(" ")}
+        className={["relative flex max-h-full w-full min-w-0 flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl outline-none sm:rounded-4xl", SIZE_CLASS[size], compact ? "max-sm:rounded-b-none max-sm:border-b-0" : ""].join(" ")}
       >
-        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-100 p-4 sm:p-6">
+        <div className={`flex shrink-0 justify-between gap-3 border-b border-slate-100 ${compact ? "items-center px-4 py-3 sm:px-6" : "items-start p-4 sm:p-6"}`}>
           <div className="flex min-w-0 items-center gap-3">
-            {icon && <div className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-linear-to-br from-blue-600 to-cyan-500 text-white">{icon}</div>}
+            {icon && <div className={`flex ${compact ? "size-9 rounded-xl" : "size-10 rounded-2xl"} shrink-0 items-center justify-center bg-linear-to-br from-blue-600 to-cyan-500 text-white`}>{icon}</div>}
             <div className="min-w-0">
-              <h2 id={titleId} className="break-words text-lg font-black text-slate-900 sm:text-xl">{title}</h2>
+              <h2 id={titleId} className={`break-words font-black text-slate-900 ${compact ? "text-base sm:text-lg" : "text-lg sm:text-xl"}`}>{title}</h2>
               {description && <p id={descriptionId} className="mt-1 break-words text-xs leading-5 text-slate-600 sm:text-sm">{description}</p>}
             </div>
           </div>

@@ -44,15 +44,15 @@ const OVER = "data-drop-over:outline-2 data-drop-over:outline-dashed data-drop-o
 const SLOT_ICONS: Record<MealSlot, LucideIcon> = { breakfast: Sunrise, snack_am: Apple, lunch: Sun, snack_pm: Cookie, dinner: Moon, other: UtensilsCrossed };
 
 /** One card for the day. Every standard meal is listed so an unplanned one is visible. */
-export function DayMeals({ date, data, entries, childId, actions }: ViewProps & { date: string }) {
+export function DayMeals({ date, data, entries, childId, actions, bare = false }: ViewProps & { date: string; bare?: boolean }) {
   const groups = groupBySlot(entriesOn(entries, date, childId));
   const rows = [
     ...MEAL_SLOTS.filter(([slot]) => slot !== "other").map(([slot]) => ({ slot, slotName: "", key: slot as string, entries: groups.find(g => g.key === slot)?.entries ?? [] })),
     ...groups.filter(g => g.slot === "other"),
   ];
-  return <div className="@container flex h-full min-w-0 flex-col divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white" data-day-meals={date}>
+  return <div className={`@container flex min-w-0 flex-col divide-y divide-slate-100 ${bare ? "" : "overflow-hidden rounded-2xl border border-slate-200 bg-white"}`} data-day-meals={date}>
     {!entriesOn(entries, date, childId).length && <p className="px-3 py-2 text-xs text-slate-500">Chưa lên món cho ngày này. Bấm + ở từng bữa để thêm.</p>}
-    {rows.map(row => { const Icon = SLOT_ICONS[row.slot]; return <section key={row.key} data-meal-slot={row.key} className={`grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] content-center items-center gap-x-2 px-2 py-1 sm:px-3 @min-[34rem]:grid-cols-[9rem_minmax(0,1fr)_auto] ${OVER}`} {...zone(date, row.slot, row.slotName, actions)}>
+    {rows.map(row => { const Icon = SLOT_ICONS[row.slot]; return <section key={row.key} data-meal-slot={row.key} className={`grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 px-2 sm:px-3 @min-[34rem]:grid-cols-[9rem_minmax(0,1fr)_auto] ${OVER}`} {...zone(date, row.slot, row.slotName, actions)}>
       <h3 className="flex min-w-0 items-center gap-2 break-words text-sm font-bold text-slate-800"><Icon size={16} className="shrink-0 text-amber-600" aria-hidden="true" />{slotLabel(row)}
         {!row.entries.length && <span className="font-medium text-slate-400 @min-[34rem]:hidden" aria-label="Chưa có món">—</span>}</h3>
       <button type="button" className={ICON_BUTTON + " @min-[34rem]:order-last"} aria-label={`Thêm món vào ${slotLabel(row)}`} onClick={() => actions.onAdd(date, row.slot, row.slotName)}><Plus size={18} /></button>

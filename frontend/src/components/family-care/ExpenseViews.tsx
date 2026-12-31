@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { AlertTriangle, CalendarRange, ExternalLink, Link2, MoreHorizontal, Plus, RefreshCw, Target, Tags } from "lucide-react";
+import { AlertTriangle, CalendarRange, ExternalLink, Link2, MoreHorizontal, Plus, RefreshCw, Target, Tags, Wallet } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { CategoryIcon } from "@/src/components/categories/CategoryIcon";
 import { WalletBrandLogo } from "@/src/components/wallets/WalletBrandLogo";
@@ -20,7 +20,7 @@ import { buildTransactionsHref } from "@/src/lib/navigation/financeNavigation";
 import { calculateBudgetSpending, calculateGoalFundingSnapshot, formatVND } from "@/src/services/finance/financeCalculations";
 import type { Transaction } from "@/src/types/finance";
 import type { RecordCost } from "./costContext";
-import { Avatar, CHILD_HEX, CHILD_TONES, DateField, Empty, FIELD, ICON_BUTTON, LINK, PANEL, PRIMARY, SECONDARY, Segmented } from "./shared";
+import { CardTitle, Avatar, CHILD_HEX, CHILD_TONES, DateField, Empty, FIELD, ICON_BUTTON, LINK, PANEL, PRIMARY, SECONDARY, Segmented } from "./shared";
 
 export type ExpenseDialog =
   | { type: "pick"; childId?: string; recordId?: string }
@@ -396,11 +396,10 @@ export function TodayExpenses({ data, finance, kids, today, onMore }: { data: Fa
   const range = periodRange("month", today, { from: today, to: today });
   const summary = doc && money && scope ? summarize(expenseRows(doc, scope, money.transactions, money.categories), range) : null;
   const linked = Boolean(doc?.links.length);
-  return <section className={PANEL + " grid gap-2"} data-today-expenses>
-    <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-      <h2 className="text-sm font-bold text-slate-900">Chi phí tháng này</h2>
-      <button type="button" className={LINK} onClick={onMore}>Mở chi phí</button>
-    </div>
+  return <section className={PANEL + " grid gap-1 py-1.5! sm:py-2!"} data-today-expenses>
+    <CardTitle icon={Wallet} title="Chi phí tháng này">
+      <button type="button" className={LINK + " -mr-2"} aria-label="Xem tất cả chi phí" onClick={onMore}>Xem tất cả</button>
+    </CardTitle>
     {!doc || (linked && !summary) ? <p className="text-sm text-slate-500">{data.expensesError || finance.error ? "Không tải được chi phí." : "Đang tải…"}</p>
       : !summary?.total ? <p className="text-sm text-slate-500">Chưa có khoản chi nào được gắn cho con trong tháng này.</p>
         : <dl className="flex min-w-0 flex-wrap gap-x-3 gap-y-1">

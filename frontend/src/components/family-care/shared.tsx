@@ -2,9 +2,10 @@
 
 /* eslint-disable @next/next/no-img-element -- private data: thumbnails, nothing for the image optimiser to fetch */
 import { useState, type ChangeEvent, type ReactNode } from "react";
-import { AlertTriangle, ImagePlus, UtensilsCrossed } from "lucide-react";
+import { AlertTriangle, Check, ImagePlus, UtensilsCrossed } from "lucide-react";
 import { useEffect, useRef } from "react";
 import type { LucideIcon } from "lucide-react";
+import AppModal, { type AppModalSize } from "@/src/components/ui/AppModal";
 import FormattedDateInput from "@/src/components/ui/FormattedDateInput";
 import { DEFAULT_DATE_DISPLAY_FORMAT } from "@/src/lib/date/dateDisplay";
 import { SaveError } from "@/src/components/ui/SaveError";
@@ -18,16 +19,16 @@ export const SECONDARY = BUTTON + " border border-slate-200 bg-white text-slate-
 export const DANGER = BUTTON + " border border-rose-200 bg-white text-rose-700 hover:bg-rose-50";
 export const LINK = BUTTON + " px-2 text-blue-700 hover:bg-blue-50";
 export const ICON_BUTTON = "inline-flex size-11 shrink-0 items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-40";
-export const FIELD = "min-h-11 w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2 text-base! text-slate-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100";
+export const FIELD = "min-h-11 w-full min-w-0 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-base! text-slate-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100";
 export const chip = (on: boolean) => `${BUTTON} shrink-0 whitespace-nowrap border ${on ? "border-blue-600 bg-blue-600 text-white" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"}`;
 
-export const CHILD_TONES: Record<ChildColor, { label: string; dot: string; badge: string }> = {
-  mint: { label: "Xanh mint", dot: "bg-emerald-400", badge: "bg-emerald-50 text-emerald-700" },
-  pink: { label: "Hồng pastel", dot: "bg-pink-400", badge: "bg-pink-50 text-pink-700" },
-  blue: { label: "Xanh dương", dot: "bg-blue-400", badge: "bg-blue-50 text-blue-700" },
-  violet: { label: "Tím", dot: "bg-violet-400", badge: "bg-violet-50 text-violet-700" },
-  amber: { label: "Vàng cam", dot: "bg-amber-400", badge: "bg-amber-50 text-amber-700" },
-  slate: { label: "Xám", dot: "bg-slate-400", badge: "bg-slate-100 text-slate-700" },
+export const CHILD_TONES: Record<ChildColor, { label: string; dot: string; badge: string; ring: string; accent: string }> = {
+  mint: { label: "Xanh mint", dot: "bg-emerald-400", badge: "bg-emerald-50 text-emerald-700", ring: "border-emerald-500", accent: "border-t-emerald-400!" },
+  pink: { label: "Hồng pastel", dot: "bg-pink-400", badge: "bg-pink-50 text-pink-700", ring: "border-pink-500", accent: "border-t-pink-400!" },
+  blue: { label: "Xanh dương", dot: "bg-blue-400", badge: "bg-blue-50 text-blue-700", ring: "border-blue-500", accent: "border-t-blue-400!" },
+  violet: { label: "Tím", dot: "bg-violet-400", badge: "bg-violet-50 text-violet-700", ring: "border-violet-500", accent: "border-t-violet-400!" },
+  amber: { label: "Vàng cam", dot: "bg-amber-400", badge: "bg-amber-50 text-amber-700", ring: "border-amber-500", accent: "border-t-amber-400!" },
+  slate: { label: "Xám", dot: "bg-slate-400", badge: "bg-slate-100 text-slate-700", ring: "border-slate-500", accent: "border-t-slate-400!" },
 };
 
 /** One-of chip row used by the record forms. */
@@ -37,16 +38,66 @@ export function Choice({ options, selected, onPick, label }: { options: readonly
     {options.map(([key, name]) => <button key={key} type="button" className={chip(on(key))} aria-pressed={on(key)} onClick={() => onPick(key)}>{name}</button>)}
   </div>;
 }
-/** Stays above the iOS keyboard while the form scrolls. */
-export function FormFooter({ error, saving, onClose }: { error: string | null; saving: boolean; onClose: () => void }) {
-  return <div className="sticky bottom-0 -mx-4 grid gap-2 border-t border-slate-200 bg-white px-4 py-3 sm:-mx-6 sm:px-6">
+export const FORM = "grid grid-cols-1 gap-4 px-4 pt-4 sm:px-6 [&_input]:scroll-mb-28 [&_textarea]:scroll-mb-28";
+export const LABEL = "text-sm font-semibold text-slate-700";
+
+/** Family Care dialogs: compact header, and a bottom sheet on phones. */
+export function FamilyModal({ size = "lg", ...props }: { title: string; description?: string; onClose: () => void; icon?: ReactNode; size?: AppModalSize; children: ReactNode }) {
+  return <AppModal open compact size={size} {...props} />;
+}
+
+/** Stays above the iOS keyboard while the form scrolls. Must be the form's last child. */
+export function FormFooter({ error, saving, onClose, submitLabel = "Lưu", disabled = false, secondary }: {
+  error: string | null; saving: boolean; onClose: () => void; submitLabel?: string; disabled?: boolean; secondary?: ReactNode;
+}) {
+  return <div className="sticky bottom-0 z-10 -mx-4 grid gap-2 border-t border-slate-200 bg-white px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:-mx-6 sm:px-6 sm:pb-3">
     <SaveError message={error} />
     <div className="grid grid-cols-2 gap-2 sm:flex sm:justify-end">
-      <button type="button" className={SECONDARY} onClick={onClose}>Hủy</button>
-      <button type="submit" className={PRIMARY} disabled={saving}>{saving ? "Đang lưu…" : "Lưu"}</button>
+      {secondary ?? <button type="button" className={SECONDARY} onClick={onClose}>Hủy</button>}
+      <button type="submit" className={PRIMARY + " sm:min-w-32"} disabled={saving || disabled}>{saving ? "Đang lưu…" : submitLabel}</button>
     </div>
   </div>;
 }
+
+const Mark = ({ required, optional }: { required?: boolean; optional?: boolean }) => <>
+  {required && <span className="text-rose-600" aria-hidden="true"> *</span>}
+  {optional && <span className="font-normal text-slate-500"> · tùy chọn</span>}
+</>;
+
+/** Which child a record is for. Selected state is a tick plus the child's colour. */
+export function ChildPicker({ kids, selected, onToggle, label = "Bé", groupLabel = label, leading, hint }: {
+  kids: readonly Child[]; selected: readonly string[]; onToggle: (id: string) => void; label?: string; groupLabel?: string; leading?: ReactNode; hint?: ReactNode;
+}) {
+  return <div className="grid min-w-0 gap-1.5">
+    <p className={LABEL}>{label}<Mark required /></p>
+    <div className="flex min-w-0 flex-wrap gap-2" role="group" aria-label={groupLabel}>
+      {leading}
+      {kids.map(child => { const on = selected.includes(child.id), tone = CHILD_TONES[child.color]; return <button key={child.id} type="button" aria-pressed={on} onClick={() => onToggle(child.id)}
+        className={`${BUTTON} border ${on ? `${tone.ring} ${tone.badge}` : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"}`}>
+        {on ? <Check size={16} className="shrink-0" aria-hidden="true" /> : <span className={`size-2.5 shrink-0 rounded-full ${tone.dot}`} aria-hidden="true" />}
+        <span className="min-w-0 break-words">{child.nickname}</span>
+      </button>; })}
+    </div>
+    {hint}
+  </div>;
+}
+
+/** A number with its unit inside the box. */
+export function UnitInput({ unit, label, value, onChange }: { unit: string; label: string; value: string; onChange: (v: string) => void }) {
+  return <span className="relative block min-w-0">
+    <input className={FIELD + " h-11 pr-10"} inputMode="decimal" enterKeyHint="next" autoComplete="off" aria-label={`${label} (${unit})`} value={value} onChange={e => onChange(e.target.value)} />
+    <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm font-bold text-slate-500" aria-hidden="true">{unit}</span>
+  </span>;
+}
+
+/** Heading of a dashboard card: icon, title and its way onwards. */
+export function CardTitle({ icon: Icon, title, children }: { icon: LucideIcon; title: string; children?: ReactNode }) {
+  return <div className="flex min-h-11 min-w-0 flex-wrap items-center justify-between gap-x-2">
+    <h2 className="flex min-w-0 items-center gap-2 text-sm font-bold text-slate-900"><Icon size={16} className="shrink-0 text-blue-600" aria-hidden="true" />{title}</h2>
+    <div className="flex flex-wrap items-center">{children}</div>
+  </div>;
+}
+
 /** "" is "not recorded"; anything unreadable is rejected rather than saved as 0. */
 export function parseNumber(value: string, min: number, max: number) {
   if (!value.trim()) return null;
@@ -81,25 +132,28 @@ export function Segmented<K extends string>({ options, value, onChange, label }:
 }
 
 /** Measurements as plain columns; a dash stands in for anything not recorded. */
-export function Metrics({ items, className = "" }: { items: { key: string; label: string; value: string; unit?: string; note?: string }[]; className?: string }) {
+export function Metrics({ items, className = "", large = false }: { items: { key: string; label: string; value: string; unit?: string; note?: string }[]; className?: string; large?: boolean }) {
   return <dl className={`grid min-w-0 grid-flow-col auto-cols-fr divide-x divide-slate-100 ${className}`}>
     {items.map(item => <div key={item.key} className="min-w-0 px-2.5 first:pl-0 last:pr-0" data-metric={item.key}>
       <dt className="break-words text-xs font-semibold text-slate-500">{item.label}</dt>
-      <dd className="break-words text-lg font-extrabold leading-7 tabular-nums text-slate-900">{item.value || <span className="text-slate-400">—</span>}{item.value && item.unit && <span className="text-xs font-bold text-slate-500"> {item.unit}</span>}</dd>
+      <dd className={`break-words font-extrabold tabular-nums text-slate-900 ${large && item.value ? "text-2xl leading-8" : "text-lg leading-8"}`}>{item.value || <span className="text-slate-400">—</span>}{item.value && item.unit && <span className="text-xs font-bold text-slate-500"> {item.unit}</span>}</dd>
       {item.note && <dd className="break-words text-[11px] text-slate-500">{item.note}</dd>}
     </div>)}
   </dl>;
 }
 
-export function DateField({ id, label, value, onChange, onValid, max }: { id: string; label: string; value: string; onChange: (v: string) => void; onValid: (ok: boolean) => void; max?: string }) {
-  return <div className="grid min-w-0 content-start gap-1.5">
-    <label htmlFor={id} className="text-sm font-semibold text-slate-700">{label}</label>
-    <FormattedDateInput id={id} format={DEFAULT_DATE_DISPLAY_FORMAT} min="2000-01-01" max={max ?? "2100-12-31"} value={value} onChange={onChange} onValidityChange={onValid} />
+/** The shared date input, dressed like the other fields so a row of them lines up. */
+export function DateField({ id, label, value, onChange, onValid, max, min = "2000-01-01", required, optional }: {
+  id: string; label: string; value: string; onChange: (v: string) => void; onValid: (ok: boolean) => void; max?: string; min?: string; required?: boolean; optional?: boolean;
+}) {
+  return <div className="grid min-w-0 content-start gap-1.5 [&_input[type=text]]:h-11 [&_input[type=text]]:rounded-xl [&_input[type=text]]:text-base [&_p[id$=-format]]:sr-only">
+    <label htmlFor={id} className={LABEL}>{label}<Mark required={required} optional={optional} /></label>
+    <FormattedDateInput id={id} format={DEFAULT_DATE_DISPLAY_FORMAT} min={min} max={max ?? "2100-12-31"} value={value} onChange={onChange} onValidityChange={onValid} />
   </div>;
 }
 
-export function Field({ label, children }: { label: string; children: ReactNode }) {
-  return <label className="grid min-w-0 gap-1.5 text-sm font-semibold text-slate-700">{label}{children}</label>;
+export function Field({ label, children, required, optional }: { label: string; children: ReactNode; required?: boolean; optional?: boolean }) {
+  return <label className={"grid min-w-0 content-start gap-1.5 " + LABEL}><span>{label}<Mark required={required} optional={optional} /></span>{children}</label>;
 }
 export function Empty({ title, children }: { title: string; children?: ReactNode }) {
   return <div className="grid justify-items-center gap-2 rounded-2xl border border-dashed border-slate-300 p-5 text-center">

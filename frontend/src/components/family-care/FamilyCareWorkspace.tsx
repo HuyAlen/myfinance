@@ -26,7 +26,7 @@ import ChildProfiles, { ChildEditor, newChild } from "./ChildProfiles";
 import FoodLibrary from "./FoodLibrary";
 import { CopyDialog, EntryDialog, newEntry, TemplateDialog, type EntryDraft } from "./MealDialogs";
 import { DayMeals, MonthGrid, WeekGrid, WeekStrip, type MealActions } from "./MealViews";
-import { Avatar, Empty, ICON_BUTTON, LINK, PANEL, PRIMARY, SECONDARY, Segmented, TabBar } from "./shared";
+import { Avatar, CardTitle, Empty, ICON_BUTTON, LINK, PANEL, PRIMARY, SECONDARY, Segmented, TabBar } from "./shared";
 import { publishFamily } from "@/src/lib/family-care/reminderStore";
 import { periodRange } from "@/src/lib/family-care/expenses";
 import { useChildFinance } from "@/src/lib/family-care/useChildFinance";
@@ -159,7 +159,6 @@ function Workspace({ userId }: { userId: string }) {
     <header className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white" data-family-header>
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 px-2 py-2 sm:px-4">
         <div className="min-w-0">
-          <p className="text-xs font-semibold text-slate-500">Chăm sóc con cái</p>
           <p className="break-words text-base font-extrabold text-slate-900">{WEEKDAY_LONG[weekdayOf(today)]}, {fullDate(today)}</p>
         </div>
         <div className="flex min-w-0 max-w-full items-center gap-1">
@@ -179,16 +178,18 @@ function Workspace({ userId }: { userId: string }) {
 
     {tab === "today" && (!active.length ? needChild : <div className="@container grid min-w-0 grid-cols-1 gap-3" data-care-dashboard>
       {!data.healthLoaded ? <Skeleton /> : <>
-        <ChildOverview entries={healthEntries} kids={shownKids} images={data.images} today={today} onProfile={id => { setChildId(id); setTab("profiles"); }} />
+        <ChildOverview entries={healthEntries} kids={shownKids} images={data.images} today={today} onProfile={id => { setChildId(id); setTab("profiles"); }}
+          onMeasure={id => openHealth("growth", { childIds: [id] })} />
         <HealthShortcuts open={openHealth} />
       </>}
       <div className="grid min-w-0 grid-cols-1 gap-3 @min-[58rem]:grid-cols-12">
-        <section className="grid min-w-0 grid-cols-1 grid-rows-[auto_1fr] gap-1 @min-[58rem]:col-span-8" data-today-menu>
-          <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-            <h2 className="text-sm font-bold text-slate-900">Thực đơn hôm nay</h2>
-            <button type="button" className={LINK} onClick={() => { setDate(today); setTab("plan"); }}>Mở thực đơn</button>
+        <section className="grid min-w-0 grid-cols-1 content-start self-start overflow-hidden rounded-2xl border border-slate-200 bg-white @min-[58rem]:col-span-8" data-today-menu>
+          <div className="border-b border-slate-100 px-3 sm:px-4">
+            <CardTitle icon={UtensilsCrossed} title="Thực đơn hôm nay">
+              <button type="button" className={LINK + " -mr-2"} aria-label="Xem tất cả thực đơn" onClick={() => { setDate(today); setTab("plan"); }}>Xem tất cả</button>
+            </CardTitle>
           </div>
-          {!data.meals[yearOf(today)] ? <Skeleton /> : <DayMeals date={today} {...viewProps} />}
+          {!data.meals[yearOf(today)] ? <Skeleton /> : <DayMeals bare date={today} {...viewProps} />}
         </section>
         <div className="grid min-w-0 grid-cols-1 content-start gap-3 @min-[58rem]:col-span-4">
           {data.healthLoaded && <Appointments entries={healthEntries} kids={shownKids} today={today} open={openHealth} limit={3} onMore={() => setTab("vaccines")} />}

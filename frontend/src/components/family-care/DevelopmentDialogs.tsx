@@ -3,7 +3,6 @@
 /* eslint-disable @next/next/no-img-element -- private data: nothing for the image optimiser to fetch */
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { Camera, ChevronLeft, ChevronRight, ImagePlus, Pencil, Sprout, Trash2, X } from "lucide-react";
-import AppModal from "@/src/components/ui/AppModal";
 import ConfirmDialog, { type PendingConfirm } from "@/src/components/ui/ConfirmDialog";
 import { useToast } from "@/src/components/ui/ToastProvider";
 import { formatLocalISODate } from "@/src/lib/date/calendarDate";
@@ -15,7 +14,7 @@ import {
 import { EXAMPLE_MILESTONES } from "@/src/lib/family-care/milestoneTemplates";
 import { albumPhoto } from "@/src/lib/family-care/photo";
 import type { FamilyCareData } from "@/src/lib/family-care/useFamilyCare";
-import { chip, Choice, DANGER, DateField, Field, FIELD, FormFooter, ICON_BUTTON, SECONDARY } from "./shared";
+import { ChildPicker, Choice, DANGER, DateField, FamilyModal, Field, FIELD, FORM, FormFooter, ICON_BUTTON, LABEL, SECONDARY } from "./shared";
 
 export type DevDraft =
   | { kind: "milestone"; childIds: string[]; entry?: Milestone; preset?: { name: string; category: string } }
@@ -48,7 +47,7 @@ function PhotoPicker({ photos, data, onChange, onBusy }: { photos: Picture[]; da
     setState({ busy: false, error }); onBusy(false);
   }
   return <div className="grid min-w-0 gap-2" data-photo-picker>
-    <p className="text-sm font-semibold text-slate-700">Ảnh (tối đa {DEV_LIMITS.photosPerRecord})</p>
+    <p className={LABEL}>Ảnh (tối đa {DEV_LIMITS.photosPerRecord})</p>
     {photos.length > 0 && <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4">
       {photos.map((photo, index) => { const src = photo.thumb ?? data.images[photo.id]; return <li key={photo.id} className="relative aspect-square overflow-hidden rounded-xl bg-slate-100">
         {src && <img src={src} alt={`Ảnh ${index + 1}`} className="size-full object-cover" />}
@@ -149,22 +148,18 @@ export function DevelopmentDialog({ draft, data, entries, onClose }: { draft: De
 
   const title = `${entry ? "Sửa" : "Thêm"} ${draft.kind === "milestone" ? "cột mốc" : "kỷ niệm"}`;
   return <>
-    <AppModal open onClose={onClose} title={title} icon={<Sprout size={18} />}>
-      <form className="grid min-w-0 gap-3 px-4 pt-4 sm:px-6" onSubmit={submit} noValidate data-development-form={draft.kind}>
-        <div className="grid min-w-0 gap-1.5"><p className="text-sm font-semibold text-slate-700">Bé</p>
-          <div className="flex flex-wrap gap-2" role="group" aria-label="Bé">
-            {children.map(c => <button key={c.id} type="button" className={chip(childIds.includes(c.id))} aria-pressed={childIds.includes(c.id)}
-              onClick={() => { setProblem(null); setChildIds(prev => !several ? [c.id] : prev.includes(c.id) ? prev.filter(id => id !== c.id) : [...prev, c.id]); }}>{c.nickname}</button>)}
-          </div>
-          {draft.kind === "milestone" && !entry && childIds.length > 1 && <p className="text-xs text-slate-500">Mỗi bé có một bản ghi riêng, sửa sau không ảnh hưởng bé còn lại.</p>}
-        </div>
-        {draft.kind === "milestone" && !entry && <Field label="Ví dụ quan sát">
+    <FamilyModal onClose={onClose} title={title} icon={<Sprout size={18} />}>
+      <form className={FORM} onSubmit={submit} noValidate data-development-form={draft.kind}>
+        <ChildPicker kids={children} selected={childIds}
+          onToggle={id => { setProblem(null); setChildIds(prev => !several ? [id] : prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]); }}
+          hint={draft.kind === "milestone" && !entry && childIds.length > 1 ? <p className="text-xs text-slate-500">Mỗi bé có một bản ghi riêng, sửa sau không ảnh hưởng bé còn lại.</p> : undefined} />
+        {draft.kind === "milestone" && !entry && <Field label="Ví dụ quan sát" optional>
           <select className={FIELD} value="" onChange={e => { const found = EXAMPLE_MILESTONES[Number(e.target.value)]; if (found) { touch(setName)(found[1]); setCategory(found[0]); } }}>
-            <option value="">Chọn để điền nhanh (không bắt buộc)</option>
+            <option value="">Chọn để điền nhanh</option>
             {EXAMPLE_MILESTONES.map(([, label], index) => <option key={label} value={index}>{label}</option>)}
           </select>
         </Field>}
-        <Field label={draft.kind === "milestone" ? "Tên cột mốc" : "Tiêu đề"}><input className={FIELD} maxLength={DEV_LIMITS.name} value={name} onChange={e => touch(setName)(e.target.value)} /></Field>
+        <Field required label={draft.kind === "milestone" ? "Tên cột mốc" : "Tiêu đề"}><input className={FIELD} maxLength={DEV_LIMITS.name} value={name} onChange={e => touch(setName)(e.target.value)} /></Field>
         <Field label={draft.kind === "milestone" ? "Nhóm phát triển" : "Loại kỷ niệm"}>
           <select className={FIELD} value={category} onChange={e => touch(setCategory)(e.target.value)}>
             {draft.kind === "milestone" ? DEV_CATEGORIES.map(([key, label]) => <option key={key} value={key}>{label}</option>)
@@ -175,7 +170,7 @@ export function DevelopmentDialog({ draft, data, entries, onClose }: { draft: De
         {category === CUSTOM && <Field label="Tên tự đặt"><input className={FIELD} maxLength={DEV_LIMITS.category} value={custom} onChange={e => touch(setCustom)(e.target.value)} /></Field>}
 
         {draft.kind === "milestone" ? <>
-          <div className="grid min-w-0 gap-1.5"><p className="text-sm font-semibold text-slate-700">Ghi nhận</p>
+          <div className="grid min-w-0 gap-1.5"><p className={LABEL}>Ghi nhận</p>
             <Choice label="Trạng thái" options={MILESTONE_STATUSES} selected={status} onPick={key => touch(setStatus)(key as MilestoneStatus)} />
           </div>
           {status !== "not-yet" && <div className="grid min-w-0 grid-cols-1 gap-3 min-[460px]:grid-cols-2">
@@ -183,8 +178,8 @@ export function DevelopmentDialog({ draft, data, entries, onClose }: { draft: De
             {status === "achieved" && <DateField id="dev-achieved" label="Ngày thành thạo" value={achieved} onChange={touch(setAchieved)} onValid={setValid("achieved")} max={today} />}
           </div>}
         </> : <>
-          <DateField id="dev-date" label="Ngày" value={date} onChange={touch(setDate)} onValid={setValid("date")} max={today} />
-          {linkable.length > 0 && <Field label="Liên kết cột mốc (không bắt buộc)">
+          <DateField required id="dev-date" label="Ngày" value={date} onChange={touch(setDate)} onValid={setValid("date")} max={today} />
+          {linkable.length > 0 && <Field label="Liên kết cột mốc" optional>
             <select className={FIELD} value={milestoneId} onChange={e => setMilestoneId(e.target.value)}>
               <option value="">Không liên kết</option>
               {linkable.map(m => <option key={m.id} value={m.id}>{library.children.find(c => c.id === m.childId)?.nickname} · {m.name}</option>)}
@@ -196,7 +191,7 @@ export function DevelopmentDialog({ draft, data, entries, onClose }: { draft: De
         {entry && <button type="button" className={DANGER + " justify-self-start"} disabled={data.saving} onClick={remove}><Trash2 size={16} />{draft.kind === "milestone" ? "Xóa cột mốc" : "Xóa kỷ niệm"}</button>}
         <FormFooter error={problem ?? data.error} saving={data.saving || busy} onClose={onClose} />
       </form>
-    </AppModal>
+    </FamilyModal>
     <ConfirmDialog action={confirm} onCancel={() => setConfirm(null)} />
   </>;
 }
@@ -221,8 +216,8 @@ export function PhotoViewer({ item, data, onClose }: { item: ViewerItem; data: F
     return () => { live = false; };
   }, [id, full, readPhoto, retry]);
   const move = (step: number) => setIndex(i => (i + step + item.photoIds.length) % item.photoIds.length);
-  return <AppModal open onClose={onClose} title={item.title} description={[fullDate(item.date), categoryLabel(item.category)].filter(Boolean).join(" · ")} size="xl">
-    <div className="grid min-w-0 gap-3 p-3 sm:p-4" data-photo-viewer>
+  return <FamilyModal onClose={onClose} title={item.title} description={[fullDate(item.date), categoryLabel(item.category)].filter(Boolean).join(" · ")} size="xl">
+    <div className="grid min-w-0 gap-3 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-4" data-photo-viewer>
       {id && <div className="relative flex h-[55dvh] touch-pan-y items-center justify-center overflow-hidden rounded-2xl bg-slate-950"
         onTouchStart={e => { touchX.current = e.touches[0].clientX; }}
         onTouchEnd={e => { const delta = e.changedTouches[0].clientX - (touchX.current ?? e.changedTouches[0].clientX); touchX.current = null; if (Math.abs(delta) > 50) move(delta < 0 ? 1 : -1); }}>
@@ -239,5 +234,5 @@ export function PhotoViewer({ item, data, onClose }: { item: ViewerItem; data: F
       {item.text && <p className="whitespace-pre-wrap break-words text-sm text-slate-700">{item.text}</p>}
       <button type="button" className={SECONDARY + " justify-self-start"} onClick={item.onEdit}><Pencil size={16} />Sửa</button>
     </div>
-  </AppModal>;
+  </FamilyModal>;
 }

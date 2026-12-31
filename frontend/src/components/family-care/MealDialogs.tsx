@@ -2,12 +2,9 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { ArrowDown, ArrowUp, Copy, LayoutTemplate, Trash2, UtensilsCrossed } from "lucide-react";
-import AppModal from "@/src/components/ui/AppModal";
 import ConfirmDialog, { type PendingConfirm } from "@/src/components/ui/ConfirmDialog";
-import FormattedDateInput from "@/src/components/ui/FormattedDateInput";
 import { SaveError } from "@/src/components/ui/SaveError";
 import { useToast } from "@/src/components/ui/ToastProvider";
-import { DEFAULT_DATE_DISPLAY_FORMAT } from "@/src/lib/date/dateDisplay";
 import {
   addDays, applyTemplate, copyDay, copyWeek, findDuplicate, fullDate, LIMITS, MEAL_SLOTS, pickNotes, placeEntry,
   planCopy, removeEntry, shiftEntry, shortDate, slotLabel, templateFromWeek, upsertEntry, WEEKDAY_SHORT, weekDates, weekdayOf, yearOf,
@@ -15,9 +12,7 @@ import {
 } from "@/src/lib/family-care/familyCare";
 import type { FamilyCareData } from "@/src/lib/family-care/useFamilyCare";
 import { newFood, searchFoods } from "./FoodLibrary";
-import { AllergyWarning, chip, DANGER, Field, FIELD, PRIMARY, SECONDARY, Thumb } from "./shared";
-
-const DATE_PROPS = { format: DEFAULT_DATE_DISPLAY_FORMAT, min: "2000-01-01", max: "2100-12-31" } as const;
+import { AllergyWarning, chip, ChildPicker, DANGER, DateField, FamilyModal, Field, FIELD, FORM, FormFooter, LABEL, PRIMARY, SECONDARY, Thumb } from "./shared";
 
 export type EntryDraft = { entry: MealEntry; isNew: boolean };
 export const newEntry = (date: string, slot: MealSlot, childIds: string[], slotName = ""): EntryDraft => ({
@@ -77,20 +72,16 @@ export function EntryDialog({ draft, data, entries, onClose }: { draft: EntryDra
   const peers = entries.filter(e => e.date === draft.entry.date && slotLabel(e) === slotLabel(draft.entry));
 
   return <>
-    <AppModal open title={draft.isNew ? "Thêm món vào thực đơn" : "Sửa món trong thực đơn"} onClose={onClose} icon={<UtensilsCrossed size={20} />}>
-      <form className="grid gap-4 p-4 sm:p-6" onSubmit={(event: FormEvent) => { event.preventDefault(); void save(false); }}>
-        <SaveError message={problem ?? data.error} />
+    <FamilyModal title={draft.isNew ? "Thêm món vào thực đơn" : "Sửa món trong thực đơn"} onClose={onClose} icon={<UtensilsCrossed size={18} />}>
+      <form className={FORM} data-meal-form onSubmit={(event: FormEvent) => { event.preventDefault(); void save(false); }}>
         <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-          <div className="grid min-w-0 gap-1.5">
-            <label htmlFor="meal-date" className="text-sm font-semibold text-slate-700">Ngày</label>
-            <FormattedDateInput id="meal-date" {...DATE_PROPS} value={entry.date} onChange={date => update({ date })} onValidityChange={setDateValid} />
-          </div>
-          <Field label="Bữa"><select className={FIELD} value={entry.slot} onChange={e => update({ slot: e.target.value as MealSlot })}>{MEAL_SLOTS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></Field>
+          <DateField required id="meal-date" label="Ngày" value={entry.date} onChange={date => update({ date })} onValid={setDateValid} />
+          <Field label="Bữa" required><select className={FIELD + " h-11"} value={entry.slot} onChange={e => update({ slot: e.target.value as MealSlot })}>{MEAL_SLOTS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></Field>
         </div>
         {entry.slot === "other" && <Field label="Tên bữa"><input className={FIELD} value={entry.slotName} maxLength={40} onChange={e => update({ slotName: e.target.value })} /></Field>}
 
         <div className="grid min-w-0 gap-1.5">
-          <p className="text-sm font-semibold text-slate-700">Món ăn{entry.foodName && <span className="ml-1 font-bold text-blue-700" data-selected-food>: {entry.foodName}</span>}</p>
+          <p className={LABEL}>Món ăn<span className="text-rose-600" aria-hidden="true"> *</span>{entry.foodName && <span className="ml-1 font-bold text-blue-700" data-selected-food>: {entry.foodName}</span>}</p>
           <input type="search" className={FIELD} aria-label="Tìm món để thêm" placeholder="Tìm hoặc nhập tên món mới…" value={query} onChange={e => setQuery(e.target.value)}
             onKeyDown={e => { if (e.key === "Enter") e.preventDefault(); }} />
           <div className="grid max-h-48 gap-1 overflow-y-auto overscroll-contain" role="listbox" aria-label="Chọn món">
@@ -101,16 +92,11 @@ export function EntryDialog({ draft, data, entries, onClose }: { draft: EntryDra
           {canCreate && <button type="button" className={SECONDARY + " justify-self-start"} disabled={data.saving} onClick={() => { void createFood(); }}>Tạo món “{name.slice(0, 40)}”</button>}
         </div>
 
-        <fieldset className="grid min-w-0 gap-1.5">
-          <legend className="mb-1.5 text-sm font-semibold text-slate-700">Áp dụng cho</legend>
-          <div className="flex flex-wrap gap-2">
-            <button type="button" className={chip(everyone)} aria-pressed={everyone} onClick={() => update({ childIds: [...new Set([...entry.childIds, ...all])] })}>Tất cả các bé</button>
-            {children.map(child => { const on = entry.childIds.includes(child.id); return <button key={child.id} type="button" className={chip(on)} aria-pressed={on}
-              onClick={() => update({ childIds: on ? entry.childIds.filter(id => id !== child.id) : [...entry.childIds, child.id] })}>{child.nickname}</button>; })}
-          </div>
-        </fieldset>
+        <ChildPicker label="Áp dụng cho" kids={children} selected={entry.childIds}
+          onToggle={id => update({ childIds: entry.childIds.includes(id) ? entry.childIds.filter(x => x !== id) : [...entry.childIds, id] })}
+          leading={<button type="button" className={chip(everyone)} aria-pressed={everyone} onClick={() => update({ childIds: [...new Set([...entry.childIds, ...all])] })}>Tất cả các bé</button>} />
         <AllergyWarning food={food} kids={children.filter(c => entry.childIds.includes(c.id))} />
-        <Field label="Ghi chú chung"><input className={FIELD} value={entry.note} maxLength={500} onChange={e => update({ note: e.target.value })} /></Field>
+        <Field label="Ghi chú chung" optional><input className={FIELD} value={entry.note} maxLength={500} onChange={e => update({ note: e.target.value })} /></Field>
         {children.filter(c => entry.childIds.includes(c.id)).map(child => <Field key={child.id} label={`Khẩu phần / ghi chú riêng cho ${child.nickname}`}>
           <input className={FIELD} value={entry.childNotes[child.id] ?? ""} maxLength={200} onChange={e => update({ childNotes: { ...entry.childNotes, [child.id]: e.target.value } })} />
         </Field>)}
@@ -122,13 +108,10 @@ export function EntryDialog({ draft, data, entries, onClose }: { draft: EntryDra
           </>}
           <button type="button" className={DANGER} disabled={data.saving} onClick={remove}><Trash2 size={16} />Xóa khỏi thực đơn</button>
         </div>}
-        <div className="grid grid-cols-2 gap-2 sm:flex sm:justify-end">
-          {draft.isNew ? <button type="button" className={SECONDARY} disabled={data.saving} onClick={() => { void save(true); }}>Lưu & thêm món</button>
-            : <button type="button" className={SECONDARY} onClick={onClose}>Hủy</button>}
-          <button type="submit" className={PRIMARY} disabled={data.saving}>{data.saving ? "Đang lưu…" : "Lưu"}</button>
-        </div>
+        <FormFooter error={problem ?? data.error} saving={data.saving} onClose={onClose}
+          secondary={draft.isNew ? <button type="button" className={SECONDARY} disabled={data.saving} onClick={() => { void save(true); }}>Lưu & thêm món</button> : undefined} />
       </form>
-    </AppModal>
+    </FamilyModal>
     <ConfirmDialog action={confirm} onCancel={() => setConfirm(null)} />
   </>;
 }
@@ -171,20 +154,17 @@ export function CopyDialog({ data, date, onClose }: { data: FamilyCareData; date
   const source = [...new Set(weekDates(date).map(yearOf))].flatMap(year => data.meals[year]?.document.entries ?? []);
   const same = scope === "day" ? target === date : weekDates(target)[0] === weekDates(date)[0];
   const incoming = !valid || !target || same ? [] : scope === "day" ? copyDay(source, date, target) : copyWeek(source, date, target);
-  return <AppModal open title="Sao chép thực đơn" onClose={onClose} icon={<Copy size={20} />}>
-    <div className="grid gap-4 p-4 sm:p-6">
+  return <FamilyModal title="Sao chép thực đơn" onClose={onClose} icon={<Copy size={18} />}>
+    <div className="grid gap-4 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6">
       <div className="grid grid-cols-2 gap-2" role="group" aria-label="Phạm vi sao chép">
         {(["day", "week"] as const).map(value => <button key={value} type="button" className={chip(scope === value)} aria-pressed={scope === value}
           onClick={() => { setScope(value); setTarget(addDays(date, value === "day" ? 1 : 7)); }}>{value === "day" ? `Ngày ${shortDate(date)}` : `Tuần ${shortDate(weekDates(date)[0])}–${shortDate(weekDates(date)[6])}`}</button>)}
       </div>
-      <div className="grid min-w-0 gap-1.5">
-        <label htmlFor="copy-target" className="text-sm font-semibold text-slate-700">{scope === "day" ? "Đến ngày" : "Đến tuần chứa ngày"}</label>
-        <FormattedDateInput id="copy-target" {...DATE_PROPS} value={target} onChange={setTarget} onValidityChange={setValid} />
-      </div>
+      <DateField id="copy-target" label={scope === "day" ? "Đến ngày" : "Đến tuần chứa ngày"} value={target} onChange={setTarget} onValid={setValid} />
       {same ? <p className="text-sm text-slate-500">Chọn đích khác nguồn.</p>
         : <CopyPreview data={data} incoming={incoming} sourceYears={[]} onDone={onClose} />}
     </div>
-  </AppModal>;
+  </FamilyModal>;
 }
 
 export function TemplateDialog({ data, date, onClose }: { data: FamilyCareData; date: string; onClose: () => void }) {
@@ -204,8 +184,8 @@ export function TemplateDialog({ data, date, onClose }: { data: FamilyCareData; 
     if (await data.updateLibrary(current => ({ ...current, templates: [...current.templates, template] }))) { toast.success(`Đã lưu mẫu ${template.name}.`); setName(""); }
   }
   return <>
-    <AppModal open title="Mẫu thực đơn" onClose={onClose} icon={<LayoutTemplate size={20} />}>
-      <div className="grid gap-4 p-4 sm:p-6">
+    <FamilyModal title="Mẫu thực đơn" onClose={onClose} icon={<LayoutTemplate size={18} />}>
+      <div className="grid gap-4 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6">
         <SaveError message={data.error} />
         <form className="grid min-w-0 gap-2" onSubmit={create}>
           <Field label={`Lưu tuần ${shortDate(weekDates(date)[0])}–${shortDate(weekDates(date)[6])} thành mẫu (${items.length} mục)`}>
@@ -220,14 +200,11 @@ export function TemplateDialog({ data, date, onClose }: { data: FamilyCareData; 
           <button type="button" className={DANGER} aria-label={`Xóa mẫu ${template.name}`} onClick={() => setConfirm({ title: "Xóa mẫu thực đơn?", description: template.name, confirmText: "Xóa", variant: "danger", onConfirm: async () => { await data.updateLibrary(current => ({ ...current, templates: current.templates.filter(t => t.id !== template.id) })); setSelected(null); } })}><Trash2 size={16} /></button>
         </li>)}</ul>
         {selected && <>
-          <div className="grid min-w-0 gap-1.5">
-            <label htmlFor="template-target" className="text-sm font-semibold text-slate-700">Áp dụng vào tuần chứa ngày</label>
-            <FormattedDateInput id="template-target" {...DATE_PROPS} value={target} onChange={setTarget} onValidityChange={setValid} />
-          </div>
+          <DateField id="template-target" label="Áp dụng vào tuần chứa ngày" value={target} onChange={setTarget} onValid={setValid} />
           {valid && target && <CopyPreview data={data} incoming={applyTemplate(selected, target)} sourceYears={[]} onDone={onClose} />}
         </>}
       </div>
-    </AppModal>
+    </FamilyModal>
     <ConfirmDialog action={confirm} onCancel={() => setConfirm(null)} />
   </>;
 }

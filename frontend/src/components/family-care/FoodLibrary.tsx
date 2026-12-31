@@ -2,13 +2,11 @@
 
 import { useState, type FormEvent } from "react";
 import { Archive, ArchiveRestore, Clock, Plus, Star, Trash2, UtensilsCrossed, X } from "lucide-react";
-import AppModal from "@/src/components/ui/AppModal";
 import ConfirmDialog, { type PendingConfirm } from "@/src/components/ui/ConfirmDialog";
-import { SaveError } from "@/src/components/ui/SaveError";
 import { useToast } from "@/src/components/ui/ToastProvider";
 import { LIMITS, splitWords, type Food } from "@/src/lib/family-care/familyCare";
 import type { FamilyCareData } from "@/src/lib/family-care/useFamilyCare";
-import { AllergyWarning, chip, DANGER, Empty, Field, FIELD, ICON_BUTTON, PANEL, PhotoField, PRIMARY, SECONDARY, Thumb } from "./shared";
+import { AllergyWarning, chip, DANGER, Empty, FamilyModal, Field, FIELD, FORM, FormFooter, ICON_BUTTON, PANEL, PhotoField, PRIMARY, SECONDARY, Thumb } from "./shared";
 
 export const newFood = (name = "", category = "Khác"): Food => ({
   id: crypto.randomUUID(), name, photoId: "", category, ingredients: [], recipe: "", prepMinutes: null,
@@ -41,10 +39,9 @@ function FoodEditor({ food, data, onClose }: { food: Food; data: FamilyCareData;
     onConfirm: async () => { if (await data.updateLibrary(current => ({ ...current, foods: current.foods.filter(f => f.id !== food.id) }))) onClose(); },
   });
   return <>
-    <AppModal open title={exists ? "Sửa món ăn" : "Thêm món ăn"} onClose={onClose} icon={<UtensilsCrossed size={20} />}>
-      <form onSubmit={submit} className="grid gap-4 p-4 sm:p-6">
-        <SaveError message={data.error} />
-        <Field label="Tên món"><input className={FIELD} value={draft.name} maxLength={80} required onChange={e => update("name", e.target.value)} /></Field>
+    <FamilyModal title={exists ? "Sửa món ăn" : "Thêm món ăn"} onClose={onClose} icon={<UtensilsCrossed size={18} />}>
+      <form onSubmit={submit} className={FORM} data-food-form>
+        <Field label="Tên món" required><input className={FIELD} value={draft.name} maxLength={80} required onChange={e => update("name", e.target.value)} /></Field>
         <div className="grid min-w-0 grid-cols-2 gap-3">
           <Field label="Nhóm món"><select className={FIELD} value={draft.category} onChange={e => update("category", e.target.value)}>
             {[...new Set([...library.categories, draft.category])].filter(Boolean).map(c => <option key={c} value={c}>{c}</option>)}
@@ -59,12 +56,9 @@ function FoodEditor({ food, data, onClose }: { food: Food; data: FamilyCareData;
         <PhotoField value={draft.photoId} src={data.images[draft.photoId]} addImage={data.addImage} onChange={photoId => update("photoId", photoId)} />
         <label className="flex min-h-11 items-center gap-2 text-sm font-semibold text-slate-700"><input type="checkbox" className="size-5" checked={draft.favorite} onChange={e => update("favorite", e.target.checked)} />Món yêu thích</label>
         {exists && <button type="button" className={DANGER + " justify-self-start"} disabled={data.saving} onClick={remove}><Trash2 size={16} />Xóa món</button>}
-        <div className="grid grid-cols-2 gap-2 sm:flex sm:justify-end">
-          <button type="button" className={SECONDARY} onClick={onClose}>Hủy</button>
-          <button type="submit" className={PRIMARY} disabled={data.saving}>{data.saving ? "Đang lưu…" : "Lưu món"}</button>
-        </div>
+        <FormFooter error={data.error} saving={data.saving} onClose={onClose} submitLabel="Lưu món" />
       </form>
-    </AppModal>
+    </FamilyModal>
     <ConfirmDialog action={confirm} onCancel={() => setConfirm(null)} />
   </>;
 }
