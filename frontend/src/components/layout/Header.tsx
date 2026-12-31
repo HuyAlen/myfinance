@@ -785,12 +785,13 @@ export default function Header({
   const familyNotifications = useMemo<NotificationItem[]>(() => {
     const kids = new Map(family.children.filter((c) => !c.archived).map((c) => [c.id, c]));
     return familyReminders(family.entries, [...kids.keys()], planToday, familyLeadDays).map((reminder) => {
-      const child = kids.get(reminder.childId)!;
+      const shared = reminder.childIds.map((id) => kids.get(id)!);
+      const child = shared[0];
       return {
         id: reminder.key,
         title: reminder.title,
         body: reminder.detail,
-        plan: { now: reminder.now, sheet: child.nickname, color: child.color === "mint" ? "emerald" as const : child.color, year: null },
+        plan: { now: reminder.now, sheet: shared.map((c) => c.nickname).join(", "), color: shared.length > 1 ? "blue" as const : child.color === "mint" ? "emerald" as const : child.color, year: null },
         priority: reminder.now ? "action" as const : undefined,
         href: reminder.href,
         tone: reminder.overdue ? "warning" as const : "info" as const,

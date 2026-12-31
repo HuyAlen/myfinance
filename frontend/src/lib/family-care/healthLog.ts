@@ -31,7 +31,7 @@ export type MedicalVisit = Base & Cost & {
 /** One dose actually given. `name` is kept so deleting a prescription never rewrites history. */
 export type MedicationIntake = Base & { kind: "intake"; medicationId: string; name: string; amount: string };
 /** A vaccination the parent planned (`dueDate`) and/or recorded as given (`doneDate`). */
-export type VaccineRecord = Base & Cost & { kind: "vaccine"; name: string; dose: string; place: string; dueDate: string; time: string; doneDate: string };
+export type VaccineRecord = Base & Cost & { kind: "vaccine"; name: string; dose: string; place: string; dueDate: string; time: string; doneDate: string; consult?: boolean };
 export type HealthEntry = GrowthRecord | HealthEpisode | MedicationRecord | HealthLog | MedicalVisit | MedicationIntake | VaccineRecord;
 export type HealthKind = HealthEntry["kind"];
 export type HealthDoc = { version: 1; entries: HealthEntry[] };
@@ -64,7 +64,8 @@ function validEntry(e: unknown): boolean {
     case "visit": return str(e.place, 120) && str(e.doctor, 80) && str(e.reason, 500) && str(e.conclusion, 1000) && str(e.advice, 1000) &&
       day(e.followUp) && link(e.episodeId);
     case "vaccine": return filled(e.name, 80) && str(e.dose, 40) && str(e.place, 120) && day(e.dueDate) && day(e.doneDate) && Boolean(e.dueDate || e.doneDate) &&
-      (e.time === "" || (typeof e.time === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(e.time)));
+      (e.time === "" || (typeof e.time === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(e.time))) &&
+      (e.consult === undefined || typeof e.consult === "boolean");
     case "intake": return link(e.medicationId) && filled(e.name, 80) && str(e.amount, 60);
     default: return false;
   }
@@ -85,6 +86,8 @@ export function upsertHealth(entries: readonly HealthEntry[], incoming: readonly
   const kept = entries.map(e => byId.get(e.id) ?? e);
   return [...kept, ...incoming.filter(e => !entries.some(x => x.id === e.id))];
 }
+/** How typed names are compared: spacing, case and accent encoding do not make a new vaccine. */
+export const sameText = (text: string) => text.trim().replace(/\s+/g, " ").normalize("NFC").toLocaleLowerCase("vi");
 /** Why these entries cannot be saved over `current`, or null. */
 export function healthProblem(current: readonly HealthEntry[], incoming: readonly HealthEntry[], now: number): string | null {
   const latest = now + 5 * 60_000;
@@ -95,8 +98,13 @@ export function healthProblem(current: readonly HealthEntry[], incoming: readonl
     const same = (kind: HealthKind) => current.some(e => e.id !== entry.id && e.kind === kind && e.childId === entry.childId && e.at === entry.at);
     if (entry.kind === "vaccine") {
       if (entry.doneDate > formatLocalISODate(new Date(latest))) return "Ngày đã tiêm không thể ở tương lai.";
-      const identity = (v: VaccineRecord) => [v.childId, v.name.trim().toLocaleLowerCase("vi"), v.dose.trim().toLocaleLowerCase("vi"), v.doneDate || v.dueDate].join("|");
-      if (current.some(e => e.id !== entry.id && e.kind === "vaccine" && identity(e) === identity(entry))) return "Mũi tiêm này đã có trong danh sách.";
+      const shot = (v: VaccineRecord) => [v.childId, sameText(v.name), sameText(v.dose)].join("|");
+      const before = current.find((e): e is VaccineRecord => e.id === entry.id && e.kind === "vaccine");
+      // A numbered dose is given once. Records already saved twice can still be edited and marked.
+      const once = Boolean(entry.dose.trim()) && (!before || shot(before) !== shot(entry));
+      if (current.some(e => e.id !== entry.id && e.kind === "vaccine" && shot(e) === shot(entry) && (once || (e.doneDate || e.dueDate) === (entry.doneDate || entry.dueDate)))) {
+        return "Bé đã có vắc xin và mũi này trong danh sách. Hãy sửa bản ghi cũ hoặc ghi rõ mũi khác.";
+      }
     }
     if (entry.kind === "growth" && same("growth")) return "Bé đã có lần đo vào đúng thời điểm này. Hãy sửa bản ghi đó.";
     if (entry.kind === "intake" && current.some(e => e.id !== entry.id && e.kind === "intake" && e.childId === entry.childId && e.at === entry.at && e.name === entry.name)) {

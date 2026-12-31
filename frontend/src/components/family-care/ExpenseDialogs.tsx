@@ -1,5 +1,6 @@
 "use client";
 
+import { isConsult } from "@/src/lib/family-care/vaccination";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Link2, Tags, Target } from "lucide-react";
 import { CategoryIcon } from "@/src/components/categories/CategoryIcon";
@@ -64,7 +65,7 @@ function Picker({ draft, doc, money, scope, open, onClose }: Ready & { draft: Ex
 }
 
 const digits = (n: number) => n > 0 ? String(Math.round(n)) : "";
-const recordLabel = (e: HealthEntry) => e.kind === "vaccine" ? `Tiêm ${e.name}${e.dose ? " " + e.dose : ""}` : e.kind === "visit" ? `Khám ${e.place || e.reason}` : e.kind === "medication" ? `Thuốc ${e.name}` : "";
+const recordLabel = (e: HealthEntry) => e.kind === "vaccine" ? `${isConsult(e) ? "" : "Tiêm "}${e.name}${e.dose ? " " + e.dose : ""}` : e.kind === "visit" ? `Khám ${e.place || e.reason}` : e.kind === "medication" ? `Thuốc ${e.name}` : "";
 
 function Allocation({ draft, data, doc, money, scope, kids, entries, onClose }: Ready & { draft: Extract<ExpenseDialog, { type: "allocate" }> }) {
   const toast = useToast();

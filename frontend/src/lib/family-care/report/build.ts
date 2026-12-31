@@ -7,7 +7,7 @@ import { addDays, addMonths, allergyMatches, fullDate, shortDate, slotLabel, slo
 import { ageText, byNewest, conditionLabel, formatDelta, formatNumber, METRICS, ofKind, symptomText, type HealthEntry } from "../healthLog";
 import { dateOf, instant } from "../stamp";
 import type { ChildFinanceData } from "../useChildFinance";
-import { statusLabel, vaccineStatus, vaccineTitle } from "../vaccination";
+import { isConsult, statusLabel, vaccineStatus, vaccineTitle } from "../vaccination";
 import type { Block, Cell, Column, ReportDoc } from "./model";
 
 export const REPORT_TYPES = [
@@ -149,7 +149,7 @@ function medications(c: Context, child: Child) {
 
 /** A planned dose is never listed with the given ones. */
 function vaccines(c: Context, child: Child, showDone: boolean, showPlanned: boolean, notes: boolean, compact: boolean) {
-  const all = healthOf(c, child, "vaccine");
+  const records = healthOf(c, child, "vaccine"), all = records.filter(e => !isConsult(e));
   const extra = (e: typeof all[number]): Cell[] => [...compact ? [] : [e.place], ...notes ? [e.note] : []];
   const extraColumns: [string][] = [...compact ? [] : [["Cơ sở tiêm"] as [string]], ...notes ? [["Ghi chú / phản ứng đã ghi"] as [string]] : []];
   if (showDone) table(c, "Mũi đã tiêm", c.tag("Đã tiêm", child), columns(["Vắc xin"], ["Mũi"], ["Ngày tiêm", "date"], ...compact ? [] : [["Ngày dự kiến", "date"] as [string, "date"]], ...extraColumns),
@@ -158,6 +158,10 @@ function vaccines(c: Context, child: Child, showDone: boolean, showPlanned: bool
   if (showPlanned) table(c, "Kế hoạch, chưa tiêm", c.tag("Chưa tiêm", child), columns(["Vắc xin"], ["Mũi"], ["Ngày dự kiến", "date"], ["Giờ"], ["Trạng thái"], ...extraColumns),
     all.filter(e => !e.doneDate && (inPeriod(e.dueDate, c.range) || e.dueDate >= c.today)).sort((a, b) => a.dueDate.localeCompare(b.dueDate))
       .map(e => [e.name, e.dose, e.dueDate, e.time, statusLabel(vaccineStatus(e, c.today)), ...extra(e)]));
+  const consults = records.filter(e => isConsult(e) && (e.doneDate ? showDone && inPeriod(e.doneDate, c.range) : showPlanned && (inPeriod(e.dueDate, c.range) || e.dueDate >= c.today)))
+    .sort((a, b) => (a.dueDate || a.doneDate).localeCompare(b.dueDate || b.doneDate));
+  if (consults.length) table(c, "Lịch tư vấn, không tính là mũi tiêm", c.tag("Tư vấn", child), columns(["Nội dung"], ["Ngày hẹn", "date"], ["Ngày đã tư vấn", "date"], ["Trạng thái"], ...extraColumns),
+    consults.map(e => [vaccineTitle(e), e.dueDate, e.doneDate, statusLabel(vaccineStatus(e, c.today), true), ...extra(e)]));
 }
 
 function milestones(c: Context, child: Child) {
