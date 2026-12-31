@@ -403,9 +403,9 @@ export function TodayExpenses({ data, finance, kids, today, onMore }: { data: Fa
     </div>
     {!doc || (linked && !summary) ? <p className="text-sm text-slate-500">{data.expensesError || finance.error ? "Không tải được chi phí." : "Đang tải…"}</p>
       : !summary?.total ? <p className="text-sm text-slate-500">Chưa có khoản chi nào được gắn cho con trong tháng này.</p>
-        : <dl className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(6.25rem,1fr))] gap-x-3 gap-y-1">
+        : <dl className="flex min-w-0 flex-wrap gap-x-3 gap-y-1">
           {[["Tổng", summary.total], ...kids.map(c => [c.nickname, summary.perChild[c.id] ?? 0] as const), ["Chung", summary.shared]].map(([label, value]) =>
-            <div key={label} className="min-w-0 first:col-span-full first:[&>dd]:text-xl"><dt className="text-xs font-semibold text-slate-500">{label}</dt><dd className={`${MONEY} text-sm text-slate-900`}>{formatVND(Number(value))}</dd></div>)}
+            <div key={label} className="min-w-0 flex-1 basis-[6.25rem] first:basis-full first:[&>dd]:text-xl"><dt className="text-xs font-semibold text-slate-500">{label}</dt><dd className={`${MONEY} text-sm text-slate-900`}>{formatVND(Number(value))}</dd></div>)}
         </dl>}
   </section>;
 }

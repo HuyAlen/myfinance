@@ -12,7 +12,8 @@ import { Avatar, CHILD_TONES, LINK, Metrics, PANEL } from "./shared";
 export function ChildOverview({ entries, kids, images, today, onProfile }: {
   entries: HealthEntry[]; kids: Child[]; images: Record<string, string>; today: string; onProfile: (childId: string) => void;
 }) {
-  return <section className="grid min-w-0 gap-3 [grid-template-columns:repeat(auto-fit,minmax(min(100%,21rem),1fr))]" data-today-overview aria-label="Tổng quan các bé">
+  // The hint sits outside the grid: spanning every track would stop auto-fit collapsing the empty ones.
+  return <div className="grid min-w-0 grid-cols-1 gap-2"><section className="grid min-w-0 gap-3 [grid-template-columns:repeat(auto-fit,minmax(min(100%,21rem),1fr))]" data-today-overview aria-label="Tổng quan các bé">
     {kids.map(child => {
       const log = byNewest(ofKind(entries, "log")).find(l => l.childId === child.id);
       const measured = byNewest(ofKind(entries, "growth")).find(g => g.childId === child.id);
@@ -37,8 +38,9 @@ export function ChildOverview({ entries, kids, images, today, onProfile }: {
         </div>
       </article>;
     })}
-    {!ofKind(entries, "growth").some(g => kids.some(c => c.id === g.childId)) && <p className="col-span-full text-xs text-slate-500">Chưa có số đo. Bấm “Đo số đo” để bắt đầu theo dõi.</p>}
-  </section>;
+  </section>
+    {!ofKind(entries, "growth").some(g => kids.some(c => c.id === g.childId)) && <p className="text-xs text-slate-500">Chưa có số đo. Bấm “Đo số đo” để bắt đầu theo dõi.</p>}
+  </div>;
 }
 
 export function HealthShortcuts({ open }: { open: Open }) {
