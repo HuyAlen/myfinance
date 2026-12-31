@@ -3,6 +3,7 @@
 /* eslint-disable @next/next/no-img-element -- private data: thumbnails, nothing for the image optimiser to fetch */
 import { useState, type ChangeEvent, type ReactNode } from "react";
 import { AlertTriangle, ImagePlus, UtensilsCrossed } from "lucide-react";
+import { SaveError } from "@/src/components/ui/SaveError";
 import { allergyMatches, LIMITS, type Child, type ChildColor, type Food } from "@/src/lib/family-care/familyCare";
 
 export const PANEL = "min-w-0 rounded-2xl border border-slate-200 bg-white p-3 sm:p-4";
@@ -22,6 +23,32 @@ export const CHILD_TONES: Record<ChildColor, { label: string; dot: string; badge
   amber: { label: "Vàng cam", dot: "bg-amber-400", badge: "bg-amber-50 text-amber-700" },
   slate: { label: "Xám", dot: "bg-slate-400", badge: "bg-slate-100 text-slate-700" },
 };
+
+/** One-of chip row used by the record forms. */
+export function Choice({ options, selected, onPick, label }: { options: readonly (readonly [string, string])[]; selected: string | readonly string[]; onPick: (key: string) => void; label: string }) {
+  const on = (key: string) => typeof selected === "string" ? selected === key : selected.includes(key);
+  return <div className="flex flex-wrap gap-2" role="group" aria-label={label}>
+    {options.map(([key, name]) => <button key={key} type="button" className={chip(on(key))} aria-pressed={on(key)} onClick={() => onPick(key)}>{name}</button>)}
+  </div>;
+}
+/** Stays above the iOS keyboard while the form scrolls. */
+export function FormFooter({ error, saving, onClose }: { error: string | null; saving: boolean; onClose: () => void }) {
+  return <div className="sticky bottom-0 -mx-4 grid gap-2 border-t border-slate-200 bg-white px-4 py-3 sm:-mx-6 sm:px-6">
+    <SaveError message={error} />
+    <div className="grid grid-cols-2 gap-2 sm:flex sm:justify-end">
+      <button type="button" className={SECONDARY} onClick={onClose}>Hủy</button>
+      <button type="submit" className={PRIMARY} disabled={saving}>{saving ? "Đang lưu…" : "Lưu"}</button>
+    </div>
+  </div>;
+}
+/** "" is "not recorded"; anything unreadable is rejected rather than saved as 0. */
+export function parseNumber(value: string, min: number, max: number) {
+  if (!value.trim()) return null;
+  const n = Number(value.trim().replace(",", "."));
+  if (!Number.isFinite(n) || n < min || n > max) throw new Error(`Nhập số từ ${min} đến ${max}.`);
+  return n;
+}
+export const CHILD_HEX: Record<ChildColor, string> = { mint: "#10b981", pink: "#ec4899", blue: "#3b82f6", violet: "#8b5cf6", amber: "#f59e0b", slate: "#64748b" };
 
 export function Field({ label, children }: { label: string; children: ReactNode }) {
   return <label className="grid min-w-0 gap-1.5 text-sm font-semibold text-slate-700">{label}{children}</label>;

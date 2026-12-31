@@ -10,7 +10,19 @@ import { formatLocalISODate } from "@/src/lib/date/calendarDate";
 import { DEFAULT_DATE_DISPLAY_FORMAT } from "@/src/lib/date/dateDisplay";
 import { CHILD_COLORS, fullDate, LIMITS, splitWords, type Child, type ChildColor } from "@/src/lib/family-care/familyCare";
 import type { FamilyCareData } from "@/src/lib/family-care/useFamilyCare";
-import { Avatar, CHILD_TONES, Empty, Field, FIELD, ICON_BUTTON, PANEL, PhotoField, PRIMARY, SECONDARY } from "./shared";
+import { Avatar, CHILD_TONES, Empty, Field, FIELD, ICON_BUTTON, PANEL, parseNumber, PhotoField, PRIMARY, SECONDARY } from "./shared";
+
+const BIRTH_TYPES = [["", "Không ghi"], ["single", "Sinh đơn"], ["twin", "Sinh đôi"], ["multiple", "Sinh ba trở lên"]] as const;
+const BIRTH_FIELDS = [
+  ["gestationWeeks", "Tuổi thai lúc sinh (tuần)", 20, 45], ["gestationDays", "Thêm số ngày", 0, 6],
+  ["birthWeightKg", "Cân nặng lúc sinh (kg)", 0.2, 10], ["birthLengthCm", "Chiều dài lúc sinh (cm)", 20, 70],
+] as const;
+const birthSummary = (child: Child) => [
+  child.gestationWeeks ? `Tuổi thai ${child.gestationWeeks} tuần${child.gestationDays ? ` ${child.gestationDays} ngày` : ""}` : "",
+  child.birthWeightKg ? `Lúc sinh ${child.birthWeightKg.toLocaleString("vi-VN")} kg` : "",
+  child.birthLengthCm ? `dài ${child.birthLengthCm.toLocaleString("vi-VN")} cm` : "",
+  child.birthType ? BIRTH_TYPES.find(([key]) => key === child.birthType)![1] : "",
+].filter(Boolean).join(" · ");
 
 const SUGGESTIONS: [string, ChildColor][] = [["Matcha", "mint"], ["Mochi", "pink"]];
 export const newChild = (): Child => ({
@@ -23,12 +35,24 @@ export function ChildEditor({ child, data, onClose }: { child: Child; data: Fami
   const [draft, setDraft] = useState(child);
   const [lists, setLists] = useState({ allergies: child.allergies.join(", "), likes: child.likes.join(", "), dislikes: child.dislikes.join(", ") });
   const [dateValid, setDateValid] = useState(true);
+  const [birth, setBirth] = useState(() => Object.fromEntries(BIRTH_FIELDS.map(([key]) => [key, child[key]?.toString() ?? ""])));
+  const [problem, setProblem] = useState<string | null>(null);
   const toast = useToast();
   const update = <K extends keyof Child>(key: K, value: Child[K]) => setDraft(prev => ({ ...prev, [key]: value }));
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (!dateValid || !draft.nickname.trim()) return;
+    let measured: Partial<Child>;
+    try {
+      measured = Object.fromEntries(BIRTH_FIELDS.map(([key, label, min, max]) => {
+        const value = parseNumber(birth[key], min, max);
+        if (value !== null && key.startsWith("gestation") && !Number.isInteger(value)) throw new Error(`${label}: nhập số nguyên.`);
+        return [key, value];
+      }));
+    } catch (e) { return setProblem(e instanceof Error ? e.message : "Thông tin lúc sinh chưa hợp lệ."); }
+    setProblem(null);
     const next: Child = {
+      ...measured, history: draft.history?.trim() ?? "",
       ...draft, nickname: draft.nickname.trim(), fullName: draft.fullName.trim(), note: draft.note.trim(), avatar: draft.avatar.trim(),
       allergies: splitWords(lists.allergies), likes: splitWords(lists.likes), dislikes: splitWords(lists.dislikes),
     };
@@ -40,7 +64,7 @@ export function ChildEditor({ child, data, onClose }: { child: Child; data: Fami
   }
   return <AppModal open title={exists ? "Sửa hồ sơ bé" : "Thêm bé"} onClose={onClose} icon={<Baby size={20} />}>
     <form onSubmit={submit} className="grid gap-4 p-4 sm:p-6">
-      <SaveError message={data.error} />
+      <SaveError message={problem ?? data.error} />
       {!exists && <div className="flex flex-wrap gap-2" aria-label="Gợi ý cấu hình">
         {SUGGESTIONS.map(([nickname, color]) => <button key={nickname} type="button" className={SECONDARY} onClick={() => setDraft(prev => ({ ...prev, nickname, color }))}>
           <span className={`size-2.5 rounded-full ${CHILD_TONES[color].dot}`} aria-hidden="true" />{nickname}
@@ -61,6 +85,14 @@ export function ChildEditor({ child, data, onClose }: { child: Child; data: Fami
       <Field label="Thực phẩm dị ứng phụ huynh đã ghi nhận"><input className={FIELD} value={lists.allergies} onChange={e => setLists(prev => ({ ...prev, allergies: e.target.value }))} placeholder="Cách nhau bằng dấu phẩy" /></Field>
       <Field label="Món yêu thích"><input className={FIELD} value={lists.likes} onChange={e => setLists(prev => ({ ...prev, likes: e.target.value }))} placeholder="Cách nhau bằng dấu phẩy" /></Field>
       <Field label="Món không thích"><input className={FIELD} value={lists.dislikes} onChange={e => setLists(prev => ({ ...prev, dislikes: e.target.value }))} placeholder="Cách nhau bằng dấu phẩy" /></Field>
+      <details className="rounded-xl border border-slate-200 px-3" open={Boolean(birthSummary(child) || child.history)}>
+        <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-slate-700">Thông tin lúc sinh và tiền sử (không bắt buộc)</summary>
+        <div className="grid min-w-0 grid-cols-2 gap-3 pb-3">
+          {BIRTH_FIELDS.map(([key, label]) => <Field key={key} label={label}><input className={FIELD} inputMode="decimal" value={birth[key]} onChange={e => { setBirth(prev => ({ ...prev, [key]: e.target.value })); setProblem(null); }} /></Field>)}
+          <div className="col-span-2"><Field label="Kiểu sinh"><select className={FIELD} value={draft.birthType ?? ""} onChange={e => update("birthType", e.target.value as Child["birthType"])}>{BIRTH_TYPES.map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></Field></div>
+          <div className="col-span-2"><Field label="Tiền sử do phụ huynh ghi"><textarea className={FIELD} rows={3} maxLength={2000} value={draft.history ?? ""} onChange={e => update("history", e.target.value)} /></Field></div>
+        </div>
+      </details>
       <Field label="Ghi chú"><textarea className={FIELD} rows={3} value={draft.note} maxLength={1000} onChange={e => update("note", e.target.value)} /></Field>
       <div className="grid grid-cols-2 gap-2 sm:flex sm:justify-end">
         <button type="button" className={SECONDARY} onClick={onClose}>Hủy</button>
@@ -96,6 +128,8 @@ export default function ChildProfiles({ data, onEdit }: { data: FamilyCareData; 
             <button type="button" className={ICON_BUTTON} aria-label={`${child.archived ? "Khôi phục" : "Lưu trữ"} hồ sơ ${child.nickname}`} disabled={data.saving} onClick={() => { void setArchived(child, !child.archived); }}>{child.archived ? <ArchiveRestore size={16} /> : <Archive size={16} />}</button>
           </div>
           {[["Dị ứng đã ghi nhận", child.allergies], ["Yêu thích", child.likes], ["Không thích", child.dislikes]].map(([label, values]) => (values as string[]).length > 0 && <p key={label as string} className="break-words text-xs text-slate-600"><span className="font-semibold text-slate-800">{label as string}:</span> {(values as string[]).join(", ")}</p>)}
+          {birthSummary(child) && <p className="break-words text-xs text-slate-600">{birthSummary(child)}</p>}
+          {child.history && <p className="whitespace-pre-wrap break-words text-xs text-slate-600"><span className="font-semibold text-slate-800">Tiền sử:</span> {child.history}</p>}
           {child.note && <p className="whitespace-pre-wrap break-words text-xs text-slate-600">{child.note}</p>}
         </article>)}
       </div>}

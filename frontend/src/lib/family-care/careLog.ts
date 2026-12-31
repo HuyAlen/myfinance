@@ -129,7 +129,7 @@ export function careProblem(current: readonly CareEntry[], incoming: readonly Ca
   return null;
 }
 /** Matching ids are replaced, so saving the same form twice adds nothing. */
-export function upsertCare(entries: readonly CareEntry[], incoming: readonly CareEntry[]): CareEntry[] {
+export function upsertCare<T extends { id: string }>(entries: readonly T[], incoming: readonly T[]): T[] {
   const byId = new Map(incoming.map(e => [e.id, e]));
   const kept = entries.map(e => byId.get(e.id) ?? e);
   return [...kept, ...incoming.filter(e => !entries.some(x => x.id === e.id))];
