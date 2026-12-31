@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { AlertTriangle, CalendarRange, ExternalLink, Link2, MoreHorizontal, Plus, RefreshCw, Target, Tags, Wallet } from "lucide-react";
+import { AlertTriangle, CalendarRange, ExternalLink, Link2, MoreHorizontal, Plus, RefreshCw, Settings2, Split, Target, Tags, Wallet } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { CategoryIcon } from "@/src/components/categories/CategoryIcon";
 import { WalletBrandLogo } from "@/src/components/wallets/WalletBrandLogo";
@@ -10,8 +10,8 @@ import { SaveError } from "@/src/components/ui/SaveError";
 import { loadAnnualPlan } from "@/src/lib/annual-planner/annualPlannerStorage";
 import { fullDate, shortDate, type Child } from "@/src/lib/family-care/familyCare";
 import {
-  amountFor, changePercent, countedRows, expenseRows, groupLabel, monthlyTrend, periodRange, PERIODS, previousRange, removeFund,
-  removeLink, summarize, unlinkRecord, type ExpenseDoc, type ExpenseRow, type Fund, type Period, type Range,
+  amountFor, changePercent, childCategory, countedRows, expenseRows, groupLabel, monthlyTrend, periodRange, PERIODS, previousRange, removeFund,
+  removeLink, resetAllocation, summarize, unlinkRecord, type ExpenseDoc, type ExpenseRow, type Fund, type Period, type Range,
 } from "@/src/lib/family-care/expenses";
 import type { ChildFinance, ChildFinanceData } from "@/src/lib/family-care/useChildFinance";
 import type { HealthEntry } from "@/src/lib/family-care/healthLog";
@@ -32,8 +32,9 @@ export type OpenExpense = (dialog: ExpenseDialog) => void;
 export const transactionHref = (t: Transaction) =>
   buildTransactionsHref({ dateFrom: t.date.slice(0, 10), dateTo: t.date.slice(0, 10), type: "expense", categoryId: t.categoryId, walletId: t.walletId });
 
-export function createExpenseHref(childId?: string, recordId?: string) {
+export function createExpenseHref(categoryId?: string, childId?: string, recordId?: string) {
   const query = new URLSearchParams({ action: "create", familyReturn: "1" });
+  if (categoryId) query.set("familyCategory", categoryId);
   if (childId) query.set("familyChild", childId);
   if (recordId) query.set("familyRecord", recordId);
   return `/transactions?${query}`;
@@ -91,10 +92,11 @@ function Bars({ items }: { items: { key: string; label: ReactNode; amount: numbe
 
 /* ---------- budgets ---------- */
 export type BudgetRow = { categoryId: string; name: string; limit: number; spent: number; childPart: number; remaining: number; percent: number; over: boolean; near: boolean };
-/** Budgets of the categories mapped to child groups, with the finance pages' own
- * spend calculation. A budget may also cover spending that is not for the children. */
+/** Budgets of the child category (of the mapped categories while none is chosen),
+ * with the finance pages' own spend calculation. */
 export function childBudgets(doc: ExpenseDoc, scope: string, data: ChildFinanceData, rows: readonly ExpenseRow[], months: readonly string[]): BudgetRow[] {
-  return doc.categories.filter(c => c.scope === scope).flatMap(({ id }) => {
+  const root = childCategory(doc, scope, data.categories);
+  return (root ? [root] : doc.categories.filter(c => c.scope === scope)).flatMap(({ id }) => {
     const category = data.categories.find(c => c.id === id);
     const budgets = data.budgets.filter(b => b.categoryId === id && months.includes(b.month));
     if (!category || !budgets.length) return [];
@@ -108,18 +110,19 @@ export function childBudgets(doc: ExpenseDoc, scope: string, data: ChildFinanceD
 
 const BUDGET_PERIODS = [["month", "Tháng"], ["year", "Năm"]] as const;
 
-function Budgets({ doc, scope, data, rows, to, open }: { doc: ExpenseDoc; scope: string; data: ChildFinanceData; rows: ExpenseRow[]; to: string; open: OpenExpense }) {
+function Budgets({ doc, scope, data, rows, to }: { doc: ExpenseDoc; scope: string; data: ChildFinanceData; rows: ExpenseRow[]; to: string }) {
   const [yearly, setYearly] = useState(false);
   const year = to.slice(0, 4);
   const months = yearly ? Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, "0")}`) : [to.slice(0, 7)];
   const list = childBudgets(doc, scope, data, rows, months);
+  const root = childCategory(doc, scope, data.categories);
   return <section className={PANEL + " grid content-start gap-2"} data-child-budgets>
     <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
       <h3 className="text-sm font-bold text-slate-900">Ngân sách · {yearly ? `năm ${year}` : `tháng ${Number(to.slice(5, 7))}/${year}`}</h3>
       <Segmented label="Kỳ ngân sách" options={BUDGET_PERIODS} value={yearly ? "year" : "month"} onChange={v => setYearly(v === "year")} />
     </div>
     {list.length > 0 && <p className="text-right text-[11px] font-semibold text-slate-500">Thực chi / Ngân sách</p>}
-    {!list.length ? <p className="py-2 text-sm text-slate-500">Chưa có ngân sách cho danh mục nào được gắn với con.</p> : <ul className="grid gap-3">
+    {!list.length ? <p className="py-2 text-sm text-slate-500">{root ? `Chưa có ngân sách cho danh mục ${root.name} trong kỳ này.` : "Chưa có ngân sách cho danh mục nào của con."}</p> : <ul className="grid gap-3">
       {list.map(b => <li key={b.categoryId} className="grid gap-1" data-budget={b.name}>
         <span className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-2 text-sm">
           <span className="min-w-0 break-words font-semibold text-slate-700">{b.name}</span>
@@ -132,9 +135,8 @@ function Budgets({ doc, scope, data, rows, to, open }: { doc: ExpenseDoc; scope:
         </span>
       </li>)}
     </ul>}
-    <p className="text-xs text-slate-500">Số đã chi là của cả danh mục theo trang Ngân sách, có thể gồm khoản không dành cho con.</p>
+    <p className="text-xs text-slate-500">Hạn mức và số đã chi lấy từ trang Ngân sách.</p>
     <div className="flex flex-wrap gap-2">
-      <button type="button" className={LINK} onClick={() => open({ type: "map" })}><Tags size={16} />Chọn danh mục</button>
       <Link className={LINK} href="/budgets?action=create"><Plus size={16} />Thêm ngân sách</Link>
     </div>
   </section>;
@@ -181,7 +183,8 @@ function PlannerLinks({ userId, scope, year, doc, data }: { userId: string; scop
     }).catch(() => undefined);
     return () => { active = false; };
   }, [userId, scope, year]);
-  const funds = doc.funds.filter(f => f.scope === scope), mapped = doc.categories.filter(c => c.scope === scope);
+  const funds = doc.funds.filter(f => f.scope === scope), root = childCategory(doc, scope, data.categories);
+  const mapped = [...doc.categories.filter(c => c.scope === scope), ...root ? [root] : []];
   const linked = (plan?.year === year ? plan.names : []).filter(k =>
     funds.some(f => (f.kind === "goal" ? "goal" : "savings") === k.source && f.id === k.refId) || (k.source === "expense" && mapped.some(c => c.id === k.refId)));
   const source = (k: typeof linked[number]) => k.source === "goal" ? data.goals.find(g => g.id === k.refId)?.name
@@ -198,9 +201,9 @@ function RowMenu({ row, data, scope, open }: { row: ExpenseRow; data: FamilyCare
   return <details className="relative shrink-0" onClick={e => { if ((e.target as HTMLElement).closest("a,button")) e.currentTarget.open = false; }}>
     <summary className={ICON_BUTTON + " list-none [&::-webkit-details-marker]:hidden"} aria-label="Thao tác khác"><MoreHorizontal size={18} /></summary>
     <div className="absolute right-0 z-20 grid w-52 gap-1 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-lg">
-      {row.tx && <button type="button" className={SECONDARY} onClick={() => open({ type: "allocate", txId: row.link.txId })}>Sửa phân bổ</button>}
+      {row.tx && <button type="button" className={SECONDARY} onClick={() => open({ type: "allocate", txId: row.link.txId })}>{row.saved ? "Sửa phân bổ" : "Phân bổ chi phí"}</button>}
       {row.tx && <Link className={SECONDARY} href={transactionHref(row.tx)}>Mở giao dịch gốc</Link>}
-      <button type="button" className={SECONDARY} disabled={data.saving} onClick={() => void data.updateExpenses(d => removeLink(d, scope, row.link.txId))}>Bỏ liên kết</button>
+      {row.saved && row.link.mode !== "shared" && <button type="button" className={SECONDARY} disabled={data.saving} onClick={() => void data.updateExpenses(d => resetAllocation(d, scope, row.link.txId))}>Đặt về chi phí chung</button>}
     </div>
   </details>;
 }
@@ -231,10 +234,10 @@ function Transactions({ rows, range, childId, finance, data, kids, open }: {
     <h3 className="text-sm font-bold text-slate-900">Giao dịch của con ({list.length})</h3>
     <div className="grid grid-cols-2 gap-2 lg:grid-cols-[minmax(0,1fr)_14rem_14rem]">
       <input className={FIELD + " col-span-2 lg:col-span-1"} type="search" aria-label="Tìm giao dịch" placeholder="Tìm mô tả hoặc danh mục" value={query} onChange={e => setQuery(e.target.value)} />
-      <select className={FIELD} aria-label="Lọc theo danh mục" value={categoryId} onChange={e => setCategory(e.target.value)}><option value="">Mọi danh mục</option>{options(base.map(r => r.tx.categoryId), id => category(id)?.name)}</select>
+      {(categoryId || new Set(base.map(r => r.tx.categoryId)).size > 1) && <select className={FIELD} aria-label="Lọc theo danh mục" value={categoryId} onChange={e => setCategory(e.target.value)}><option value="">Mọi danh mục</option>{options(base.map(r => r.tx.categoryId), id => category(id)?.name)}</select>}
       <select className={FIELD} aria-label="Lọc theo ví" value={walletId} onChange={e => setWallet(e.target.value)}><option value="">Mọi ví</option>{options(base.map(r => r.tx.walletId), id => wallet(id)?.name)}</select>
     </div>
-    {!list.length ? <Empty title="Chưa có giao dịch phù hợp"><p className="text-sm text-slate-500">Liên kết giao dịch chi tiêu đã có, hoặc thêm khoản chi mới.</p></Empty> : <>
+    {!list.length ? <Empty title="Chưa có giao dịch phù hợp"><p className="text-sm text-slate-500">Đổi kỳ hoặc bộ lọc, hoặc thêm khoản chi mới.</p></Empty> : <>
       <table className="hidden w-full table-fixed text-left text-sm md:table">
         <thead><tr className="border-b border-slate-200 text-xs text-slate-500">
           <th className="w-24 py-2 font-semibold">Ngày</th><th className="py-2 font-semibold">Mô tả</th><th className="w-40 py-2 font-semibold">Ví</th><th className="w-[30%] py-2 font-semibold">Phân bổ</th><th className="w-36 py-2 text-right font-semibold">Số tiền</th><th className="w-12" />
@@ -272,7 +275,10 @@ const REVIEW: Record<string, string> = {
   changed: "Số tiền giao dịch đã đổi sau khi phân bổ",
   missing: "Giao dịch đã xóa hoặc không còn quyền xem",
   ineligible: "Giao dịch không còn là khoản chi tiêu",
+  outside: "Ngoài danh mục của con",
 };
+const reviewNote = (row: ExpenseRow) => row.status !== "ok" ? `${REVIEW[row.status]} (chưa tính vào tổng)`
+  : row.stale ? "Số tiền đã đổi sau khi phân bổ, đang tính theo số mới" : "Khoản hoàn tiền không còn khớp";
 
 export type ExpenseFilter = { period: Period; custom: Range; childId: string };
 
@@ -286,12 +292,13 @@ export function ExpenseTab({ userId, data, finance, kids, images, today, filter,
   if (!doc || !money || !scope) return <Loading finance={finance} data={data} />;
 
   const rows = expenseRows(doc, scope, money.transactions, money.categories);
+  const root = childCategory(doc, scope, money.categories);
   const { childId } = filter;
   const range = periodRange(filter.period, today, filter.custom);
   const summary = summarize(rows, range, childId);
   const before = summarize(rows, previousRange(filter.period, range, today), childId);
   const change = changePercent(summary.total, before.total);
-  const review = rows.filter(r => r.status !== "ok" || r.refundBroken);
+  const review = rows.filter(r => r.status !== "ok" || r.stale || r.refundBroken);
   const elsewhere = doc.links.some(l => l.scope !== scope);
   const budgetMonth = childBudgets(doc, scope, money, rows, [range.to.slice(0, 7)]);
   const trend = monthlyTrend(rows, range.to < today ? range.to : today, childId);
@@ -309,24 +316,23 @@ export function ExpenseTab({ userId, data, finance, kids, images, today, filter,
         <DateField id="expense-from" label="Từ ngày" value={filter.custom.from} onChange={v => { if (v) onFilter({ ...filter, custom: { ...filter.custom, from: v } }); }} onValid={() => undefined} />
         <DateField id="expense-to" label="Đến ngày" value={filter.custom.to} onChange={v => { if (v) onFilter({ ...filter, custom: { ...filter.custom, to: v } }); }} onValid={() => undefined} />
       </div>}
-      <div className="flex min-w-0 flex-wrap items-center gap-1">
-        <button type="button" className={PRIMARY} onClick={() => open({ type: "pick" })}><Link2 size={16} />Liên kết giao dịch</button>
-        <Link className={SECONDARY} href={createExpenseHref(childId && childId !== "shared" ? childId : undefined)}><Plus size={16} />Thêm khoản chi</Link>
-        <button type="button" className={LINK} onClick={() => open({ type: "map" })}><Tags size={16} />Danh mục của con</button>
-        <span className="ml-auto text-xs text-slate-500" data-range>{fullDate(range.from)} – {fullDate(range.to)}</span>
+      <div className="grid grid-cols-2 gap-1 sm:flex sm:flex-wrap sm:items-center">
+        <Link className={PRIMARY} href={createExpenseHref(root?.id, childId && childId !== "shared" ? childId : undefined)}><Plus size={16} />Thêm khoản chi</Link>
+        <button type="button" className={SECONDARY} onClick={() => open({ type: "pick" })}><Split size={16} />Phân bổ chi phí</button>
+      </div>
+      <div className="flex min-w-0 items-center gap-2">
+        <p className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 text-xs text-slate-500">
+          {root && <span className="flex min-w-0 items-center gap-1.5" data-source><CategoryIcon category={root} size="inline" /><span className="min-w-0 break-words">Tự đồng bộ từ danh mục {root.name}</span></span>}
+          <span data-range>{fullDate(range.from)} – {fullDate(range.to)}</span>
+        </p>
+        <button type="button" className={ICON_BUTTON} aria-label="Cài đặt danh mục" title="Cài đặt danh mục" onClick={() => open({ type: "map" })}><Settings2 size={18} /></button>
       </div>
     </div>
-    {finance.error && <SaveError message="Chưa đồng bộ được dữ liệu mới nhất. Số liệu có thể đã cũ." />}
-    {review.length > 0 && <section className="grid gap-2 rounded-2xl border border-amber-300 bg-amber-50 p-3" data-review>
-      <h3 className="flex items-center gap-2 text-sm font-bold text-amber-900"><AlertTriangle size={16} />Cần đối soát ({review.length})</h3>
-      <ul className="grid gap-2">{review.map(row => <li key={row.link.txId} className="flex min-w-0 flex-wrap items-center justify-between gap-2 text-sm text-amber-900">
-        <span className="min-w-0 break-words">{row.tx ? `${row.tx.note} · ${formatVND(row.tx.amount)}: ` : ""}{REVIEW[row.status] ?? "Khoản hoàn tiền không còn khớp"}{row.status !== "ok" && " (chưa tính vào tổng)"}</span>
-        <span className="flex gap-2">
-          {row.tx && row.status !== "ineligible" && <button type="button" className={SECONDARY} onClick={() => open({ type: "allocate", txId: row.link.txId })}>Phân bổ lại</button>}
-          <button type="button" className={SECONDARY} disabled={data.saving} onClick={() => void data.updateExpenses(d => removeLink(d, scope, row.link.txId))}>Bỏ liên kết</button>
-        </span>
-      </li>)}</ul>
+    {!root && <section className="grid justify-items-start gap-2 rounded-2xl border border-blue-200 bg-blue-50 p-3" data-choose-category>
+      <p className="text-sm text-slate-700">Chọn danh mục chi dành cho con để mọi giao dịch trong danh mục đó tự hiện ở đây. Chỉ cần chọn một lần.</p>
+      <button type="button" className={SECONDARY} onClick={() => open({ type: "map" })}><Tags size={16} />Chọn danh mục</button>
     </section>}
+    {finance.error && <SaveError message="Chưa đồng bộ được dữ liệu mới nhất. Số liệu có thể đã cũ." />}
     {elsewhere && <p className="text-xs text-slate-500">Một số liên kết thuộc không gian tài chính khác nên không hiển thị ở đây.</p>}
 
     <div className="flex min-w-0 flex-wrap gap-px overflow-hidden rounded-2xl border border-slate-200 bg-slate-200" data-kpis>
@@ -340,8 +346,19 @@ export function ExpenseTab({ userId, data, finance, kids, images, today, filter,
       })()}
     </div>
 
+    {review.length > 0 && <section className="grid gap-2 rounded-2xl border border-amber-300 bg-amber-50 p-3" data-review>
+      <h3 className="flex items-center gap-2 text-sm font-bold text-amber-800"><AlertTriangle size={16} />Cần đối soát ({review.length})</h3>
+      <ul className="grid max-h-72 gap-2 overflow-y-auto">{review.map(row => <li key={row.link.txId} className="flex min-w-0 flex-wrap items-center justify-between gap-2 text-sm text-amber-800">
+        <span className="min-w-0 break-words">{row.tx ? `${row.tx.note} · ${formatVND(row.tx.amount)}: ` : ""}{reviewNote(row)}</span>
+        <span className="flex gap-2">
+          {row.tx && row.status === "outside" && <Link className={SECONDARY} href={transactionHref(row.tx)}>Mở giao dịch</Link>}
+          {row.tx && row.status !== "ineligible" && row.status !== "outside" && <button type="button" className={SECONDARY} onClick={() => open({ type: "allocate", txId: row.link.txId })}>Phân bổ lại</button>}
+          {row.status !== "ok" && <button type="button" className={SECONDARY} disabled={data.saving} onClick={() => void data.updateExpenses(d => removeLink(d, scope, row.link.txId))}>Bỏ liên kết</button>}
+        </span>
+      </li>)}</ul>
+    </section>}
     <div className={`grid min-w-0 gap-3 ${hasSpending ? "lg:grid-cols-2" : ""}`}>
-      {!hasSpending ? <Empty title="Chưa có khoản chi nào được gắn cho con"><p className="text-sm text-slate-500">Liên kết giao dịch hoặc thêm khoản chi để xem biểu đồ.</p></Empty> : <>
+      {!hasSpending ? <Empty title="Chưa có khoản chi cho con"><p className="text-sm text-slate-500">Thêm khoản chi để xem biểu đồ.</p></Empty> : <>
       <section className={PANEL + " grid content-start gap-2"} data-trend>
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-bold text-slate-900">Chi phí theo tháng</h3>
           <label className="flex min-h-11 items-center gap-2 text-sm font-semibold text-slate-700"><input type="checkbox" className="size-5" checked={compare} onChange={e => setCompare(e.target.checked)} />So với năm trước</label></div>
@@ -375,7 +392,7 @@ export function ExpenseTab({ userId, data, finance, kids, images, today, filter,
         ]} />
       </section>
       </>}
-      <Budgets doc={doc} scope={scope} data={money} rows={rows} to={range.to} open={open} />
+      <Budgets doc={doc} scope={scope} data={money} rows={rows} to={range.to} />
     </div>
 
     <section className={PANEL + " grid gap-2"} data-funds>
@@ -395,13 +412,12 @@ export function TodayExpenses({ data, finance, kids, today, onMore }: { data: Fa
   const doc = data.expenses, money = finance.data, scope = finance.scope;
   const range = periodRange("month", today, { from: today, to: today });
   const summary = doc && money && scope ? summarize(expenseRows(doc, scope, money.transactions, money.categories), range) : null;
-  const linked = Boolean(doc?.links.length);
   return <section className={PANEL + " grid gap-1 py-1.5! sm:py-2!"} data-today-expenses>
     <CardTitle icon={Wallet} title="Chi phí tháng này">
       <button type="button" className={LINK + " -mr-2"} aria-label="Xem tất cả chi phí" onClick={onMore}>Xem tất cả</button>
     </CardTitle>
-    {!doc || (linked && !summary) ? <p className="text-sm text-slate-500">{data.expensesError || finance.error ? "Không tải được chi phí." : "Đang tải…"}</p>
-      : !summary?.total ? <p className="text-sm text-slate-500">Chưa có khoản chi nào được gắn cho con trong tháng này.</p>
+    {!summary ? <p className="text-sm text-slate-500">{data.expensesError || finance.error ? "Không tải được chi phí." : "Đang tải…"}</p>
+      : !summary.total ? <p className="text-sm text-slate-500">Chưa có khoản chi cho con trong tháng này.</p>
         : <dl className="flex min-w-0 flex-wrap gap-x-3 gap-y-1">
           {[["Tổng", summary.total], ...kids.map(c => [c.nickname, summary.perChild[c.id] ?? 0] as const), ["Chung", summary.shared]].map(([label, value]) =>
             <div key={label} className="min-w-0 flex-1 basis-[6.25rem] first:basis-full first:[&>dd]:text-xl"><dt className="text-xs font-semibold text-slate-500">{label}</dt><dd className={`${MONEY} text-sm text-slate-900`}>{formatVND(Number(value))}</dd></div>)}
@@ -436,8 +452,8 @@ export function recordCost(data: FamilyCareData, finance: ChildFinance, open: (d
     const link = linkOf(entry.id);
     if (!link || !money) return null;
     const tx = money.transactions.find(t => t.id === link.txId);
-    const [row] = expenseRows({ ...doc!, links: [link] }, scope!, money.transactions, money.categories);
-    return { link, tx, ok: row.status === "ok", wallet: money.wallets.find(w => w.id === tx?.walletId) };
+    const row = expenseRows(doc!, scope!, money.transactions, money.categories).find(r => r.link.txId === link.txId)!;
+    return { link: row.link, tx, ok: row.status === "ok" || row.status === "outside", outside: row.status === "outside", wallet: money.wallets.find(w => w.id === tx?.walletId) };
   };
   const noted = (entry: HealthEntry) => !("cost" in entry) || !entry.cost ? null
     : entry.kind === "vaccine" && !entry.doneDate ? `Chi phí dự kiến ${formatVND(entry.cost)}` : `Ghi tay ${formatVND(entry.cost)} · chưa tính vào chi phí`;
@@ -448,7 +464,7 @@ export function recordCost(data: FamilyCareData, finance: ChildFinance, open: (d
         const found = actual(entry);
         const shared = (found?.link.records.length ?? 0) > 1 ? ` · hóa đơn chung ${found!.link.records.length} hồ sơ` : "";
         return <span className={`text-xs font-bold ${found && !found.ok ? "text-amber-700" : "text-emerald-700"}`} data-record-cost="linked">
-          {!found ? "Đã liên kết giao dịch" : !found.ok ? "Giao dịch cần đối soát" : `Thực chi ${formatVND(found.link.portion)}${found.wallet ? " · " + found.wallet.name : ""}${shared}`}</span>;
+          {!found ? "Đã liên kết giao dịch" : !found.ok ? "Giao dịch cần đối soát" : `Thực chi ${formatVND(found.link.portion)}${found.wallet ? " · " + found.wallet.name : ""}${shared}${found.outside ? " · ngoài danh mục của con" : ""}`}</span>;
       }
       const text = noted(entry);
       return text && <span className="text-xs font-semibold text-slate-500" data-record-cost="noted">{text}</span>;
@@ -467,7 +483,7 @@ export function recordCost(data: FamilyCareData, finance: ChildFinance, open: (d
         </> : <>
           <div className="flex flex-wrap gap-2">
             <button type="button" className={SECONDARY} onClick={() => open({ type: "pick", childId, recordId: entry.id }, onClose)}><Link2 size={16} />Chọn giao dịch có sẵn</button>
-            <Link className={SECONDARY} href={createExpenseHref(childId, entry.id)}><Plus size={16} />Tạo khoản chi</Link>
+            <Link className={SECONDARY} href={createExpenseHref(doc && money && scope ? childCategory(doc, scope, money.categories)?.id : undefined, childId, entry.id)}><Plus size={16} />Tạo khoản chi</Link>
           </div>
           <p className="text-xs text-slate-500">Hãy bấm Lưu trước nếu bạn vừa sửa hồ sơ này. Xóa hoặc sửa hồ sơ không làm thay đổi giao dịch.</p>
         </>}

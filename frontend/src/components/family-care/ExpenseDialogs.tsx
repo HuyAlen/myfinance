@@ -8,7 +8,7 @@ import { useToast } from "@/src/components/ui/ToastProvider";
 import { WalletBrandLogo } from "@/src/components/wallets/WalletBrandLogo";
 import { fullDate, type Child } from "@/src/lib/family-care/familyCare";
 import {
-  computeShares, GROUPS, isLinkable, linkProblem, mapCategory, MODES, putFund, putLink, removeLink,
+  childCategory, computeShares, GROUPS, isLinkable, linkProblem, mapCategory, MODES, putFund, putLink, resetAllocation, setChildCategory,
   wholeDong, type ExpenseDoc, type ExpenseLink, type Group, type Mode, type Refund,
 } from "@/src/lib/family-care/expenses";
 import type { HealthEntry } from "@/src/lib/family-care/healthLog";
@@ -37,24 +37,25 @@ function TxLine({ tx, money, extra }: { tx: Transaction; money: ChildFinanceData
 
 function Picker({ draft, doc, money, scope, open, onClose }: Ready & { draft: Extract<ExpenseDialog, { type: "pick" }> }) {
   const [query, setQuery] = useState("");
-  const mapped = new Set(doc.categories.filter(c => c.scope === scope).map(c => c.id));
-  const [onlyMapped, setOnlyMapped] = useState(false);
+  const root = childCategory(doc, scope, money.categories);
+  // A health record may be paid by any expense; allocation only concerns child spending.
+  const onlyChild = Boolean(root) && !draft.recordId;
   const [limit, setLimit] = useState(30);
   const linked = new Set(doc.links.filter(l => l.scope === scope).map(l => l.txId));
   const needle = query.trim().toLocaleLowerCase("vi");
   const list = money.transactions.filter(t => isLinkable(t, money.categories)
     // A health record may join an invoice that is already linked.
-    && (draft.recordId || !linked.has(t.id)) && (!onlyMapped || mapped.has(t.categoryId))
+    && (onlyChild ? t.categoryId === root!.id : draft.recordId || !linked.has(t.id))
     && (!needle || [t.note, money.categories.find(c => c.id === t.categoryId)?.name ?? "", String(t.amount), t.date].join(" ").toLocaleLowerCase("vi").includes(needle)))
     .sort((a, b) => b.date.localeCompare(a.date) || a.id.localeCompare(b.id));
   return <FamilyModal title="Chọn giao dịch chi tiêu" size="lg" onClose={onClose} icon={<Link2 size={18} />}>
     <div className="grid grid-cols-1 gap-2 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6" data-picker>
       <input className={FIELD} type="search" aria-label="Tìm trong giao dịch" placeholder="Tìm mô tả, danh mục, số tiền, ngày" value={query} onChange={e => setQuery(e.target.value)} />
-      {mapped.size > 0 && <label className="flex min-h-11 items-center gap-2 text-sm font-semibold text-slate-700"><input type="checkbox" className="size-5" checked={onlyMapped} onChange={e => setOnlyMapped(e.target.checked)} />Chỉ danh mục của con</label>}
+      {root && draft.recordId && <p className="text-xs text-slate-500">Chỉ giao dịch thuộc danh mục {root.name} được tính vào chi phí của con.</p>}
       {!list.length ? <Empty title="Không có giao dịch chi tiêu phù hợp" /> : <ul className="grid grid-cols-1 gap-2">{list.slice(0, limit).map(tx => <li key={tx.id} className="min-w-0">
         <button type="button" className="w-full rounded-2xl border border-slate-200 p-2.5 hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-blue-500" data-pick={tx.note}
           onClick={() => open({ type: "allocate", txId: tx.id, childId: draft.childId, recordId: draft.recordId })}>
-          <TxLine tx={tx} money={money} extra={linked.has(tx.id) ? <span className="text-xs font-semibold text-blue-700">Đã liên kết</span> : undefined} />
+          <TxLine tx={tx} money={money} extra={linked.has(tx.id) ? <span className="text-xs font-semibold text-blue-700">Đã phân bổ</span> : undefined} />
         </button>
       </li>)}</ul>}
       {list.length > limit && <button type="button" className={SECONDARY + " justify-self-center"} onClick={() => setLimit(n => n + 60)}>Xem thêm ({list.length - limit})</button>}
@@ -69,6 +70,8 @@ function Allocation({ draft, data, doc, money, scope, kids, entries, onClose }: 
   const toast = useToast();
   const tx = money.transactions.find(t => t.id === draft.txId);
   const current = doc.links.find(l => l.scope === scope && l.txId === draft.txId);
+  // In the child category the whole amount is child spending; there is no part to enter.
+  const whole = Boolean(tx) && tx!.categoryId === childCategory(doc, scope, money.categories)?.id;
   const preset = current ? current.kids : draft.childId ? [draft.childId] : [];
   const [portion, setPortion] = useState(() => digits(current && tx ? Math.min(current.portion, wholeDong(tx)) : tx?.amount ?? 0));
   const [mode, setMode] = useState<Mode>(current?.mode ?? (draft.childId ? "equal" : "shared"));
@@ -86,7 +89,7 @@ function Allocation({ draft, data, doc, money, scope, kids, entries, onClose }: 
   const children = kids.filter(c => !c.archived || preset.includes(c.id));
   const selected = mode === "shared" ? [] : chosen.filter(id => kids.some(c => c.id === id));
   const link: ExpenseLink = {
-    scope, txId: tx.id, base: wholeDong(tx), portion: Number(portion) || 0, mode, kids: selected, group, records, refunds,
+    scope, txId: tx.id, base: wholeDong(tx), portion: whole ? wholeDong(tx) : Number(portion) || 0, mode, kids: selected, group, records, refunds,
     values: mode === "amount" || mode === "percent" ? selected.map(id => Number((values[id] ?? "").replace(",", ".")) || 0) : [],
   };
   const preview = computeShares(link);
@@ -108,11 +111,11 @@ function Allocation({ draft, data, doc, money, scope, kids, entries, onClose }: 
     if (saved) { toast.success("Đã lưu phân bổ chi phí."); onClose(); }
   }
 
-  return <FamilyModal title={current ? "Sửa phân bổ" : "Gắn chi phí cho con"} size="lg" onClose={onClose} icon={<Link2 size={18} />}>
+  return <FamilyModal title={current ? "Sửa phân bổ" : "Phân bổ chi phí"} size="lg" onClose={onClose} icon={<Link2 size={18} />}>
     <form className={FORM} onSubmit={submit} noValidate data-allocation>
       <div className="rounded-2xl border border-slate-200 p-2.5"><TxLine tx={tx} money={money} /></div>
-      {current && current.base !== wholeDong(tx) && <p className="rounded-xl border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900">Số tiền đã đổi từ {formatVND(current.base)} thành {formatVND(tx.amount)}. Kiểm tra lại rồi lưu.</p>}
-      <CurrencyInput label="Số tiền dành cho con" value={portion} onChange={edit(v => setPortion(v.slice(0, 13)))} />
+      {current && current.base !== wholeDong(tx) && <p className="rounded-xl border border-amber-300 bg-amber-50 p-2 text-sm text-amber-800">Số tiền đã đổi từ {formatVND(current.base)} thành {formatVND(tx.amount)}. Kiểm tra lại rồi lưu.</p>}
+      {!whole && <CurrencyInput label="Số tiền dành cho con" value={portion} onChange={edit(v => setPortion(v.slice(0, 13)))} />}
       <div className="grid gap-1.5"><p className={LABEL}>Cách phân bổ</p>
         <div className="flex flex-wrap gap-2" role="group" aria-label="Cách phân bổ">{MODES.map(([key, label]) => <button key={key} type="button" className={chip(mode === key)} aria-pressed={mode === key} onClick={() => edit(setMode)(key)}>{label}</button>)}</div>
       </div>
@@ -152,7 +155,7 @@ function Allocation({ draft, data, doc, money, scope, kids, entries, onClose }: 
           <p className="text-xs text-slate-500">Tổng chi vẫn giữ nguyên như trang Giao dịch; số hoàn hiển thị riêng.</p>
         </div>
       </details>
-      {current && <button type="button" className={SECONDARY + " justify-self-start"} disabled={data.saving} onClick={async () => { if (await data.updateExpenses(d => removeLink(d, scope, tx.id))) onClose(); }}>Bỏ liên kết (giữ giao dịch)</button>}
+      {current && (!whole || current.mode !== "shared") && <button type="button" className={SECONDARY + " justify-self-start"} disabled={data.saving} onClick={async () => { if (await data.updateExpenses(d => resetAllocation(d, scope, tx.id))) onClose(); }}>{whole ? "Đặt về chi phí chung" : "Bỏ phân bổ (giữ giao dịch)"}</button>}
       <FormFooter error={problem ?? data.error} saving={data.saving} onClose={onClose} />
     </form>
   </FamilyModal>;
@@ -160,16 +163,20 @@ function Allocation({ draft, data, doc, money, scope, kids, entries, onClose }: 
 
 function Mapping({ data, doc, money, scope, onClose }: Ready) {
   const categories = money.categories.filter(c => c.type === "expense").sort((a, b) => a.name.localeCompare(b.name, "vi"));
+  const root = childCategory(doc, scope, money.categories);
   return <FamilyModal title="Danh mục chi của con" size="lg" onClose={onClose} icon={<Tags size={18} />}>
     <div className="grid gap-3 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6" data-mapping>
-      <p className="text-xs text-slate-500">Gắn danh mục sẵn có vào nhóm chi của con để thống kê và xem ngân sách. Danh mục không bị đổi tên, không tạo thêm, và giao dịch chỉ được tính khi bạn liên kết.</p>
-      {!categories.length ? <Empty title="Chưa có danh mục chi" /> : categories.map(category => <div key={category.id} className="grid min-w-0 grid-cols-1 items-center gap-1 min-[460px]:grid-cols-[minmax(0,1fr)_15rem]">
-        <span className="flex min-w-0 items-center gap-2 text-sm font-semibold text-slate-700"><CategoryIcon category={category} size="inline" /><span className="min-w-0 break-words">{category.name}</span></span>
-        <select className={FIELD} aria-label={`Nhóm chi của ${category.name}`} disabled={data.saving} value={doc.categories.find(c => c.scope === scope && c.id === category.id)?.group ?? ""}
-          onChange={e => { const group = e.target.value as Group | ""; void data.updateExpenses(d => mapCategory(d, scope, category.id, group)); }}>
-          <option value="">Không dành cho con</option>{GROUPS.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-        </select>
-      </div>)}
+      <Field label="Danh mục chi của con"><select className={FIELD} disabled={data.saving} value={root?.id ?? ""}
+        onChange={e => { const id = e.target.value; if (id) void data.updateExpenses(d => setChildCategory(d, scope, id)); }}>
+        {!root && <option value="">Chọn danh mục…</option>}
+        {categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}
+      </select></Field>
+      <p className="text-xs text-slate-500">Mọi giao dịch chi thuộc danh mục này được tự tính cho con. Đổi tên danh mục không ảnh hưởng; ứng dụng không tạo hay sửa danh mục.</p>
+      {!categories.length && <Empty title="Chưa có danh mục chi" />}
+      {root && <Field label="Nhóm chi trên biểu đồ"><select className={FIELD} disabled={data.saving} value={doc.categories.find(c => c.scope === scope && c.id === root.id)?.group ?? ""}
+        onChange={e => { const group = e.target.value as Group | ""; void data.updateExpenses(d => mapCategory(d, scope, root.id, group)); }}>
+        <option value="">Chưa phân nhóm</option>{GROUPS.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+      </select></Field>}
       {data.error && <p role="alert" className="text-sm font-semibold text-rose-700">{data.error}</p>}
       <button type="button" className={PRIMARY + " justify-self-end"} onClick={onClose}>Xong</button>
     </div>

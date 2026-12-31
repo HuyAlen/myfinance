@@ -1557,6 +1557,8 @@ export default function TransactionsPage() {
     openCreateFormWithMode(mode === "transfer" ? "transfer" : "expense");
     // Family Care sends people here to record a child expense, then allocates it.
     familyReturnRef.current = readFamilyReturn(searchParams);
+    const categoryId = familyReturnRef.current?.categoryId;
+    if (categoryId) setForm((current) => ({ ...current, categoryId }));
   }
 
   useQuickActionCreateIntent(openQuickActionCreateForm);
