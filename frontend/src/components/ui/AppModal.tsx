@@ -5,7 +5,7 @@ import { X } from "lucide-react";
 import { useSuppressGlobalFabsWhileOpen } from "@/src/components/layout/FabVisibilityProvider";
 import { containFinanceDialogTab, isTopFinanceDialog, registerFinanceDialog } from "@/src/lib/ui/dialogInteraction";
 
-export type AppModalSize = "sm" | "md" | "lg" | "xl" | "2xl" | "3xl";
+export type AppModalSize = "sm" | "md" | "lg" | "xl" | "2xl" | "3xl" | "4xl";
 type AppModalProps = {
   open: boolean;
   onClose: () => void;
@@ -15,13 +15,15 @@ type AppModalProps = {
   size?: AppModalSize;
   /** Tighter header, and a bottom sheet on phones. Opt-in. */
   compact?: boolean;
+  /** A fixed-height dialog whose content manages its own scrolling. Opt-in. */
+  fill?: boolean;
   children: ReactNode;
 };
 const SIZE_CLASS: Record<AppModalSize, string> = {
-  sm: "max-w-sm", md: "max-w-lg", lg: "max-w-xl", xl: "max-w-2xl", "2xl": "max-w-3xl", "3xl": "max-w-6xl",
+  sm: "max-w-sm", md: "max-w-lg", lg: "max-w-xl", xl: "max-w-2xl", "2xl": "max-w-3xl", "3xl": "max-w-6xl", "4xl": "max-w-5xl",
 };
 
-export default function AppModal({ open, onClose, title, description, icon, size = "md", compact = false, children }: AppModalProps) {
+export default function AppModal({ open, onClose, title, description, icon, size = "md", compact = false, fill = false, children }: AppModalProps) {
   const titleId = useId();
   const descriptionId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
@@ -58,7 +60,7 @@ export default function AppModal({ open, onClose, title, description, icon, size
       <div ref={panelRef} role="dialog" aria-modal="true" aria-labelledby={titleId}
         aria-describedby={description ? descriptionId : undefined} tabIndex={-1}
         data-finance-premium-modal="true"
-        className={["relative flex max-h-full w-full min-w-0 flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl outline-none sm:rounded-4xl", SIZE_CLASS[size], compact ? "max-sm:rounded-b-none max-sm:border-b-0" : ""].join(" ")}
+        className={["relative flex max-h-full w-full min-w-0 flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl outline-none sm:rounded-4xl", SIZE_CLASS[size], fill ? "h-full sm:h-[min(46rem,100%)]" : "", compact ? "max-sm:rounded-b-none max-sm:border-b-0" : ""].join(" ")}
       >
         <div className={`flex shrink-0 justify-between gap-3 border-b border-slate-100 ${compact ? "items-center px-4 py-3 sm:px-6" : "items-start p-4 sm:p-6"}`}>
           <div className="flex min-w-0 items-center gap-3">
@@ -73,7 +75,7 @@ export default function AppModal({ open, onClose, title, description, icon, size
             <X size={18} aria-hidden="true" />
           </button>
         </div>
-        <div data-finance-dialog-body="true" className="min-h-0 flex-1 touch-pan-y overflow-x-hidden overflow-y-auto overscroll-contain">{children}</div>
+        <div data-finance-dialog-body="true" className={fill ? "flex min-h-0 flex-1 flex-col overflow-hidden" : "min-h-0 flex-1 touch-pan-y overflow-x-hidden overflow-y-auto overscroll-contain"}>{children}</div>
       </div>
     </div>
   );

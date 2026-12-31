@@ -13,8 +13,7 @@ export const GROUPS = [
 export type Group = typeof GROUPS[number][0];
 export const groupLabel = (key: string) => GROUPS.find(([k]) => k === key)?.[1] ?? "Chi phí khác";
 
-export const MODES = [["shared", "Chi phí chung"], ["equal", "Chia đều"], ["amount", "Theo số tiền"], ["percent", "Theo tỷ lệ"]] as const;
-export type Mode = typeof MODES[number][0];
+export type Mode = "shared" | "equal" | "amount" | "percent";
 
 export type Refund = { txId: string; amount: number };
 export type ExpenseLink = {

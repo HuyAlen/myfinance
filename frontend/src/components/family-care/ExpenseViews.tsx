@@ -45,7 +45,7 @@ const childName = (kids: readonly Child[], id: string) => kids.find(c => c.id ==
 const compact = new Intl.NumberFormat("vi-VN", { notation: "compact", maximumFractionDigits: 1 });
 const MONEY = "break-words font-extrabold tabular-nums";
 
-function Who({ row, kids, detail = false }: { row: ExpenseRow; kids: readonly Child[]; detail?: boolean }) {
+export function Who({ row, kids, detail = false }: { row: Pick<ExpenseRow, "shares" | "shared">; kids: readonly Child[]; detail?: boolean }) {
   const parts = [...row.shares.map(s => ({ id: s.childId, amount: s.amount })), ...row.shared > 0 ? [{ id: "", amount: row.shared }] : []];
   return <span className="flex min-w-0 flex-wrap gap-1">
     {parts.map(part => {

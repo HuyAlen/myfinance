@@ -288,7 +288,7 @@ function Workspace({ userId }: { userId: string }) {
     {childDraft && <ChildEditor key={childDraft.id} child={childDraft} data={data} onClose={() => { setChildDraft(null); data.clearError(); }} />}
     {healthDraft && <HealthDialog key={healthDraft.entry?.id ?? healthDraft.kind} draft={healthDraft} data={data} entries={healthEntries} onClose={() => { setHealthDraft(null); data.clearError(); }} />}
     {devDraft && data.development && <DevelopmentDialog key={devDraft.entry?.id ?? devDraft.kind} draft={devDraft} data={data} entries={data.development} onClose={() => { setDevDraft(null); data.clearError(); }} />}
-    {expenseDialog && <ExpenseDialogs dialog={expenseDialog} data={data} finance={finance} kids={library.children} entries={healthEntries} open={openExpense} onClose={closeExpense} />}
+    {expenseDialog && <ExpenseDialogs dialog={expenseDialog} data={data} finance={finance} kids={library.children} images={data.images} entries={healthEntries} filter={expenseFilter} today={today} onClose={closeExpense} />}
     {viewer && <PhotoViewer item={viewer} data={data} onClose={() => setViewer(null)} />}
     {report && <ReportCenter request={report} data={data} kids={library.children} today={today} onClose={() => setReport(null)} />}
     {backup && <BackupDialog userId={userId} today={today} onClose={() => setBackup(false)} />}

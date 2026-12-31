@@ -42,7 +42,7 @@ export const FORM = "grid grid-cols-1 gap-4 px-4 pt-4 sm:px-6 [&_input]:scroll-m
 export const LABEL = "text-sm font-semibold text-slate-700";
 
 /** Family Care dialogs: compact header, and a bottom sheet on phones. */
-export function FamilyModal({ size = "lg", ...props }: { title: string; description?: string; onClose: () => void; icon?: ReactNode; size?: AppModalSize; children: ReactNode }) {
+export function FamilyModal({ size = "lg", ...props }: { title: string; description?: string; onClose: () => void; icon?: ReactNode; size?: AppModalSize; fill?: boolean; children: ReactNode }) {
   return <AppModal open compact size={size} {...props} />;
 }
 
